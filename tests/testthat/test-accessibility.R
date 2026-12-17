@@ -14,14 +14,16 @@ testthat::test_that("Markdown image: descriptive alt passes; generic alt fails",
 })
 
 test_that("HTML image: inside figure with figcaption is OK; otherwise needs descriptive alt", {
-	html <- htmltools::HTML(
+	# The same object htmltools::HTML() makes: a string with class "html"
+	html <- structure(
 		'
   <img src="img1.jpg" style="width:100%">
   <img src="img2.jpg" alt = "Fig 1">
   <img src="img3.jpg" alt = "This is some good alt text">
   <figure><img src="img4.jpg"><figcaption>Fig.1 This is a good caption</figcaption></figure>
   <figure><img src="img5.jpg"><figcaption>Fig.1</figcaption></figure>
-  <figure><img src="img6.jpg"></figure>'
+  <figure><img src="img6.jpg"></figure>',
+		class = c("html", "character")
 	)
 
 	df <- accessibility_scan(html)

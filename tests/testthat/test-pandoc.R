@@ -19,7 +19,6 @@ test_that(".pandoc_version_at() returns NULL for a missing binary", {
 test_that(".resolve_pandoc() uses the default pandoc when it meets the minimum", {
 	local_mocked_bindings(pandoc_version = function(version) numeric_version("3.9"), .package = "pandoc")
 	r <- .resolve_pandoc("default")
-	expect_false(r$fallback)
 	expect_identical(r$ver, numeric_version("3.9"))
 	# The executable on PATH is the one that is run, not pandoc::pandoc_run()
 	expect_identical(r$binary, unname(Sys.which("pandoc")))
@@ -41,7 +40,6 @@ test_that(".resolve_pandoc() falls back to a bundled pandoc when the default is 
 	local_mocked_bindings(pandoc_version = function(version) stop("not installed"), .package = "pandoc")
 
 	r <- .resolve_pandoc("default")
-	expect_true(r$fallback)
 	expect_identical(normalizePath(r$binary), normalizePath(p))
 	expect_gte(r$ver, .pandoc_min_version())
 })
@@ -52,7 +50,6 @@ test_that(".resolve_pandoc() never falls back for an explicit version", {
 
 	r <- .resolve_pandoc("latest")
 	expect_null(r$binary)
-	expect_false(r$fallback)
 	expect_identical(r$ver, numeric_version("0"))
 })
 
@@ -92,7 +89,7 @@ test_that("convert_markdown() does not warn when a bundled Pandoc meets 3.8.3", 
 
 	local_mocked_bindings(pandoc_version = function(...) numeric_version("3.7.0"), .package = "pandoc")
 	local_mocked_bindings(.resolve_pandoc = function(pandoc_version = "default") {
-		list(ver = numeric_version("3.10"), binary = "bundled-pandoc", fallback = TRUE)
+		list(ver = numeric_version("3.10"), binary = "bundled-pandoc")
 	})
 	local_mocked_bindings(system2 = function(...) 0L, .package = "base")
 

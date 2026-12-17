@@ -34,11 +34,9 @@ Imports:
     utils
 Suggests:
     diffobj,
-    htmltools,
     htmlwidgets,
     quarto,
     reactable,
-    rmarkdown,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3

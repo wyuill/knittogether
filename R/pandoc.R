@@ -55,8 +55,7 @@
 #'
 #' @param pandoc_version The version requested, as passed to `pandoc::pandoc_version()`.
 #' @return A list with `ver` (the version that will be used, or `numeric_version("0")` if none found),
-#'   `binary` (path to a fallback executable, or `NULL` to use `pandoc::pandoc_run()`), and `fallback`
-#'   (`TRUE` if a bundled binary was selected).
+#'   `binary` (the Pandoc program to run, or `NULL` to use `pandoc::pandoc_run()`).
 #' @keywords internal
 #' @noRd
 .resolve_pandoc <- function(pandoc_version = "default") {
@@ -68,16 +67,16 @@
 		# For "default", run the executable that was checked. pandoc::pandoc_run(version = "default") can fail to
 		# locate the binary even when pandoc_version() reports it, so use the one on PATH directly.
 		on_path <- unname(Sys.which("pandoc"))
-		return(list(ver = version, binary = if (use_default && nzchar(on_path)) on_path else NULL, fallback = FALSE))
+		return(list(ver = version, binary = if (use_default && nzchar(on_path)) on_path else NULL))
 	}
 
 	# Only "default" falls back: someone who asked for a particular version should get that one or an error
 	for (bin in if (use_default) .bundled_pandoc_bins()) {
 		bundled <- .pandoc_version_at(bin)
 		if (new_enough(bundled)) {
-			return(list(ver = bundled, binary = bin, fallback = TRUE))
+			return(list(ver = bundled, binary = bin))
 		}
 	}
 
-	list(ver = version %||% numeric_version("0"), binary = NULL, fallback = FALSE)
+	list(ver = version %||% numeric_version("0"), binary = NULL)
 }

@@ -928,13 +928,14 @@ validation_report <- function(
 		compact = TRUE
 	)
 
+	file <- normalizePath(path, mustWork = FALSE)
+	save <- function(selfcontained) {
+		htmlwidgets::saveWidget(widget, file, selfcontained = selfcontained, title = "Placeholder report")
+	}
 	tryCatch(
-		{
-			selfcontained <- rmarkdown_pandoc_available()
-			htmlwidgets::saveWidget(widget, normalizePath(path, mustWork = FALSE), selfcontained = selfcontained, title = "Placeholder report")
-			lib <- file.path(dirname(path), paste0(tools::file_path_sans_ext(basename(path)), "_files"))
-			if (selfcontained && dir.exists(lib)) unlink(lib, recursive = TRUE)
-		},
+		# One self-contained file is easiest to share, but it needs Pandoc. Without Pandoc, the page's scripts go in a
+		# folder beside it instead.
+		tryCatch(save(TRUE), error = function(e) save(FALSE)),
 		error = function(e) {
 			cli::cli_warn(c(
 				"!" = "The HTML report could not be written. The CSV was still written.",
@@ -943,10 +944,4 @@ validation_report <- function(
 		}
 	)
 	invisible(path)
-}
-
-#' Can htmlwidgets make a self-contained page? It needs Pandoc, found the way rmarkdown finds it (internal)
-#' @noRd
-rmarkdown_pandoc_available <- function() {
-	rlang::is_installed("rmarkdown") && isTRUE(rmarkdown::pandoc_available())
 }
