@@ -14,8 +14,36 @@
 #' already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
 #' and child files from `as_child` chunks are refreshed.
 #'
+#' @section Round folders:
+#' Each run also keeps a copy of every stage in a folder of its own, so you can see later what the writer sent back
+#' and what each step made of it. By default the folder is `_rounds/<name>_<date>_<time>/` next to `markdown_file`,
+#' and holds:
+#'
+#' * `01_returned.docx` (or `.pptx`): the writer's file,
+#' * `02_converted.md`: the Markdown [convert_markdown()] wrote,
+#' * `media/`: the images it saved,
+#' * `03_cleaned.md`: the Markdown after [clean_markdown()],
+#' * `04_filled.md` (or `.qmd`): the Markdown after [replace_placeholders()],
+#' * `05_rendered.docx` (or another format): the rendered document, if `render` is given.
+#'
+#' The files `run_workflow()` writes outside the round folder are the same as without it, so a Quarto document
+#' that includes `markdown_file` works as before. Quarto ignores folders whose names start with `_`, so the copies
+#' aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
+#' your project uses git you may want to add `_rounds/` to `.gitignore`.
+#'
 #' @param ... Named arguments for [convert_markdown()], [clean_markdown()] and [replace_placeholders()].
 #' @param base_name Optional. When `input_file` is a folder, only consider files whose names start with this text.
+#' @param rounds_dir
+#'    Folder to keep round folders in. A relative path is taken from the folder of `markdown_file`. Defaults to
+#'    `"_rounds"`. Use `NULL` to keep no copies.
+#' @param round_name
+#'    Name for this round's folder. Defaults to `NULL`, which names it after `markdown_file` and the time, for
+#'    example `report_20261217_103000`.
+#' @param render
+#'    Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
+#'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`.
+#'    Rendering can be slow, so it's off by default (`NULL`). You can also render yourself and copy the output into
+#'    the round folder.
 #'
 #' @examples
 #' \dontrun{
@@ -32,7 +60,7 @@
 #' @return The filled Markdown, invisibly, as a character vector with one element per line.
 #' @family workflow
 #' @export
-run_workflow <- function(..., base_name = NULL) {
+run_workflow <- function(..., base_name = NULL, rounds_dir = "_rounds", round_name = NULL, render = NULL) {
 	dots <- list(...)
 
 	# A misspelt argument (e.g. heading_ofset = TRUE) would otherwise be dropped without a word
@@ -72,13 +100,13 @@ run_workflow <- function(..., base_name = NULL) {
 		formals(convert_markdown)$markdown_file
 	}
 	cleaned <- if (!is.null(clean_args$output_file)) clean_args$output_file else markdown
+	filled_ext <- tolower(gsub("^\\.", "", replace_args$output_file_ext %||% "md"))
+	filled <- replace_args$output_file %||% paste0(sub("\\.[^.]+$", "", cleaned), ".", filled_ext)
 
 	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
 	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
 	# files the run will write exist yet, then let the steps update them.
 	if (isFALSE(dots$overwrite)) {
-		ext <- tolower(gsub("^\\.", "", replace_args$output_file_ext %||% "md"))
-		filled <- replace_args$output_file %||% paste0(sub("\\.[^.]+$", "", cleaned), ".", ext)
 		for (path in unique(c(markdown, cleaned, filled))) {
 			check_overwrite(path, overwrite = FALSE)
 		}
@@ -87,17 +115,46 @@ run_workflow <- function(..., base_name = NULL) {
 		replace_args$overwrite <- TRUE
 	}
 
+	# A copy of each stage goes into a folder for this round, so the stages can be compared later
+	round <- if (!is.null(rounds_dir)) {
+		.start_round(rounds_dir, round_name, markdown, overwrite = !isFALSE(dots$overwrite))
+	}
+	media_base_dir <- if ("media_base_dir" %in% names(convert_args)) {
+		convert_args$media_base_dir
+	} else {
+		formals(convert_markdown)$media_base_dir
+	}
+
 	# Step 1: convert writes markdown, which the later steps then read
 	convert_args$markdown_file <- markdown
 	do.call(convert_markdown, convert_args)
+	if (!is.null(round)) {
+		.save_stage(convert_args$input_file, round, "returned")
+		.save_stage(markdown, round, "converted")
+		.save_media(media_base_dir, round)
+	}
 
 	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
 	clean_args$markdown_file <- markdown
 	do.call(clean_markdown, clean_args)
+	if (!is.null(round)) {
+		.save_stage(cleaned, round, "cleaned")
+	}
 
 	# Step 3: replace reads the cleaned markdown
 	replace_args$markdown_file <- cleaned
 	output <- do.call(replace_placeholders, replace_args)
+	if (!is.null(round)) {
+		.save_stage(filled, round, "filled")
+	}
 
+	# Step 4 (optional): render the document that includes the filled markdown
+	if (!is.null(render)) {
+		.render_round(render, round)
+	}
+
+	if (!is.null(round)) {
+		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
+	}
 	invisible(output)
 }

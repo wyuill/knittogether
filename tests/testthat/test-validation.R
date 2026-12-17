@@ -27,7 +27,7 @@ test_that("generate_quality_check creates log on first run and marks new content
 		version = "0.1.0"
 	)
 
-	df <- generate_quality_check(code_map, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 
 	# files created?
 	expect_true(file.exists(file.path(validation_dir, "quality_log.csv")))
@@ -59,11 +59,11 @@ test_that("generate_quality_check detects unchanged code on second run", {
 	)
 
 	# first run (fresh dir/context) -> changed == TRUE
-	df1 <- generate_quality_check(code_map, validation_path = validation_dir)
+	df1 <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 	expect_true(all(df1$changed_code))
 
 	# second run (same dir/context and same code) -> changed == FALSE
-	df2 <- generate_quality_check(code_map, validation_path = validation_dir)
+	df2 <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 
 	expect_true(all(df2$changed_code == FALSE))
 	expect_equal(sum(df2$changed_code), 0) # no changed placeholders
@@ -80,7 +80,7 @@ test_that("markdown context snippet is extracted correctly", {
 
 	code_map <- list(ctx1 = list(placeholder_id = "ctx1", content_expr = "99"))
 
-	df <- generate_quality_check(code_map, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 
 	# Ensure we have the row for ctx1
 	expect_true(any(df$placeholder_id == "ctx1"))
@@ -108,7 +108,7 @@ test_that("generate_quality_check handles malformed existing log by treating it 
 		)
 	)
 
-	df <- generate_quality_check(code_map, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 
 	expect_true(any(df$placeholder_id == "id1"))
 	expect_true(all(df$changed_code))
@@ -153,7 +153,7 @@ test_that("scalars are included as rows with NA context fields", {
 		version = "0.2.0" # scalar
 	)
 
-	df <- generate_quality_check(code_map, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
 
 	# scalar row is present
 	expect_true(any(df$placeholder_id == "version"))

@@ -4,12 +4,29 @@
 \alias{run_workflow}
 \title{Convert, clean and fill a document in one call}
 \usage{
-run_workflow(..., base_name = NULL)
+run_workflow(
+  ...,
+  base_name = NULL,
+  rounds_dir = "_rounds",
+  round_name = NULL,
+  render = NULL
+)
 }
 \arguments{
 \item{...}{Named arguments for \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}}.}
 
 \item{base_name}{Optional. When \code{input_file} is a folder, only consider files whose names start with this text.}
+
+\item{rounds_dir}{Folder to keep round folders in. A relative path is taken from the folder of \code{markdown_file}. Defaults to
+\code{"_rounds"}. Use \code{NULL} to keep no copies.}
+
+\item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
+example \code{report_20261217_103000}.}
+
+\item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
+\code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}.
+Rendering can be slow, so it's off by default (\code{NULL}). You can also render yourself and copy the output into
+the round folder.}
 }
 \value{
 The filled Markdown, invisibly, as a character vector with one element per line.
@@ -28,6 +45,26 @@ With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts tha
 already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
 and child files from \code{as_child} chunks are refreshed.
 }
+\section{Round folders}{
+
+Each run also keeps a copy of every stage in a folder of its own, so you can see later what the writer sent back
+and what each step made of it. By default the folder is \verb{_rounds/<name>_<date>_<time>/} next to \code{markdown_file},
+and holds:
+\itemize{
+\item \verb{01_returned.docx} (or \code{.pptx}): the writer's file,
+\item \verb{02_converted.md}: the Markdown \code{\link[=convert_markdown]{convert_markdown()}} wrote,
+\item \verb{media/}: the images it saved,
+\item \verb{03_cleaned.md}: the Markdown after \code{\link[=clean_markdown]{clean_markdown()}},
+\item \verb{04_filled.md} (or \code{.qmd}): the Markdown after \code{\link[=replace_placeholders]{replace_placeholders()}},
+\item \verb{05_rendered.docx} (or another format): the rendered document, if \code{render} is given.
+}
+
+The files \code{run_workflow()} writes outside the round folder are the same as without it, so a Quarto document
+that includes \code{markdown_file} works as before. Quarto ignores folders whose names start with \verb{_}, so the copies
+aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
+your project uses git you may want to add \verb{_rounds/} to \code{.gitignore}.
+}
+
 \examples{
 \dontrun{
 run_workflow(
