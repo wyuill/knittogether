@@ -1,10 +1,10 @@
 # knittogether <img src="man/figures/logo.png" alt="hex logo for knittogether" align="right" height="120"/>
 
-knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody copies and pastes.
+knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody Has to copy and paste.
 
 ## Why
 
-Most reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.
+Many reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.
 
 With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF.
 
@@ -17,7 +17,7 @@ The writer can keep editing in Word, and you can bring their changes back in wit
 pak::pak("wyuill/knittogether")
 ```
 
-Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one, and knittogether will find it. For citations you also need [Zotero](https://www.zotero.org/download/) with the [Better BibTeX](https://retorque.re/zotero-better-bibtex/) add-on. `vignette("citations")` explains how to set this up.
+Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one. For citations you also need [Zotero](https://www.zotero.org/download/) with the [Better BibTeX](https://retorque.re/zotero-better-bibtex/) add-on. `vignette("citations")` explains how to set this up.
 
 ## How it works
 
@@ -36,7 +36,7 @@ flowchart LR
 4. You bring their edits back in and refresh the R output. Steps 3 and 4 repeat as often as you need.
 5. When the words are final, you render the finished report.
 
-Either of you can start. You can also begin from a Quarto document and send it to Word for the first round of writing.
+Either of you can start and you begin from a Quarto document and send it to Word for the first round of writing or vice versa.
 
 ## Example
 
@@ -73,9 +73,9 @@ replace_placeholders(
 
 ## Related approaches
 
-[redoc](https://github.com/tribalxg/redoc) takes a different approach to the same problem. The coder renders an R Markdown file to Word with redoc, which stores the code inside the `.docx`. Then `dedoc()` turns the edited Word file back into R Markdown. It works with R Markdown and Word only, and hasn't changed since September 2025.
+[redoc](https://github.com/redoc-dev/redoc) enables round-trip editing between R Markdown and Word by embedding the original source and code in the Word document, then recovering edits with `dedoc()`.
 
-knittogether works whichever of you starts, supports PowerPoint as well as Word, and keeps your code in your R scripts. Its tracked-changes handling and `diff_drafts()` are adapted from redoc. `vignette("knittogether")` compares the two.
+**knittogether** also allows workflows to begin with an existing Word or PowerPoint document. Writers can specify where R-generated content belongs using placeholders, while coders maintain the analysis separately. Quarto then supports rendering to Word, PowerPoint, HTML, PDF and other formats. Both packages support reviewing changes.
 
 ## Learn more
 

@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-knittogether reads Word documents through Pandoc, and Pandoc only understands a document's structure. It can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see `vignette("powerpoint")`.
+knittogether reads Word documents through Pandoc. Pandoc can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see `vignette("powerpoint")`.
 
 ## Use Word's built-in styles
 
@@ -52,7 +52,7 @@ format:
 
 To make one:
 
-1. Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it uses are already there.
+1. Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it supports are already there.
 2. Change the styles you care about. Don't add any body text.
 3. Save it as `reference.docx` in your project or a shared template folder.
 
@@ -69,11 +69,11 @@ This is a callout warning.
 :::
 ```
 
-It isn't pretty to read in Word, so use it sparingly.
+It isn't pretty to read in Word, so use it sparingly, generating them through R where possible.
 
 ## Hiding placeholders and markers
 
-Placeholders and draft markers are easier to live with if Word can hide them. Give them a character style with the Hidden font setting, and they disappear until someone clicks ¶ on the Home tab (or presses Ctrl + Shift + 8).
+Placeholders and draft markers are easier for collaborators to live with if Word can hide them. Give them a character style with the Hidden font setting, and they disappear until someone clicks ¶ on the Home tab (or presses Ctrl + Shift + 8).
 
 To create the style: Home → Styles → New Style, set the style type to Character, then Format → Font and tick Hidden.
 
@@ -83,11 +83,11 @@ The package includes a Word document that already has these styles:
 system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
 ```
 
-Think about whether hiding helps the people editing the document. Text you can't see is easy to delete by accident, and a deleted marker means that output can't be refreshed. For HTML output, `hide_markers_css()` hides the markers in the same way. If you've given the hidden marker style your own name with `placeholder_style_hidden`, pass the same name: `hide_markers_css("MyMarkerStyle")`.
+Think about whether hiding helps the people editing the document. Text you can't see is easy to delete by accident, and a deleted marker means that output can't be refreshed but it makes it easier to read the document. For HTML output, `hide_markers_css()` hides the markers in the same way. If you've given the hidden marker style your own name with `placeholder_style_hidden`, pass the same name: `hide_markers_css("MyMarkerStyle")`.
 
 ## Protecting placeholders from deletion
 
-knittogether doesn't stop anyone deleting a marker. It finds the damage afterwards: `clean_markdown(clear_draft = TRUE)` stops on a broken draft block, and `validation_report()` lists placeholders that are missing, moved or copied. How much to protect the markers in the first place depends on who you're working with, and each step up costs the writer some convenience. None of these options is built in, but each works with the package as it is.
+knittogether doesn't stop anyone deleting a marker but does try to spot if something has gone wrong: `clean_markdown(clear_draft = TRUE)` stops on a broken draft block, and `validation_report()` lists placeholders that are missing, moved or copied. How much to protect the markers in the first place depends on who you're working with, and each step up costs the writer some convenience. None of these options is built in, but each works with the package as it is.
 
 | Level | What | Works in | Cost |
 |---|---|---|---|

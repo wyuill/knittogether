@@ -24,7 +24,7 @@ If you haven't already, read `vignette("knittogether")` first. It explains the t
 
 ## Example files
 
-Normally your colleague would give you the Word document. So the example can run anywhere, the code below creates one, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in `file.path(temp_dir, ...)`. You won't need that in your own work.
+In practice it may be that a colleague would give you this file but in order for the example can run anywhere, the code below creates a Worddocument, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in `file.path(temp_dir, ...)`. You won't need that in your own work.
 
 ::: {.callout-note collapse="true"}
 ## Code to create the example files
@@ -242,9 +242,9 @@ map <- knittogether::placeholder_map(
 )
 ```
 
-`total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation report tells you less about them.
+`total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation report tells you less about them. You can also define a scalar with `define_content()` and pass it to `placeholder_map()` in `specs` if you want a description.
 
-`childqmd` uses `"asis"`, which writes its content exactly as given: here an include of `child_example.qmd`, a Quarto file beside `example.md`. Included files run in the same session as the main document, so any data they use must already be loaded.
+`childqmd` uses `"asis"`, which writes its content exactly as given: here an include of `child_example.qmd`, a Quarto file beside `example.md`. Included files run in the same session as the main document, so any data they use must already be loaded before the includes is run.
 
 To keep a chunk you define in R out of the main Markdown, give it `chunk_options = list(as_child = TRUE)`. It's then written to a file of its own, `child_<id>.qmd` (in `child_dir` if you set one), and included from there.
 

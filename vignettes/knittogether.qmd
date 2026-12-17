@@ -48,7 +48,7 @@ convert_markdown(
 )
 ```
 
-PowerPoint files work the same way. See `vignette("powerpoint")` for the differences.
+PowerPoint files works in much the same way. See `vignette("powerpoint")` for the differences.
 
 ### 2. Clean
 
@@ -115,7 +115,7 @@ check_markers("draft.md", code_content = content)
 
 `description` is optional but worth adding. It goes into the validation report (see step 4), which makes it much easier to check the right output has landed in the right place.
 
-For a plain value that doesn't need a description, you can skip `define_content()` and pass it straight to the map:
+For a plain value, you also have the option to skip `define_content()` and pass it straight to the map:
 
 ```{r}
 content <- placeholder_map(specs = list(plot), scalars = list(total = 32))
@@ -159,7 +159,7 @@ format: docx
 {{{< include draft.md >}}}
 ````
 
-Rendering to Word gives your colleague a draft with the R output in place. You can render the same file to HTML, PDF or PowerPoint by changing `format`.
+Rendering to Word gives your colleague a draft with the R output in place. You can render the same file to HTML, PDF, PowerPoint or any other Quarto format by changing `format`.
 
 `replace_placeholders()` also returns the Markdown invisibly, so you can insert it into a Quarto document directly instead of using an include.
 
@@ -172,13 +172,13 @@ project:
 
 ## Going back and forth with Word
 
-By default, `replace_placeholders()` runs with `draft_mode = TRUE` and `marker_mode = "hidden"`. That's what makes the round trip work: each piece of output sits in a draft block with a marker naming its placeholder.
+By default, `replace_placeholders()` runs with `draft_mode = TRUE` and `marker_mode = "hidden"`. This is what makes the round trip work: each piece of output (say a plot) sits in a draft block with a marker naming its placeholder.
 
 When your colleague has edited the Word draft and sent it back:
 
 1. **Convert the new version.** If they save new copies into a folder, `latest_word_file("drafts")` finds the most recent one. Tracked changes are accepted by default. To review them first, see [Tracked changes and comments](#tracked-changes-and-comments) below.
 
-2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder. Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it. If the writer has broken a block, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker, `clean_markdown()` stops and names it, and writes nothing. See [If markers go missing](#if-markers-go-missing).
+2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder (for example removing the plot). Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it. If the writer has broken a block, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker, `clean_markdown()` stops and names it, and writes nothing. See [If markers go missing](#if-markers-go-missing).
 
    ```{r}
    clean_markdown(
@@ -192,7 +192,7 @@ When your colleague has edited the Word draft and sent it back:
 
 `run_workflow()` does all three steps, keeps a copy of each, and checks every placeholder at the end. See [Running every step at once](#running-every-step-at-once).
 
-Ask your colleague to leave the `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. `vignette("office-styling")` shows how, and the package includes an example document already set up this way:
+Ask your colleague to leave the `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. `vignette("office-styling")` shows how, and the package includes an example document already set up with this.
 
 ```{r}
 system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
@@ -221,7 +221,7 @@ The rate was {--high--}{++very high++} this year.
 Another {==sentence==}{>>Bob: Check this source<<} here.
 ````
 
-Quarto doesn't understand CriticMarkup, so resolve it before rendering: edit the Markdown by hand, or accept or reject everything that's left with `clean_markdown()`:
+Quarto doesn't natively support CriticMarkup, so resolve it before rendering: edit the Markdown by hand, use an extension such as [Critic-markup](https://github.com/mloubout/critic-markup) or accept or reject everything that's left with `clean_markdown()`:
 
 ```{r}
 clean_markdown("draft.md", criticmarkup = "accept")
@@ -231,7 +231,7 @@ Use `track_changes = "reject"` to undo every change instead. This approach, and 
 
 ### If markers go missing
 
-Each draft block needs three things to be refreshed: the `DRAFT_CONTENT_START` line, the `DRAFT_CONTENT_END` line and the placeholder marker inside. Writers can delete these by accident, especially the marker, because it's hidden. Selecting a sentence and typing over it can take an invisible marker with it.
+Each draft block needs three things to be refreshed: the `DRAFT_CONTENT_START` line, the `DRAFT_CONTENT_END` line and the placeholder marker inside. Writers can delete these by accident, especially if the marker is hidden. Selecting a sentence and typing over it can take an invisible marker with it.
 
 `clean_markdown(clear_draft = TRUE)` checks every block before clearing any. If one is broken it stops, writes nothing, and names each problem and the line it's on. `check_markers()` gives the same list as a data frame, without cleaning:
 
@@ -255,7 +255,7 @@ How much you protect the markers in the first place depends on who you're workin
 
 ## The final version
 
-When the words are final, fill the placeholders one last time with draft mode and markers turned off:
+When everything is finalised, fill the placeholders one last time with draft mode and markers turned off:
 
 ```{r}
 replace_placeholders(

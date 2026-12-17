@@ -8,3 +8,5 @@ inst/doc
 /vignettes/examples/**/
 docs
 /.claude
+/.quarto/
+**/*.quarto_ipynb
