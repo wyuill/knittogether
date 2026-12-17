@@ -140,23 +140,26 @@ clean_markdown <- function(
 	# in superscript or inside a Word style span. Only brackets holding nothing but a placeholder are changed. Other
 	# styled text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
 	if (isTRUE(clear_placeholder_styling)) {
-		token <- .token_pattern(placeholder_prefix)
+		placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
 		# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
 		# ^placeholder_x^ or **[placeholder_x]{...}**
 		formatting <- "[\\^~*]+"
 		# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be
 		# inside or outside them
-		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", token, ")\u27E7?\\1(?![\\^~*])")
-		wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
+		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", placeholder_pattern, ")\u27E7?\\1(?![\\^~*])")
+		wrapped_span <- paste0(
+			"(?<![\\^~*])(", formatting, ")(\\[\\s*", placeholder_pattern, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])"
+		)
 		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
 		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
 		# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
-		text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
-		text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
+		text <- gsub(paste0("\u27E6\\s*(", placeholder_pattern, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
+		text <- gsub(paste0("(", placeholder_pattern, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
 		# [placeholder_x]{custom-style="..."} and [placeholder_x] become placeholder_x. Brackets followed by ( { or [
 		# are a link or a span with other settings, so they stay.
-		text <- gsub(paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}"), "\\1", text, perl = TRUE)
-		text <- gsub(paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])"), "\\1", text, perl = TRUE)
+		styled <- paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
+		text <- gsub(styled, "\\1", text, perl = TRUE)
+		text <- gsub(paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](?![({\\[])"), "\\1", text, perl = TRUE)
 	}
 
 	if (isTRUE(clean_citations)) {
@@ -225,7 +228,7 @@ clean_markdown <- function(
 	txt <- .replace_matches(txt, block_pattern, function(block) {
 		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
 		# The first placeholder is the marker, as replace_placeholders() writes it first
-		placeholder <- regmatches(inner, regexpr(.token_pattern(placeholder_prefix), inner, perl = TRUE))
+		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
 		if (length(placeholder)) placeholder else ""
 	})
 

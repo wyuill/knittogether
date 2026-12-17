@@ -547,7 +547,7 @@ replace_placeholders <- function(
 	for (id in ids) {
 		content <- code_content[[id]]
 		placeholder <- paste0(placeholder_prefix, id)
-		matches <- gregexpr(.token_regex(placeholder), text, perl = TRUE)
+		matches <- gregexpr(.placeholder_pattern(placeholder, exact = TRUE), text, perl = TRUE)
 		n_matches <- sum(matches[[1]] > 0)
 		if (!n_matches) {
 			next

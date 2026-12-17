@@ -156,25 +156,16 @@ output_type <- function() {
 	gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", x)
 }
 
-#' Regular expression for any placeholder with a given prefix (internal)
+#' Regular expression that finds a placeholder as a whole word (internal)
 #'
-#' IDs are limited to letters, digits and `_` by [define_content()], so this is everything a placeholder can be.
+#' IDs are limited to letters, digits and `_` by [define_content()], so a placeholder is its prefix followed by
+#' those. As a whole word, `placeholder_plot` isn't found inside `placeholder_plot_2` or `my_placeholder_plot`.
 #'
+#' @param x A prefix, to find any placeholder that starts with it, or with `exact = TRUE` one whole placeholder.
 #' @keywords internal
 #' @noRd
-.token_pattern <- function(prefix) {
-	paste0(.regex_escape(prefix), "[A-Za-z0-9_]+")
-}
-
-#' Regular expression that finds one placeholder, as a whole word (internal)
-#'
-#' Matches `token` exactly, but not as part of a longer name, so `placeholder_plot` isn't found inside
-#' `placeholder_plot_2` or `my_placeholder_plot`.
-#'
-#' @keywords internal
-#' @noRd
-.token_regex <- function(token) {
-	paste0("(?<![A-Za-z0-9_])", .regex_escape(token), "(?![A-Za-z0-9_])")
+.placeholder_pattern <- function(x, exact = FALSE) {
+	paste0("(?<![A-Za-z0-9_])", .regex_escape(x), if (!exact) "[A-Za-z0-9_]+", "(?![A-Za-z0-9_])")
 }
 
 #' Replace each match of a pattern with what a function returns for it (internal)

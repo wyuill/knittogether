@@ -152,7 +152,7 @@ diff_drafts <- function(
 #' @keywords internal
 #' @noRd
 .chunk_placement_problems <- function(lines, placeholder) {
-	placeholder_pattern <- .token_regex(placeholder)
+	placeholder_pattern <- .placeholder_pattern(placeholder, exact = TRUE)
 	hits <- which(grepl(placeholder_pattern, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
 	alone <- trimws(lines[hits]) == placeholder
 	hits <- hits[!alone]

@@ -285,11 +285,11 @@ spec <- define_content(placeholder_id = "x", output_mode = "chunk", content = {
 	a <- 1
 	a + 1
 })
-body <- .chunk_body(spec$content_expr)
+chunk <- strsplit(.format_chunk_expr(spec$content_expr, "two", list()), "\n", fixed = TRUE)[[1]]
 check("define_content works without a description", is.null(spec$description))
 check(
 	"a { } block is written one statement per line",
-	identical(strsplit(body, "\n", fixed = TRUE)[[1]], c("a <- 1", "a + 1"))
+	identical(chunk[2:3], c("a <- 1", "a + 1"))
 )
 
 # 11. Quarto render of the final markdown, the way the README describes (optional)

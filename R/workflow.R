@@ -80,7 +80,23 @@ run_workflow <- function(
 ) {
 	report <- match.arg(report, c("html", "csv", "none"))
 	dots <- list(...)
-	.check_workflow_args(dots)
+	# The arguments are passed on by name to three functions, so a misspelt one (heading_ofset = TRUE) would otherwise be
+	# dropped without a word, and the run would quietly use the default
+	arg_names <- names(dots) %||% rep("", length(dots))
+	if (any(!nzchar(arg_names))) {
+		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error")
+	}
+	known <- unlist(lapply(list(convert_markdown, clean_markdown, replace_placeholders), function(f) names(formals(f))))
+	unknown <- setdiff(arg_names, known)
+	if (length(unknown)) {
+		cli::cli_abort(
+			c(
+				"Unrecognised argument{?s} to {.fn run_workflow}: {.arg {unknown}}.",
+				"i" = "Check the spelling against {.fn convert_markdown}, {.fn clean_markdown} and {.fn replace_placeholders}."
+			),
+			class = "knittogether_error"
+		)
+	}
 
 	convert_args <- .args_for(convert_markdown, dots)
 	clean_args <- .args_for(clean_markdown, dots)
@@ -136,36 +152,20 @@ run_workflow <- function(
 
 	# Step 5: check every placeholder through the stages of this round
 	if (!is.null(round)) {
-		.finish_round(round, report, replace_args)
+		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
 	}
-	invisible(output)
-}
-
-#' Stop on unnamed or unknown arguments to run_workflow() (internal)
-#'
-#' The arguments are passed on by name to three functions, so a misspelt one (heading_ofset = TRUE) would otherwise
-#' be dropped without a word, and the run would quietly use the default.
-#'
-#' @keywords internal
-#' @noRd
-.check_workflow_args <- function(dots) {
-	arg_names <- names(dots) %||% rep("", length(dots))
-	if (any(!nzchar(arg_names))) {
-		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error", call = rlang::caller_env())
-	}
-	known <- c(names(formals(convert_markdown)), names(formals(clean_markdown)), names(formals(replace_placeholders)))
-	unknown <- setdiff(arg_names, known)
-	if (length(unknown)) {
-		cli::cli_abort(
-			c(
-				"Unrecognised argument{?s} to {.fn run_workflow}: {.arg {unknown}}.",
-				"i" = "Check the spelling against {.fn convert_markdown}, {.fn clean_markdown} and {.fn replace_placeholders}."
-			),
-			class = "knittogether_error",
-			call = rlang::caller_env()
+	if (!is.null(round) && !identical(report, "none")) {
+		# The report reads the stage files with the same prefix and markers they were filled with
+		validation_report(
+			code_content = replace_args$code_content %||% list(),
+			round_dir = round,
+			html_file = if (identical(report, "html")) "report.html",
+			placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
+			draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
+			draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
 		)
 	}
-	invisible(dots)
+	invisible(output)
 }
 
 #' The arguments in `dots` that `fun` takes (internal)
@@ -183,24 +183,4 @@ run_workflow <- function(
 #' @noRd
 .arg_or_default <- function(args, name, fun) {
 	if (name %in% names(args)) args[[name]] else formals(fun)[[name]]
-}
-
-#' Say where the round was saved, and write its validation report (internal)
-#' @keywords internal
-#' @noRd
-.finish_round <- function(round, report, replace_args) {
-	cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
-	if (identical(report, "none")) {
-		return(invisible(round))
-	}
-	# The report reads the stage files with the same prefix and markers they were filled with
-	validation_report(
-		code_content = replace_args$code_content %||% list(),
-		round_dir = round,
-		html_file = if (identical(report, "html")) "report.html",
-		placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
-		draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
-		draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
-	)
-	invisible(round)
 }

@@ -87,6 +87,13 @@ convert_markdown <- function(
 
 	media_base_dir_abs <- if (!is.null(media_base_dir)) normalizePath(media_base_dir, mustWork = FALSE)
 
+	# "all" keeps tracked changes and comments as CriticMarkup, using a Lua filter adapted from redoc
+	track_args <- paste0("--track-changes=", track_changes)
+	if (identical(track_changes, "all")) {
+		lua <- system.file("lua-filters", "criticmarkup.lua", package = "knittogether")
+		track_args <- c(track_args, paste0("--lua-filter=", shQuote(lua)))
+	}
+
 	# Both ways of running Pandoc end in system2(), which does not quote arguments, so every path is quoted here.
 	# `pandoc_args` is passed as written, so that "-t gfm" stays two arguments.
 	pandoc_cmd <- c(
@@ -94,7 +101,7 @@ convert_markdown <- function(
 		"-o",
 		shQuote(markdown_file),
 		if (!is.null(media_base_dir)) paste0("--extract-media=", shQuote(media_base_dir)),
-		.track_changes_args(track_changes),
+		track_args,
 		pandoc_args
 	)
 
@@ -117,19 +124,4 @@ convert_markdown <- function(
 	}
 
 	invisible(list(markdown_file = markdown_file, media_dir = media_path))
-}
-
-#' Pandoc arguments for a `track_changes` choice (internal)
-#'
-#' `"all"` also runs the CriticMarkup Lua filter adapted from redoc.
-#'
-#' @keywords internal
-#' @noRd
-.track_changes_args <- function(track_changes) {
-	args <- paste0("--track-changes=", track_changes)
-	if (identical(track_changes, "all")) {
-		lua <- system.file("lua-filters", "criticmarkup.lua", package = "knittogether")
-		args <- c(args, paste0("--lua-filter=", shQuote(lua)))
-	}
-	args
 }

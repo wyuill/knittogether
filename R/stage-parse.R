@@ -58,12 +58,12 @@
 	# 5. Make one row per placeholder, plus rows for blocks with no placeholder and end markers with no start.
 
 	# Step 1. Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
-	token_pattern <- .token_pattern(placeholder_prefix)
+	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
 	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
-	txt <- gsub(paste0("\\[\\s*(", token_pattern, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", paste(lines, collapse = "\n"), perl = TRUE)
+	txt <- gsub(paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", paste(lines, collapse = "\n"), perl = TRUE)
 
 	# Step 2. Whole words only, so placeholder_plot isn't found inside placeholder_plot_2
-	token_matches <- gregexpr(paste0("(?<![A-Za-z0-9_])", token_pattern, "(?![A-Za-z0-9_])"), txt, perl = TRUE)
+	token_matches <- gregexpr(placeholder_pattern, txt, perl = TRUE)
 	tokens <- data.frame(pos = .match_positions(token_matches), token = regmatches(txt, token_matches)[[1]], stringsAsFactors = FALSE)
 	tokens$len <- nchar(tokens$token)
 	markers <- .pair_markers(txt, draft_mode_prefix, draft_mode_suffix, tokens$pos)
@@ -321,7 +321,8 @@
 		inner <- paste0(substr(inner, 1L, rel - 1L), substr(inner, rel + tokens$len[k], nchar(inner)))
 	}
 	# Pandoc writes a path with spaces in angle brackets: ![alt](<media/my image.png>)
-	image <- regmatches(inner, regexec("!\\[((?:[^\\]\\\\]|\\\\.)*)\\]\\(\\s*(?:<([^>\n]+)>|([^)\\s]+))", inner, perl = TRUE))[[1]]
+	image_pattern <- "!\\[((?:[^\\]\\\\]|\\\\.)*)\\]\\(\\s*(?:<([^>\n]+)>|([^)\\s]+))"
+	image <- regmatches(inner, regexec(image_pattern, inner, perl = TRUE))[[1]]
 	list(
 		text = trimws(gsub("\\s+", " ", inner)),
 		raw = inner,
