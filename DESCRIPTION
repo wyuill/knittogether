@@ -28,7 +28,7 @@ Imports:
     cli,
     knitr,
     pandoc,
-    rlang,
+    rlang (>= 1.0.0),
     stringi,
     tools,
     utils
