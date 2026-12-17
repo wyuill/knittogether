@@ -443,21 +443,26 @@
 	broken
 }
 
-#' Broken draft blocks, as messages for clean_markdown() (internal)
+#' Broken draft blocks, as messages for clean_markdown(), diff_drafts() and replace_placeholders() (internal)
 #'
 #' @param lines Character vector, one element per line.
 #' @inheritParams .parse_stage
+#' @param ignore Problems to leave out, such as `"no-placeholder"` for replace_placeholders(), which keeps those
+#'   blocks as they are. A block with no other problem isn't reported.
 #' @return A character vector named `"x"`, one cli bullet per broken block (empty if none).
 #' @noRd
-.draft_problems <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
+.draft_problems <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix, ignore = character()) {
 	broken <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+	problems_of <- lapply(strsplit(broken$problem, "; ", fixed = TRUE), setdiff, ignore)
+	broken <- broken[lengths(problems_of) > 0, , drop = FALSE]
+	problems_of <- problems_of[lengths(problems_of) > 0]
 	if (!nrow(broken)) {
 		return(character())
 	}
 
 	msgs <- vapply(seq_len(nrow(broken)), function(i) {
 		block <- broken[i, ]
-		problems <- strsplit(block$problem, "; ", fixed = TRUE)[[1]]
+		problems <- problems_of[[i]]
 		what <- if (is.na(block$token)) "a draft block" else paste0("the block for ", block$token)
 		# Each message says what clearing would do to the writer's text, which is why it matters
 		parts <- vapply(problems, function(problem) {

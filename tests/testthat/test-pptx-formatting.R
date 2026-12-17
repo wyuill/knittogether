@@ -276,3 +276,15 @@ test_that("slide break helpers leave text alone outside PowerPoint", {
 	expect_identical(insert_slide_break(txt, limit = 100), txt)
 	expect_identical(auto_slide_break(txt, limit = 100), txt)
 })
+
+test_that("add_pptx_backgrounds_to_headers() keeps a trailing line break", {
+	dir <- withr::local_tempdir()
+	file.create(file.path(dir, "blue.png"))
+	out <- add_pptx_backgrounds_to_headers("# A\n\ntext\n", bg = "blue", bg_dir = dir)
+	expect_true(endsWith(out, "text\n"))
+})
+
+test_that("pptx_section_slide() rejects a level that isn't 1 to 6", {
+	expect_error(pptx_section_slide(level = 7, title = "x", bg_dir = "."), class = "knittogether_error")
+	expect_error(pptx_section_slide(level = 1.5, title = "x", bg_dir = "."), class = "knittogether_error")
+})

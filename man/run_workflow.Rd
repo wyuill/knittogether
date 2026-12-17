@@ -22,10 +22,12 @@ run_workflow(
 \code{"_rounds"}. Use \code{NULL} to keep no copies.}
 
 \item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
-example \code{report_20261217_103000}.}
+example \code{report_20261217_103000}. A folder with this name that already has files is refreshed, as for a
+round run again, with a warning if it held a different returned file.}
 
 \item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
-\code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}.
+\code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}. If
+Quarto isn't on PATH, the one that comes with RStudio or Positron is used.
 Rendering can be slow, so it's off by default (\code{NULL}). You can also render yourself and copy the output into
 the round folder.}
 
@@ -45,21 +47,31 @@ as \code{placeholder_prefix} goes to both functions that use it). Anything you l
 default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
 The one exception is \code{clear_draft}, which defaults to \code{TRUE} here (it's \code{FALSE} in \code{\link[=clean_markdown]{clean_markdown()}}). A
-document coming back from a writer usually holds the draft blocks of the last round, and filling it without
-clearing them first puts new blocks inside the old ones. Clearing a document that has no draft blocks changes
-nothing, so the first round is unaffected. Pass \code{clear_draft = FALSE} to keep the old blocks.
+document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks
+each one, and stops on a broken block (see \code{on_problem}) rather than filling around it.
+\code{\link[=replace_placeholders]{replace_placeholders()}} would refresh intact blocks anyway, but without that check. Clearing a document that
+has no draft blocks changes nothing, so the first round is unaffected.
 
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
 
 With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts that none of the Markdown files it will write
 already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
-and child files from \code{as_child} chunks are refreshed.
+and child files from \code{as_child} chunks are refreshed. A round folder that already has files isn't refreshed
+either (see "Round folders"): the run stops instead.
 }
 \section{Round folders}{
 
-Each run also keeps a copy of every stage in a folder of its own, so you can see later what the writer sent back
-and what each step made of it. By default the folder is \verb{_rounds/<name>_<date>_<time>/} next to \code{markdown_file},
-and holds:
+A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+\code{run_workflow()} keeps a copy of every stage of each round in a folder of its own, so you can see later what the
+writer sent back and what each step made of it.
+
+Running \code{run_workflow()} again on the same returned file, for example after fixing your code, is the same round.
+It refreshes that round's folder rather than starting a new one: each stage is made again, and the earlier
+copies are removed first, so nothing out of date is checked. \code{report.csv} is kept and the run is added to it.
+A returned file counts as the same if its content is identical, whatever it's called.
+
+By default the folder is \verb{_rounds/<name>_<date>_<time>/} next to \code{markdown_file}, named after the time the
+round started, and holds:
 \itemize{
 \item \verb{01_returned.docx} (or \code{.pptx}): the writer's file,
 \item \verb{02_converted.md}: the Markdown \code{\link[=convert_markdown]{convert_markdown()}} wrote,

@@ -28,7 +28,8 @@ round is found beside it. If the folder has a rendered \code{.docx} or \code{.pp
 converted first. Defaults to \code{NULL}.}
 
 \item{returned, cleaned, filled, rendered, previous}{Paths to the Markdown of each stage, to use instead of a round folder or as well as one. \code{previous} is the
-previous round's rendered Markdown, or its filled Markdown.}
+previous round's rendered Markdown, or its filled Markdown. Outputs are only compared with a rendered one: a
+file that still holds chunks or inline R code is taken as filled.}
 
 \item{output_dir}{Folder to write the report to. Defaults to \code{round_dir}. If both are \code{NULL}, nothing is written.}
 
@@ -65,7 +66,9 @@ last report.
 the previous round.
 \item \strong{Cleaned}: back to a bare placeholder, ready to fill.
 \item \strong{Filled}: replaced with its content, in a draft block.
-\item \strong{Rendered}: the rendered document has output for it, with no R error.
+\item \strong{Rendered}: the rendered document has output for it, with no R error. Only a Word or PowerPoint render is
+checked, because that's the file that goes back to the writer and is compared with next round. An HTML or
+PDF render is left as \code{not_run}, with a note saying why.
 }
 
 Each stage is marked one of:

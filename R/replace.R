@@ -5,9 +5,6 @@
 #' [replace_placeholders()] writes it into the Markdown, and it runs when Quarto renders the document. Collect
 #' everything you define with [placeholder_map()].
 #'
-#' @param description
-#'    Optional. A short description of the content. It's shown in the [validation_report()], which helps you check
-#'    that the right output ended up in the right place.
 #' @param placeholder_id
 #'    The part of the placeholder after the prefix. With the default prefix `"placeholder_"`, the ID `"plot"` fills
 #'    `placeholder_plot`.
@@ -31,6 +28,9 @@
 #'    * `engine`: the chunk language. Defaults to `"r"`.
 #'    * `as_child`: if `TRUE`, write the chunk to its own file, `child_<id>.qmd`, and include that file instead.
 #'    * `child_dir`: the folder for child files, relative to the Markdown file.
+#' @param description
+#'    Optional. A short description of the content. It's shown in the [validation_report()], which helps you check
+#'    that the right output ended up in the right place.
 #'
 #' @examples
 #' plot <- define_content(
@@ -51,16 +51,15 @@
 #' @family content
 #' @export
 define_content <- function(
-	description = NULL,
 	placeholder_id,
 	output_mode = c("inline", "chunk", "asis"),
 	content,
-	chunk_options = list()
+	chunk_options = list(),
+	description = NULL
 ) {
 	output_mode <- match.arg(output_mode)
 
-	# Placeholders are matched as `<prefix>[A-Za-z0-9_]+`, so any other character could never be found
-	if (!is.character(placeholder_id) || length(placeholder_id) != 1L || !grepl("^[A-Za-z0-9_]+$", placeholder_id)) {
+	if (!is.character(placeholder_id) || length(placeholder_id) != 1L || !.is_valid_id(placeholder_id)) {
 		cli::cli_abort(
 			c(
 				"{.arg placeholder_id} must be a single string of letters, numbers and underscores.",
@@ -139,6 +138,17 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	if (any(!nzchar(scalar_ids))) {
 		cli::cli_abort("Every element of {.arg scalars} must be named.", class = "knittogether_error")
 	}
+	# The same rule as define_content(): a name with any other character could never be found as a placeholder
+	bad_ids <- scalar_ids[!.is_valid_id(scalar_ids)]
+	if (length(bad_ids)) {
+		cli::cli_abort(
+			c(
+				"The names of {.arg scalars} must be letters, numbers and underscores.",
+				"x" = "Can't use {.val {bad_ids}}."
+			),
+			class = "knittogether_error"
+		)
+	}
 	if (!all(vapply(specs, inherits, logical(1), "content_spec"))) {
 		cli::cli_abort("Every element of {.arg specs} must be made with {.fn define_content}.", class = "knittogether_error")
 	}
@@ -163,6 +173,31 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 
 	names(specs) <- spec_ids
 	c(specs, scalars)
+}
+
+#' Is each string a usable placeholder ID? (internal)
+#'
+#' Placeholders are found as `<prefix>[A-Za-z0-9_]+`, so an ID with any other character could never be found.
+#' @keywords internal
+#' @noRd
+.is_valid_id <- function(x) {
+	grepl("^[A-Za-z0-9_]+$", x)
+}
+
+#' Stop unless `code_content` is a list that names each entry's placeholder (internal)
+#'
+#' An empty list is allowed: there's nothing to fill, but the document is still cleared and checked.
+#' @keywords internal
+#' @noRd
+.check_code_content <- function(code_content, call = rlang::caller_env()) {
+	if (!is.list(code_content) || (length(code_content) && is.null(names(code_content)))) {
+		cli::cli_abort(
+			"{.arg code_content} must be a named list, as made by {.fn placeholder_map}.",
+			class = "knittogether_error",
+			call = call
+		)
+	}
+	invisible(code_content)
 }
 
 #' Write an expression as one line of R code
@@ -240,8 +275,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		dir.create(dir_out, recursive = TRUE, showWarnings = FALSE)
 	}
 
-	# Names in placeholder_map(scalars =) aren't checked the way define_content() checks an ID, so the ID is made
-	# safe to use in a file name
+	# `code_content` can be built by hand, so its names aren't always checked IDs. The ID is made safe to use in a
+	# file name.
 	fname <- paste0("child_", gsub("[^A-Za-z0-9_.-]", "_", id), ".qmd")
 	path <- file.path(dir_out, fname)
 
@@ -253,49 +288,6 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 
 	writeLines(child_text, path, useBytes = TRUE)
 	if (is.null(child_dir)) basename(path) else file.path(child_dir, basename(path))
-}
-
-
-#' Turn draft blocks left from an earlier run back into plain placeholders
-#'
-#' Running [replace_placeholders()] twice on the same file should refresh the content, not put a new block inside the
-#' old one. So before filling, each block that starts with a marker is replaced by that marker's placeholder, and the
-#' old output is dropped. A block without a marker is left as it is, because there's no telling which placeholder it
-#' came from.
-#'
-#' A chunk's block spans several lines and an inline block sits on one, so the markers may be separated by spaces or
-#' line breaks.
-#'
-#' @keywords internal
-#' @noRd
-.strip_draft_blocks <- function(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
-	# (?s) lets a block span lines, as a chunk's block does; the lazy .*? stops each block at its own end marker
-	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), "\\s+(.*?)\\s+", .regex_escape(draft_mode_suffix))
-	marker_pattern <- paste0("^\\[(", .regex_escape(placeholder_prefix), "[^\\]]+)\\]\\{[^}]*\\}(?=\\s|$)")
-
-	matches <- gregexpr(block_pattern, text, perl = TRUE)
-	blocks <- regmatches(text, matches)[[1]]
-	if (!length(blocks)) {
-		return(text)
-	}
-
-	bare <- vapply(
-		blocks,
-		function(block) {
-			inner <- sub(paste0("^", block_pattern, "$"), "\\1", block, perl = TRUE)
-			# Without a marker at the start there's no telling which placeholder the block came from, so it's kept
-			# as it is rather than guessed at
-			if (!grepl(marker_pattern, inner, perl = TRUE)) {
-				return(block)
-			}
-			# Keep only the placeholder named by the marker, dropping the old output after it
-			sub(paste0(marker_pattern, "[\\s\\S]*$"), "\\1", inner, perl = TRUE)
-		},
-		character(1)
-	)
-
-	regmatches(text, matches) <- list(bare)
-	text
 }
 
 #' Put a filled placeholder's marker and draft markers around its content (internal)
@@ -399,6 +391,10 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' text, for example inside a sentence, heading or table cell, you'll get a warning naming the line. The placeholder
 #' is still filled, so fix the document and run again.
 #'
+#' A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
+#' into its placeholder, so you'll get a warning naming its line, as [check_markers()] would. The file is still
+#' filled. A block with no marker isn't counted, because it's kept unchanged (see `draft_mode`). In a round with Word, `clean_markdown(clear_draft = TRUE)` stops on broken blocks before this point.
+#'
 #' Placeholders are found anywhere in the file, including inside code chunks and inline code.
 #'
 #' @param markdown_file
@@ -441,7 +437,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    `system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")`.
 #' @param log_file,html_file
 #'    File names for the CSV and HTML versions of the report, written inside `validation_path`. Set either to `NULL`
-#'    to skip it. Defaults to `"quality_log.csv"` and `"validation.html"`.
+#'    to skip it. Defaults to `"report.csv"` and `"report.html"`, the names [validation_report()] uses.
 #' @param output_file_ext
 #'    Extension for the output file when `output_file` isn't given. Defaults to `"md"`. Use `"qmd"` if Quarto
 #'    complains about executable code in a `.md` file.
@@ -496,8 +492,8 @@ replace_placeholders <- function(
 	marker_mode = c("hidden", "show", "off"),
 	placeholder_style_hidden = "PlaceholderMarker",
 	placeholder_style_visible = "PlaceholderMarkerVisible",
-	log_file = "quality_log.csv",
-	html_file = "validation.html",
+	log_file = "report.csv",
+	html_file = "report.html",
 	output_file_ext = "md",
 	output_file = NULL,
 	overwrite = TRUE
@@ -516,18 +512,30 @@ replace_placeholders <- function(
 			class = "knittogether_marker_off"
 		)
 	}
-	if (!is.list(code_content) || is.null(names(code_content))) {
-		cli::cli_abort(
-			"{.arg code_content} must be a named list, as made by {.fn placeholder_map}.",
-			class = "knittogether_error"
-		)
-	}
-
-	text <- paste(readLines(markdown_file, warn = FALSE), collapse = "\n")
+	.check_code_content(code_content)
 
 	# Draft blocks already in the file, from an earlier run, are reduced to their placeholders first. Otherwise the
-	# marker inside an old block would be filled again, nesting a new block inside it.
-	text <- .strip_draft_blocks(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+	# marker inside an old block would be filled again, nesting a new block inside it. This is the clearing that
+	# clean_markdown(clear_draft = TRUE) does, except that a block with no marker is kept: there's no telling which
+	# placeholder it came from.
+	lines <- readLines(markdown_file, warn = FALSE)
+	# A broken block can't be cleared, so the marker inside it is filled again and the new block nests in the old one.
+	# clean_markdown(clear_draft = TRUE) stops on these. Here the file is still filled, as there's nothing to lose
+	# that isn't already in the input, but the user is told where to look.
+	# A block with no marker is kept as it is (see below), so it's not a problem here
+	problems <- .draft_problems(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix, ignore = "no-placeholder")
+	if (length(problems)) {
+		cli::cli_warn(
+			c(
+				"Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}, which couldn't be cleared before filling:",
+				problems,
+				"i" = "Fix {cli::qty(length(problems))}{?it/them} in the Word document or the Markdown, then fill again. {.fn check_markers} lists the same problems."
+			),
+			class = "knittogether_broken_block"
+		)
+	}
+	lines <- .clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix, keep_unmarked = TRUE)
+	text <- paste(lines, collapse = "\n")
 
 	# Check the output can be written before anything (such as a child file) is written
 	output_path <- .filled_path(markdown_file, output_file, output_file_ext)

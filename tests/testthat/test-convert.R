@@ -4,7 +4,7 @@
 make_docx_from_md <- function(md_text, target_docx) {
 	md_file <- tempfile(fileext = ".md")
 	writeLines(md_text, md_file)
-	pandoc::pandoc_run(c(shQuote(md_file), "-f", "markdown", "-t", "docx", "-o", shQuote(target_docx)))
+	run_pandoc(c(shQuote(md_file), "-f", "markdown", "-t", "docx", "-o", shQuote(target_docx)))
 	target_docx
 }
 
@@ -23,21 +23,11 @@ make_docx_with_image <- function(target_docx) {
 make_pptx_from_md <- function(md_text, target_pptx) {
 	md_file <- tempfile(fileext = ".md")
 	writeLines(md_text, md_file)
-	pandoc::pandoc_run(c(shQuote(md_file), "-f", "markdown", "-t", "pptx", "-o", shQuote(target_pptx)))
+	run_pandoc(c(shQuote(md_file), "-f", "markdown", "-t", "pptx", "-o", shQuote(target_pptx)))
 	target_pptx
 }
 
-skip_if_no_pandoc <- function() {
-	testthat::skip_if_not(pandoc::pandoc_available(), "Pandoc not available")
-}
 
-skip_if_pandoc_too_old <- function() {
-	skip_if_no_pandoc()
-	testthat::skip_if(
-		pandoc::pandoc_version() < .pandoc_min_version(),
-		"Pandoc < 3.8.3 does not support reliable PPTX conversion"
-	)
-}
 
 # Errors (no Pandoc needed) ----
 
@@ -149,7 +139,7 @@ test_that("media extraction works with a PPTX containing embedded images", {
 		c("# Slide with image", "", "Here is an embedded image:", "", "![alt text](image.png)"),
 		file.path(tmp, "slide.md")
 	)
-	withr::with_dir(tmp, pandoc::pandoc_run(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx")))
+	withr::with_dir(tmp, run_pandoc(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx")))
 
 	res <- convert_markdown(
 		input_file = file.path(tmp, "with_media.pptx"),

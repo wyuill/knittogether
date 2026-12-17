@@ -89,8 +89,9 @@ is optional, and they run in this order:
 \item Move headings down a level: all of them, or only PowerPoint slides under a section.
 }
 
-Each fix works on the whole file, including code chunks and inline code. So a placeholder, \verb{\\@} or CriticMarkup
-written in code is changed too.
+The first four fixes work on the whole file, including code chunks and inline code, so a placeholder, \verb{\\@} or
+CriticMarkup written in code is changed too. The heading fixes skip code and YAML, so \verb{# comments} and \verb{#|}
+options are never moved.
 }
 \examples{
 \dontrun{

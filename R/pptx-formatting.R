@@ -318,7 +318,8 @@ pptx_col_end <- function() {
 #' @param include_html Logical. If `FALSE`, write nothing when the output isn't PowerPoint. Defaults to `TRUE`.
 #' @param bg_dir The folder that holds the background images.
 #'
-#' @return The heading, ready to print in a chunk with `output: asis`, or `NULL`.
+#' @return The heading, marked to be written into the document as it is, so a chunk can return it without
+#'   `output: asis`. `NULL` if there's nothing to write.
 #' @examples
 #' \dontrun{
 #' pptx_section_slide(level = 1, title = "Results", bg = "blue", bg_dir = "backgrounds")
@@ -326,8 +327,8 @@ pptx_col_end <- function() {
 #' @family PowerPoint
 #' @export
 pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE, bg_dir) {
-	if (!is.numeric(level) || length(level) != 1L) {
-		cli::cli_abort("{.arg level} must be a single number.", class = "knittogether_error")
+	if (!is.numeric(level) || length(level) != 1L || !level %in% 1:6) {
+		cli::cli_abort("{.arg level} must be a whole number from 1 to 6.", class = "knittogether_error")
 	}
 
 	if (!is.character(title) || length(title) != 1L) {
@@ -340,7 +341,7 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 
 	hashes <- paste(rep("#", level), collapse = "")
 
-	if (.pandoc_to("pptx")) {
+	if (is_pptx()) {
 		# A named background wins; otherwise look for one named after the level, so a folder of level1.png, level2.png
 		# styles every section slide without naming each one
 		keys <- if (!is.null(bg)) as.character(bg) else c(paste0("level", level), as.character(level))
@@ -387,7 +388,8 @@ add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwr
 	}
 
 	bg_path <- .find_background(bg_dir, bg)
-	lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+	# .split_lines() keeps a trailing line break, which strsplit() would drop
+	lines <- .split_lines(text)
 	# The heading's text, and its attribute block if it has one, so the background is added to the attributes it
 	# already has rather than starting a second block, which Pandoc would read as part of the title
 	heading_pattern <- "^\\s{0,3}(#{1,6})[ \\t]+(.+?)([ \\t]+\\{[^}]*\\})?\\s*$"

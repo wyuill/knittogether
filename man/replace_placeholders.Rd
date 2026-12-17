@@ -15,8 +15,8 @@ replace_placeholders(
   marker_mode = c("hidden", "show", "off"),
   placeholder_style_hidden = "PlaceholderMarker",
   placeholder_style_visible = "PlaceholderMarkerVisible",
-  log_file = "quality_log.csv",
-  html_file = "validation.html",
+  log_file = "report.csv",
+  html_file = "report.html",
   output_file_ext = "md",
   output_file = NULL,
   overwrite = TRUE
@@ -64,7 +64,7 @@ In HTML output, \code{\link[=hide_markers_css]{hide_markers_css()}} hides the ma
 \code{system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")}.}
 
 \item{log_file, html_file}{File names for the CSV and HTML versions of the report, written inside \code{validation_path}. Set either to \code{NULL}
-to skip it. Defaults to \code{"quality_log.csv"} and \code{"validation.html"}.}
+to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}, the names \code{\link[=validation_report]{validation_report()}} uses.}
 
 \item{output_file_ext}{Extension for the output file when \code{output_file} isn't given. Defaults to \code{"md"}. Use \code{"qmd"} if Quarto
 complains about executable code in a \code{.md} file.}
@@ -102,6 +102,10 @@ placeholder, ready to fill again. \code{vignette("knittogether")} explains this 
 A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
 text, for example inside a sentence, heading or table cell, you'll get a warning naming the line. The placeholder
 is still filled, so fix the document and run again.
+
+A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
+into its placeholder, so you'll get a warning naming its line, as \code{\link[=check_markers]{check_markers()}} would. The file is still
+filled. A block with no marker isn't counted, because it's kept unchanged (see \code{draft_mode}). In a round with Word, \code{clean_markdown(clear_draft = TRUE)} stops on broken blocks before this point.
 
 Placeholders are found anywhere in the file, including inside code chunks and inline code.
 }

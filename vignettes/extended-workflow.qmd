@@ -214,14 +214,12 @@ knittogether::clean_markdown(
 There are four placeholders in the document, each filled in a different way:
 
 ```{r content}
-# A chunk that comes from a separate Quarto file
+# A Quarto file you already have, included as it is
 child <- knittogether::define_content(
-  description = "A plot in a child qmd",
   placeholder_id = "childqmd",
-  output_mode = "chunk",
+  output_mode = "asis",
   content = "{{< include child_example.qmd >}}",
-  chunk_options = list(engine = "r", as_child = TRUE,
-                       child_dir = "children", echo = FALSE, fig.width = 7))
+  description = "A plot in a child qmd")
 
 # A chunk written here
 plot <- knittogether::define_content(
@@ -246,7 +244,9 @@ map <- knittogether::placeholder_map(
 
 `total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation report tells you less about them.
 
-`as_child = TRUE` writes the chunk to its own file in `children/` and includes that file, instead of putting the chunk in the main Markdown. Child files run in the same session as the main document, so any data they use must already be loaded. If several child files need the same data, give each one an include of a shared data script, such as `{{{< include data_processing.qmd >}}}`.
+`childqmd` uses `"asis"`, which writes its content exactly as given: here an include of `child_example.qmd`, a Quarto file beside `example.md`. Included files run in the same session as the main document, so any data they use must already be loaded.
+
+To keep a chunk you define in R out of the main Markdown, give it `chunk_options = list(as_child = TRUE)`. It's then written to a file of its own, `child_<id>.qmd` (in `child_dir` if you set one), and included from there.
 
 ## Fill the placeholders
 
@@ -272,14 +272,12 @@ The end of the Markdown now looks like this:
 ````markdown
 Lorem ipsum dolor sit amet consectetur adipiscing elit.
 
-{{{< include children/child_childqmd.qmd >}}}
+{{{< include child_example.qmd >}}}
 
 Lorem ipsum dolor sit amet consectetur adipiscing elit.
 
 ```{{r 1x1plot, echo=FALSE, warning=FALSE, message=FALSE, fig.width=7}}
-{
-    plot(1, 1)
-}
+plot(1, 1)
 ```
 
 Lorem ipsum dolor sit amet consectetur adipiscing elit.

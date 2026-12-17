@@ -9,20 +9,30 @@
 #' default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 #'
 #' The one exception is `clear_draft`, which defaults to `TRUE` here (it's `FALSE` in [clean_markdown()]). A
-#' document coming back from a writer usually holds the draft blocks of the last round, and filling it without
-#' clearing them first puts new blocks inside the old ones. Clearing a document that has no draft blocks changes
-#' nothing, so the first round is unaffected. Pass `clear_draft = FALSE` to keep the old blocks.
+#' document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks
+#' each one, and stops on a broken block (see `on_problem`) rather than filling around it.
+#' [replace_placeholders()] would refresh intact blocks anyway, but without that check. Clearing a document that
+#' has no draft blocks changes nothing, so the first round is unaffected.
 #'
 #' If `input_file` is a folder, the newest Word or PowerPoint file in it is used (see [latest_word_file()]).
 #'
 #' With `overwrite = FALSE`, `run_workflow()` checks before it starts that none of the Markdown files it will write
 #' already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
-#' and child files from `as_child` chunks are refreshed.
+#' and child files from `as_child` chunks are refreshed. A round folder that already has files isn't refreshed
+#' either (see "Round folders"): the run stops instead.
 #'
 #' @section Round folders:
-#' Each run also keeps a copy of every stage in a folder of its own, so you can see later what the writer sent back
-#' and what each step made of it. By default the folder is `_rounds/<name>_<date>_<time>/` next to `markdown_file`,
-#' and holds:
+#' A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+#' `run_workflow()` keeps a copy of every stage of each round in a folder of its own, so you can see later what the
+#' writer sent back and what each step made of it.
+#'
+#' Running `run_workflow()` again on the same returned file, for example after fixing your code, is the same round.
+#' It refreshes that round's folder rather than starting a new one: each stage is made again, and the earlier
+#' copies are removed first, so nothing out of date is checked. `report.csv` is kept and the run is added to it.
+#' A returned file counts as the same if its content is identical, whatever it's called.
+#'
+#' By default the folder is `_rounds/<name>_<date>_<time>/` next to `markdown_file`, named after the time the
+#' round started, and holds:
 #'
 #' * `01_returned.docx` (or `.pptx`): the writer's file,
 #' * `02_converted.md`: the Markdown [convert_markdown()] wrote,
@@ -44,10 +54,12 @@
 #'    `"_rounds"`. Use `NULL` to keep no copies.
 #' @param round_name
 #'    Name for this round's folder. Defaults to `NULL`, which names it after `markdown_file` and the time, for
-#'    example `report_20261217_103000`.
+#'    example `report_20261217_103000`. A folder with this name that already has files is refreshed, as for a
+#'    round run again, with a warning if it held a different returned file.
 #' @param render
 #'    Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
-#'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`.
+#'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`. If
+#'    Quarto isn't on PATH, the one that comes with RStudio or Positron is used.
 #'    Rendering can be slow, so it's off by default (`NULL`). You can also render yourself and copy the output into
 #'    the round folder.
 #' @param report
@@ -101,9 +113,13 @@ run_workflow <- function(
 	convert_args <- .args_for(convert_markdown, dots)
 	clean_args <- .args_for(clean_markdown, dots)
 	replace_args <- .args_for(replace_placeholders, dots)
-	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to: a returned draft filled without
-	# clearing gets new blocks nested inside the old ones
+	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to, so a broken block stops the run
+	# before anything is filled around it
 	clean_args$clear_draft <- clean_args$clear_draft %||% TRUE
+	# Checked now rather than at step 3, so a mistake here stops the run before any file is written
+	if (!is.null(replace_args$code_content)) {
+		.check_code_content(replace_args$code_content)
+	}
 
 	# A folder as input means "the newest Word file in this folder", so the writer can save each version alongside
 	input <- convert_args$input_file
@@ -126,7 +142,9 @@ run_workflow <- function(
 
 	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
 	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
-	round <- if (!is.null(rounds_dir)) .start_round(rounds_dir, round_name, markdown, overwrite = !isFALSE(dots$overwrite))
+	round <- if (!is.null(rounds_dir)) {
+		.start_round(rounds_dir, round_name, markdown, convert_args$input_file, overwrite = !isFALSE(dots$overwrite))
+	}
 
 	# Step 1: convert writes markdown, which the later steps then read
 	convert_args$markdown_file <- markdown
@@ -156,13 +174,14 @@ run_workflow <- function(
 	}
 	if (!is.null(round) && !identical(report, "none")) {
 		# The report reads the stage files with the same prefix and markers they were filled with
+		replace_arg <- function(name) eval(.arg_or_default(replace_args, name, replace_placeholders))
 		validation_report(
-			code_content = replace_args$code_content %||% list(),
+			code_content = replace_arg("code_content"),
 			round_dir = round,
 			html_file = if (identical(report, "html")) "report.html",
-			placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
-			draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
-			draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
+			placeholder_prefix = replace_arg("placeholder_prefix"),
+			draft_mode_prefix = replace_arg("draft_mode_prefix"),
+			draft_mode_suffix = replace_arg("draft_mode_suffix")
 		)
 	}
 	invisible(output)

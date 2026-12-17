@@ -64,7 +64,7 @@ test_that("define_content creates a valid content_spec with correct fields", {
 })
 
 test_that("define_content rejects invalid output_mode", {
-	expect_error(define_content("desc", "id", "WRONG", content = 1), "one of")
+	expect_error(define_content("id", "WRONG", content = 1, description = "desc"), "one of")
 })
 
 test_that("define_content stores string literal correctly in asis mode", {
@@ -84,8 +84,8 @@ test_that("define_content stores string literal correctly in asis mode", {
 # ------------------------------------------------------------
 
 test_that("placeholder_map builds correct slug → spec mapping", {
-	spec1 <- define_content("A", "slug1", "inline", content = 1)
-	spec2 <- define_content("B", "slug2", "asis", content = "abc")
+	spec1 <- define_content("slug1", "inline", content = 1, description = "A")
+	spec2 <- define_content("slug2", "asis", content = "abc", description = "B")
 
 	map <- placeholder_map(specs = list(spec1, spec2))
 
@@ -95,7 +95,7 @@ test_that("placeholder_map builds correct slug → spec mapping", {
 })
 
 test_that("placeholder_map includes scalars and spec slugs without collision", {
-	spec <- define_content("A", "slug1", "inline", content = 1)
+	spec <- define_content("slug1", "inline", content = 1, description = "A")
 
 	map <- placeholder_map(specs = list(spec), scalars = list(total = 42))
 
@@ -104,8 +104,8 @@ test_that("placeholder_map includes scalars and spec slugs without collision", {
 })
 
 test_that("placeholder_map errors when specs contain duplicates or scalar collisions", {
-	s1 <- define_content("one", "dup", "inline", content = 1)
-	s2 <- define_content("two", "dup", "chunk", content = 2)
+	s1 <- define_content("dup", "inline", content = 1, description = "one")
+	s2 <- define_content("dup", "chunk", content = 2, description = "two")
 
 	expect_error(placeholder_map(specs = list(s1, s2)), "more than once", class = "knittogether_error")
 	expect_error(placeholder_map(specs = list(s1), scalars = list(dup = 99)), "both", class = "knittogether_error")
@@ -138,7 +138,7 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 
 	# specs
 	spec_inline <- define_content(
-		"inline test",
+		description = "inline test",
 		"inline",
 		"inline",
 		content = {
@@ -147,7 +147,7 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 	)
 
 	spec_chunk <- define_content(
-		"chunk test",
+		description = "chunk test",
 		"plot",
 		"chunk",
 		content = {
@@ -156,7 +156,7 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 		chunk_options = list(echo = FALSE)
 	)
 
-	spec_asis <- define_content("asis test", "raw", "asis", content = "{{< include file.qmd >}}")
+	spec_asis <- define_content("raw", "asis", content = "{{< include file.qmd >}}", description = "asis test")
 
 	# build code map
 	map <- placeholder_map(specs = list(spec_inline, spec_chunk, spec_asis), scalars = list(total = 42))
@@ -233,7 +233,7 @@ test_that("a chunk keeps its plain label, and copies used again get distinct lab
 	tmp <- tempfile(fileext = ".md")
 	writeLines(c("first", "", "placeholder_plot", "", "second", "", "placeholder_plot"), tmp)
 	spec <- define_content(
-		"plot",
+		description = "plot",
 		"plot",
 		"chunk",
 		content = {
@@ -551,4 +551,41 @@ test_that("replace_placeholders() keeps blank lines at the end of the file", {
 	out <- replace_placeholders(tmp, code_content = list(total = 1), draft_mode = FALSE, marker_mode = "off")
 	expect_identical(out, c("1", "", ""))
 	expect_identical(readLines(tmp), c("1", "", ""))
+})
+
+test_that("replace_placeholders() accepts an empty code_content, and still clears old draft blocks", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		"Total: DRAFT_CONTENT_START [placeholder_x]{custom-style=\"PlaceholderMarker\"} 32 DRAFT_CONTENT_END.",
+		md
+	)
+	expect_no_error(replace_placeholders(md))
+	expect_identical(readLines(md), "Total: placeholder_x.")
+	expect_no_error(replace_placeholders(md, code_content = placeholder_map()))
+})
+
+test_that("replace_placeholders() keeps a draft block with no marker", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("DRAFT_CONTENT_START", "old output", "DRAFT_CONTENT_END"), md)
+	replace_placeholders(md, code_content = list(x = 1))
+	expect_identical(readLines(md), c("DRAFT_CONTENT_START", "old output", "DRAFT_CONTENT_END"))
+})
+
+test_that("placeholder_map() rejects scalar names that could never be found", {
+	expect_error(placeholder_map(scalars = list("my total" = 1)), class = "knittogether_error")
+	expect_error(placeholder_map(scalars = list("a-b" = 1)), "a-b")
+})
+
+test_that("replace_placeholders() warns about a broken draft block, naming its line, and still fills the file", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Intro", "", "DRAFT_CONTENT_START", "[placeholder_x]{custom-style=\"PlaceholderMarker\"}", "old"), md)
+	expect_warning(
+		replace_placeholders(md, code_content = list(x = 1)),
+		"line 3.*has no DRAFT_CONTENT_END",
+		class = "knittogether_broken_block"
+	)
+	expect_true(file.exists(md))
+	# An intact file gives no warning
+	writeLines("Total: placeholder_x", md)
+	expect_no_warning(replace_placeholders(md, code_content = list(x = 1)))
 })

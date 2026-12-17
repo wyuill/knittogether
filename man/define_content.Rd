@@ -5,17 +5,14 @@
 \title{Describe the content for one placeholder}
 \usage{
 define_content(
-  description = NULL,
   placeholder_id,
   output_mode = c("inline", "chunk", "asis"),
   content,
-  chunk_options = list()
+  chunk_options = list(),
+  description = NULL
 )
 }
 \arguments{
-\item{description}{Optional. A short description of the content. It's shown in the \code{\link[=validation_report]{validation_report()}}, which helps you check
-that the right output ended up in the right place.}
-
 \item{placeholder_id}{The part of the placeholder after the prefix. With the default prefix \code{"placeholder_"}, the ID \code{"plot"} fills
 \code{placeholder_plot}.}
 
@@ -42,6 +39,9 @@ from a function, or with \verb{!!}, for example inside \code{lapply()}.}
 \item \code{as_child}: if \code{TRUE}, write the chunk to its own file, \verb{child_<id>.qmd}, and include that file instead.
 \item \code{child_dir}: the folder for child files, relative to the Markdown file.
 }}
+
+\item{description}{Optional. A short description of the content. It's shown in the \code{\link[=validation_report]{validation_report()}}, which helps you check
+that the right output ended up in the right place.}
 }
 \value{
 A \code{content_spec} object, to pass to \code{\link[=placeholder_map]{placeholder_map()}}.

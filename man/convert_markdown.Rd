@@ -29,7 +29,8 @@ them yourself. Some Markdown flavours escape citations, which \code{clean_markdo
 Defaults to \code{NULL}.}
 
 \item{pandoc_version}{Which Pandoc to use, passed to \code{pandoc::pandoc_run()}. Defaults to \code{"default"}. If that Pandoc is missing or
-older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead.}
+older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead. It's
+found where those are usually installed, so this works from a plain R session or \code{Rscript} too.}
 
 \item{track_changes}{What to do with tracked changes and comments in a Word document:
 \itemize{

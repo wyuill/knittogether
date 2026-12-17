@@ -1,12 +1,5 @@
 # The workflow's central claim: content written from R survives a trip through Word and back, and is refreshed (not
 # duplicated) when the R code changes. Needs Pandoc to stand in for Word.
-pandoc_bin <- function() {
-	p <- unname(Sys.which("pandoc"))
-	if (!nzchar(p)) {
-		testthat::skip("pandoc not installed")
-	}
-	p
-}
 
 to_docx <- function(md, docx, bin) {
 	status <- system2(bin, c(shQuote(md), "-o", shQuote(docx)))
@@ -166,8 +159,8 @@ test_that("a deleted marker stops the next round before anything is lost", {
 })
 
 test_that("a PowerPoint round is checked the same way", {
+	skip_if_pandoc_too_old()
 	bin <- pandoc_bin()
-	skip_if(pandoc::pandoc_version() < .pandoc_min_version(), "Pandoc too old to read .pptx")
 	tmp <- withr::local_tempdir()
 	withr::local_dir(tmp)
 	writeLines(c("## First slide", "", "The total was placeholder_total.", "", "## Second slide", "", "Mean placeholder_mean."), "draft.md")

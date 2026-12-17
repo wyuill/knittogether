@@ -18,13 +18,15 @@ knitr::opts_chunk$set(
 
 This article follows one report from the first Word draft to the finished output. It explains each step, then shows how to go back and forth with a colleague who edits in Word.
 
-## Three terms
+## Four terms
 
 **Placeholder.** Plain text in the Word document that marks where R output should go, such as `placeholder_plot`. It has two parts: a prefix that every placeholder shares (`placeholder_`) and an ID that says which piece of content goes there (`plot`). The prefix is up to you. Set it with `placeholder_prefix`, and it's used exactly as you give it, so `"xyz_"` gives `xyz_plot`. Pick one that won't turn up by accident in normal writing, and use the same one throughout. The same placeholder can appear more than once if you need the same output in several places.
 
 **Marker.** When knittogether fills a placeholder, it leaves a small styled tag with the placeholder's name next to the output. That's how it finds the output again next time. You control markers with `marker_mode`.
 
 **Draft block.** While the report is still a draft, each piece of R output is wrapped between `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END`. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around these markers. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
+
+**Round.** One trip of the document to the writer and back: the file they return, and everything you make from it. If you run the steps again on the same returned file, for example after fixing your code, that's still the same round.
 
 ## The first pass
 
@@ -302,7 +304,7 @@ run_workflow(
 )
 ```
 
-Each run also keeps a copy of every stage in a round folder of its own, `_rounds/report_<date>_<time>/` next to `report.md`:
+It also keeps a copy of every stage of the round in a folder of its own, `_rounds/report_<date>_<time>/` next to `report.md`. Run it again on the same returned file, for example after fixing your code, and it refreshes that folder rather than starting a new round, so the next round's report still compares with what the writer was sent. The folder holds:
 
 | File | What it is |
 |---|---|

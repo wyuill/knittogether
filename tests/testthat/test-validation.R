@@ -132,12 +132,12 @@ test_that("the HTML report is written as a table", {
 })
 
 test_that("a rendered .docx in the round folder is converted for the report", {
-	skip_if_not(pandoc::pandoc_available())
+	skip_if_no_pandoc()
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "r", rendered = NULL)
 	md <- file.path(dir, "rendered.md")
 	writeLines(doc(block("total", "42")), md)
-	pandoc::pandoc_run(c(shQuote(md), "-o", shQuote(file.path(round, "05_rendered.docx"))))
+	run_pandoc(c(shQuote(md), "-o", shQuote(file.path(round, "05_rendered.docx"))))
 
 	report <- validation_report(content, round_dir = round, csv_file = NULL, html_file = NULL)
 	expect_true(file.exists(file.path(round, "05_rendered.md")))
@@ -146,7 +146,7 @@ test_that("a rendered .docx in the round folder is converted for the report", {
 })
 
 test_that("a rendered .docx that can't be converted is left out of the report, with a warning", {
-	skip_if_not(pandoc::pandoc_available())
+	skip_if_no_pandoc()
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "r", rendered = NULL)
 	writeLines("not a Word file", file.path(round, "05_rendered.docx"))
@@ -165,12 +165,12 @@ test_that("replace_placeholders(validation_path = ) reports what was filled", {
 
 	replace_placeholders(md, code_content = map, validation_path = file.path(dir, "validation"), html_file = NULL)
 
-	csv <- utils::read.csv(file.path(dir, "validation", "quality_log.csv"), stringsAsFactors = FALSE)
+	csv <- utils::read.csv(file.path(dir, "validation", "report.csv"), stringsAsFactors = FALSE)
 	status <- function(id, s) csv$status[csv$id %in% id & csv$stage == s]
 	expect_identical(status("total", "filled"), "ok")
 	expect_identical(status("mystery", "code"), "problem")
 	expect_identical(status("mystery", "filled"), "problem")
-	expect_false(file.exists(file.path(dir, "validation", "validation.html")))
+	expect_false(file.exists(file.path(dir, "validation", "report.html")))
 })
 
 test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL", {
@@ -184,7 +184,7 @@ test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL",
 		log_file = NULL,
 		html_file = NULL
 	))
-	expect_false(file.exists(file.path(dir, "validation", "quality_log.csv")))
+	expect_false(file.exists(file.path(dir, "validation", "report.csv")))
 })
 
 test_that("run_workflow() makes the report in the round folder", {
@@ -214,4 +214,46 @@ test_that("run_workflow() makes the report in the round folder", {
 		report = "none"
 	)
 	expect_false(file.exists(file.path(dir, "_rounds", "r2", "report.csv")))
+})
+
+test_that("a filled file given as previous isn't compared for output", {
+	dir <- withr::local_tempdir()
+	filled <- file.path(dir, "filled.md")
+	returned <- file.path(dir, "returned.md")
+	writeLines(doc(block("total", "`r nrow(mtcars)`")), filled)
+	writeLines(doc(block("total", "32")), returned)
+	report <- suppressMessages(
+		validation_report(content, returned = returned, previous = filled, csv_file = NULL, html_file = NULL)
+	)
+	expect_identical(report$returned_status, "ok")
+})
+
+test_that("an HTML render in the round folder is noted as not checked", {
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "report_20261217_100000", rendered = NULL)
+	writeLines("<p>html</p>", file.path(round, "05_rendered.html"))
+	report <- suppressMessages(validation_report(content, round_dir = round, html_file = NULL))
+	expect_identical(report$rendered_status, "not_run")
+	expect_match(report$notes, "only a .docx or .pptx render is checked, not 05_rendered.html", fixed = TRUE)
+})
+
+test_that("a rendered .docx that can't be converted doesn't get the HTML/PDF note", {
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "report_20261217_100000", rendered = NULL)
+	writeLines("not a docx", file.path(round, "05_rendered.docx"))
+	local_mocked_bindings(convert_markdown = function(...) stop("bad file"))
+	report <- suppressMessages(suppressWarnings(validation_report(content, round_dir = round, html_file = NULL)))
+	expect_false(grepl("only a .docx or .pptx", report$notes, fixed = TRUE))
+})
+
+test_that("a rendered .docx newer than its Markdown is converted again", {
+	dir <- withr::local_tempdir()
+	writeLines("old", file.path(dir, "05_rendered.md"))
+	writeLines("docx", file.path(dir, "05_rendered.docx"))
+	Sys.setFileTime(file.path(dir, "05_rendered.md"), Sys.time() - 60)
+	local_mocked_bindings(convert_markdown = function(input_file, markdown_file, ...) writeLines("new", markdown_file))
+	expect_identical(readLines(.round_file(dir, "rendered")), "new")
+	# Now up to date, so it's read as it is
+	local_mocked_bindings(convert_markdown = function(...) stop("converted again"))
+	expect_identical(readLines(.round_file(dir, "rendered")), "new")
 })

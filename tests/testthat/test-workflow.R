@@ -142,16 +142,16 @@ test_that("run_workflow() clears the last round's draft blocks unless clear_draf
 	}
 
 	expect_identical(run(), "Total: 42")
-	# Without clearing, the old block stays and the placeholder inside it is filled in place
-	expect_identical(run(clear_draft = FALSE), "Total: DRAFT_CONTENT_START 42 41 DRAFT_CONTENT_END")
+	# Without clearing, replace_placeholders() still reads the old block the same way and refreshes it
+	expect_identical(run(clear_draft = FALSE), "Total: 42")
 })
 
 test_that("run_workflow(overwrite = FALSE) runs when its files don't exist yet, and stops when they do", {
-	skip_if_not(pandoc::pandoc_available())
+	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	withr::local_dir(tmp)
 	writeLines("Total placeholder_total", "in.md")
-	pandoc::pandoc_run(c("in.md", "-o", "draft.docx"))
+	run_pandoc(c("in.md", "-o", "draft.docx"))
 	map <- placeholder_map(scalars = list(total = 1))
 
 	out <- run_workflow(input_file = "draft.docx", markdown_file = "out.md", overwrite = FALSE, code_content = map)
@@ -168,9 +168,9 @@ test_that("run_workflow(overwrite = FALSE) runs when its files don't exist yet, 
 
 # Runs the chain with convert mocked, in a temp folder. Returns the filled Markdown and the round folder it made
 # (found by comparing the folders before and after, so it works for any rounds_dir).
-run_mocked <- function(dir, ..., rounds_parent = file.path(dir, "_rounds"), env = parent.frame()) {
+run_mocked <- function(dir, ..., returned = "not really a docx", rounds_parent = file.path(dir, "_rounds"), env = parent.frame()) {
 	mock_convert(env)
-	writeLines("not really a docx", file.path(dir, "draft.docx"))
+	writeLines(returned, file.path(dir, "draft.docx"))
 	before <- list.dirs(rounds_parent, recursive = FALSE)
 	out <- run_workflow(
 		input_file = file.path(dir, "draft.docx"),
@@ -236,15 +236,33 @@ test_that("run_workflow() stops before writing into a named round folder that ha
 	expect_error(run_mocked(dir, rounds_dir = c("a", "b")), "single folder path", class = "knittogether_error")
 })
 
-test_that("two runs straight after each other get folders of their own", {
+test_that("two runs on different returned files get folders of their own, even in the same second", {
 	dir <- withr::local_tempdir()
-	first <- run_mocked(dir)$round
-	second <- run_mocked(dir)$round
+	first <- run_mocked(dir, returned = "draft one")$round
+	second <- run_mocked(dir, returned = "draft two")$round
 	expect_length(first, 1L)
 	expect_length(second, 1L)
 	expect_false(identical(first, second))
 	expect_true(file.exists(file.path(first, "04_filled.md")))
 	expect_true(file.exists(file.path(second, "04_filled.md")))
+})
+
+test_that("a run on the same returned file refreshes that round, removing what the earlier run made", {
+	dir <- withr::local_tempdir()
+	round <- run_mocked(dir)$round
+	writeLines("old render", file.path(round, "05_rendered.docx"))
+	writeLines("mine", file.path(round, "notes.txt"))
+	csv_rows <- nrow(utils::read.csv(file.path(round, "report.csv")))
+
+	expect_message(again <- run_mocked(dir), "refreshes that round", class = "knittogether_round_refreshed")
+	# No new folder
+	expect_null(again$round)
+	expect_length(list.dirs(file.path(dir, "_rounds"), recursive = FALSE), 1L)
+	# The old render is gone, files the package didn't make stay, and the CSV gains this run
+	expect_false(file.exists(file.path(round, "05_rendered.docx")))
+	expect_true(file.exists(file.path(round, "notes.txt")))
+	expect_true(file.exists(file.path(round, "04_filled.md")))
+	expect_gt(nrow(utils::read.csv(file.path(round, "report.csv"))), csv_rows)
 })
 
 test_that("run_workflow() copies the images convert saved into the round folder", {
@@ -317,4 +335,39 @@ test_that(".previous_round() finds the latest earlier round for the same documen
 	expect_null(prev("other_20261217_120000"))
 	# A round with a name of its own follows the latest timed round
 	expect_identical(prev("named"), "other_20261217_120000")
+})
+
+test_that("a named round folder is refreshed, with a warning only if it held a different returned file", {
+	dir <- withr::local_tempdir()
+	run_mocked(dir, round_name = "first")
+	round <- file.path(dir, "_rounds", "first")
+	writeLines("old render", file.path(round, "05_rendered.docx"))
+	# The same returned file: the same round, so no warning
+	expect_no_warning(run_mocked(dir, round_name = "first"))
+	expect_false(file.exists(file.path(round, "05_rendered.docx")))
+
+	writeLines("old render", file.path(round, "05_rendered.docx"))
+	expect_warning(
+		run_mocked(dir, round_name = "first", returned = "another draft"),
+		"different returned file",
+		class = "knittogether_round_reused"
+	)
+	expect_false(file.exists(file.path(round, "05_rendered.docx")))
+	expect_identical(readLines(file.path(round, "01_returned.docx")), "another draft")
+})
+
+test_that("with overwrite = FALSE, a round for the same returned file isn't refreshed", {
+	dir <- withr::local_tempdir()
+	run_mocked(dir)
+	unlink(file.path(dir, "work.md"))
+	expect_error(run_mocked(dir, overwrite = FALSE), "already the round for this returned file", class = "knittogether_error")
+})
+
+test_that(".previous_round() skips folders holding the same returned file", {
+	dir <- withr::local_tempdir()
+	for (n in c("work_20261217_100000", "work_20261217_110000", "work_20261217_120000")) dir.create(file.path(dir, n))
+	writeLines("sent to the writer", file.path(dir, "work_20261217_100000", "01_returned.docx"))
+	writeLines("came back", file.path(dir, "work_20261217_110000", "01_returned.docx"))
+	writeLines("came back", file.path(dir, "work_20261217_120000", "01_returned.docx"))
+	expect_identical(basename(.previous_round(file.path(dir, "work_20261217_120000"))), "work_20261217_100000")
 })

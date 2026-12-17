@@ -1,10 +1,13 @@
-#' Round folders: a copy of every stage of one run of run_workflow() (internal)
+#' Round folders: a copy of every stage of one round (internal)
 #'
-#' Each run of [run_workflow()] can keep a copy of every file it reads and writes in a folder of its own, so the
-#' stages can be compared later. The folder sits beside the Markdown file, inside `rounds_dir`, which is `_rounds` by
-#' default. Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a project.
-#' Each round is named after the Markdown file and the time it started, for example
-#' `_rounds/report_20261217_103000/`.
+#' A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+#' [run_workflow()] keeps a copy of every file a round reads and writes in a folder of its own, so the stages can be
+#' compared later. The folder sits beside the Markdown file, inside `rounds_dir`, which is `_rounds` by default.
+#' Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a project. Each
+#' round is named after the Markdown file and the time it started, for example `_rounds/report_20261217_103000/`.
+#'
+#' Running [run_workflow()] again on the same returned file, for example after fixing your code, is the same round,
+#' so it refreshes that round's folder rather than starting a new one.
 #'
 #' @name rounds
 #' @keywords internal
@@ -27,15 +30,20 @@ NULL
 	grepl("^(/|~|[A-Za-z]:[/\\\\]|\\\\\\\\)", path)
 }
 
-#' Create the folder for a new round (internal)
+#' Create or refresh the folder for this round (internal)
+#'
+#' A new round gets a new folder. A run on the same returned file as the latest round for this Markdown file is
+#' the same round, so its folder is refreshed (see `.clear_round()`). A folder named with `round_name` that already
+#' has files is refreshed too, with a warning if it held a different returned file.
 #'
 #' @param rounds_dir Folder that holds the rounds. A relative path is taken from the folder of `markdown_file`.
 #' @param round_name Name of this round's folder. `NULL` gives `<markdown file name>_<date>_<time>`.
 #' @param markdown_file The Markdown file the run writes.
-#' @param overwrite If `FALSE`, stop when a named round folder already has files in it.
+#' @param returned_file The writer's file this run converts.
+#' @param overwrite If `FALSE`, stop rather than refresh a round folder that already has files in it.
 #' @return The path to the round folder, which now exists.
 #' @noRd
-.start_round <- function(rounds_dir, round_name, markdown_file, overwrite = TRUE) {
+.start_round <- function(rounds_dir, round_name, markdown_file, returned_file = NULL, overwrite = TRUE) {
 	if (!is.character(rounds_dir) || length(rounds_dir) != 1L || !nzchar(rounds_dir)) {
 		cli::cli_abort(
 			"{.arg rounds_dir} must be a single folder path, or {.code NULL} to keep no copies.",
@@ -43,9 +51,31 @@ NULL
 		)
 	}
 	parent <- if (.is_absolute_path(rounds_dir)) rounds_dir else file.path(dirname(markdown_file), rounds_dir)
+	refuse <- function(round, why) {
+		cli::cli_abort(
+			c(
+				"{.file {round}} {why}, and overwrite = FALSE, so it wasn't refreshed.",
+				"i" = "Set {.code overwrite = TRUE} to refresh it, or give a new {.arg round_name}."
+			),
+			class = "knittogether_error",
+			call = rlang::caller_env(2)
+		)
+	}
 
 	if (is.null(round_name)) {
 		stem <- tools::file_path_sans_ext(basename(markdown_file))
+		latest <- .latest_round(parent, stem)
+		if (!is.null(latest) && .same_returned(latest, returned_file)) {
+			if (!isTRUE(overwrite)) {
+				refuse(latest, "is already the round for this returned file")
+			}
+			.clear_round(latest)
+			cli::cli_inform(
+				c("i" = "Same returned file as {.file {latest}}, so this run refreshes that round."),
+				class = "knittogether_round_refreshed"
+			)
+			return(latest)
+		}
 		# timestamped_path() adds a counter if a folder for this second already exists
 		round <- timestamped_path(file.path(parent, stem))
 	} else {
@@ -56,19 +86,84 @@ NULL
 			)
 		}
 		round <- file.path(parent, round_name)
-		if (!isTRUE(overwrite) && dir.exists(round) && length(list.files(round, all.files = TRUE, no.. = TRUE))) {
-			cli::cli_abort(
-				c(
-					"The round folder {.file {round}} already has files in it and overwrite = FALSE.",
-					"i" = "Choose another {.arg round_name}, or leave it out to get a new folder named by the time."
-				),
-				class = "knittogether_error"
-			)
+		if (dir.exists(round) && length(list.files(round, all.files = TRUE, no.. = TRUE))) {
+			if (!isTRUE(overwrite)) {
+				refuse(round, "already has files in it")
+			}
+			if (!.same_returned(round, returned_file)) {
+				cli::cli_warn(
+					c(
+						"!" = "The round folder {.file {round}} holds a round for a different returned file. Its stages are replaced.",
+						"i" = "Its {.file report.csv} is kept, with this run added. Leave out {.arg round_name} to start a new folder named by the time."
+					),
+					class = "knittogether_round_reused"
+				)
+			}
+			.clear_round(round)
 		}
 	}
 
 	dir.create(round, recursive = TRUE, showWarnings = FALSE)
 	round
+}
+
+#' Remove what a round's earlier run made, before the round is run again (internal)
+#'
+#' Every stage is made again, so an old copy left behind, such as a render from a run that rendered when this one
+#' doesn't, would be checked as part of the round. `report.csv` is kept: each run adds to it, so it holds the
+#' round's history. Files the package doesn't make are left alone.
+#'
+#' @noRd
+.clear_round <- function(round) {
+	made <- list.files(round, pattern = "^(0[1-5]_.*|media|report\\.html|report_files)$", full.names = TRUE)
+	unlink(made, recursive = TRUE)
+	invisible(made)
+}
+
+#' Is `returned_file` the same file as the one kept in a round folder? (internal)
+#'
+#' Compared by content, so a copy saved under another name, or saved again unchanged, counts as the same.
+#' @return `FALSE` if either file is missing.
+#' @noRd
+.same_returned <- function(round, returned_file) {
+	kept <- list.files(round, pattern = paste0("^", .round_files$returned, "\\."), full.names = TRUE)
+	if (length(kept) != 1L || is.null(returned_file) || !file.exists(returned_file)) {
+		return(FALSE)
+	}
+	identical(rlang::hash_file(kept), rlang::hash_file(returned_file))
+}
+
+#' Timed round folders: their name, the Markdown file they're for (`stem`) and a sortable time (`key`) (internal)
+#'
+#' Folders named by `.start_round()` end in `_<YYYYmmdd>_<HHMMSS>`, sometimes followed by a counter. Other names get
+#' `NA`.
+#' @noRd
+.parse_round_names <- function(names) {
+	m <- regmatches(names, regexec("^(.*)_([0-9]{8}_[0-9]{6})(_([0-9]+))?$", names))
+	data.frame(
+		name = names,
+		stem = vapply(m, function(x) if (length(x)) x[2] else NA_character_, character(1)),
+		key = vapply(
+			m,
+			function(x) if (length(x)) paste0(x[3], "_", sprintf("%06d", if (nzchar(x[5])) as.integer(x[5]) else 1L)) else NA_character_,
+			character(1)
+		),
+		stringsAsFactors = FALSE
+	)
+}
+
+#' The latest timed round folder for a Markdown file, or `NULL` (internal)
+#' @noRd
+.latest_round <- function(parent, stem) {
+	if (!dir.exists(parent)) {
+		return(NULL)
+	}
+	rounds <- .parse_round_names(basename(list.dirs(parent, recursive = FALSE)))
+	rounds <- rounds[!is.na(rounds$key) & rounds$stem == stem, , drop = FALSE]
+	if (!nrow(rounds)) {
+		return(NULL)
+	}
+	file.path(parent, rounds$name[order(rounds$key, decreasing = TRUE)[1]])
 }
 
 #' Copy a file into a round folder (internal)
@@ -126,6 +221,8 @@ NULL
 		cli::cli_abort("{.arg render} must be the path to a Quarto document that exists.", class = "knittogether_error")
 	}
 	rlang::check_installed("quarto", reason = "to render the document.")
+	# Outside RStudio and Positron, the quarto package can miss the Quarto they come with
+	.local_quarto_path()
 
 	started <- Sys.time()
 	quarto::quarto_render(render, quiet = TRUE, as_job = FALSE)
@@ -153,49 +250,32 @@ NULL
 
 #' Find the round before this one (internal)
 #'
-#' Rounds named by `.start_round()` end in `_<YYYYmmdd>_<HHMMSS>`, sometimes followed by a counter. The previous
-#' round is the folder beside `round`, for the same Markdown file, with the latest time before this one. A round
-#' the user named themselves counts as the newest, and the one before it is the latest timed round in the folder,
-#' whichever Markdown file that was for.
+#' The previous round is the folder beside `round`, for the same Markdown file, with the latest time before this
+#' one. A round the user named themselves counts as the newest, and the one before it is the latest timed round in
+#' the folder, whichever Markdown file that was for. A folder holding the same returned file as `round` is part of
+#' the same round, not the one before, so it's skipped: comparing with it would compare the writer's file with
+#' output they were never sent.
 #'
 #' @return The path to the previous round folder, or `NULL` if there isn't one.
 #' @noRd
 .previous_round <- function(round) {
-	pattern <- "^(.*)_([0-9]{8}_[0-9]{6})(_([0-9]+))?$"
-	parse <- function(names) {
-		m <- regmatches(names, regexec(pattern, names))
-		data.frame(
-			name = names,
-			stem = vapply(m, function(x) if (length(x)) x[2] else NA_character_, character(1)),
-			key = vapply(
-				m,
-				function(x) {
-					if (!length(x)) {
-						return(NA_character_)
-					}
-					counter <- if (nzchar(x[5])) as.integer(x[5]) else 1L
-					paste0(x[3], "_", sprintf("%06d", counter))
-				},
-				character(1)
-			),
-			stringsAsFactors = FALSE
-		)
-	}
-
-	siblings <- basename(list.dirs(dirname(round), full.names = TRUE, recursive = FALSE))
-	siblings <- setdiff(siblings, basename(round))
+	siblings <- setdiff(basename(list.dirs(dirname(round), full.names = TRUE, recursive = FALSE)), basename(round))
 	if (!length(siblings)) {
 		return(NULL)
 	}
-	others <- parse(siblings)
+	others <- .parse_round_names(siblings)
 	others <- others[!is.na(others$key), , drop = FALSE]
 
-	this <- parse(basename(round))
+	this <- .parse_round_names(basename(round))
 	if (!is.na(this$key)) {
 		others <- others[others$stem == this$stem & others$key < this$key, , drop = FALSE]
 	}
-	if (!nrow(others)) {
-		return(NULL)
+	returned <- list.files(round, pattern = paste0("^", .round_files$returned, "\\."), full.names = TRUE)
+	for (name in others$name[order(others$key, decreasing = TRUE)]) {
+		candidate <- file.path(dirname(round), name)
+		if (length(returned) != 1L || !.same_returned(candidate, returned)) {
+			return(candidate)
+		}
 	}
-	file.path(dirname(round), others$name[order(others$key, decreasing = TRUE)[1]])
+	NULL
 }

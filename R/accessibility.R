@@ -32,7 +32,7 @@ accessibility_scan <- function(lines, output = NULL) {
 	# One string with line breaks (an htmltools::HTML() object, or a file read whole) is split, so the line numbers
 	# reported point somewhere useful
 	if (length(lines) == 1L && grepl("\n", lines, fixed = TRUE)) {
-		lines <- strsplit(lines, "\n", fixed = TRUE)[[1]]
+		lines <- .split_lines(lines)
 	}
 	# HTML elements and Markdown images can span lines, so they're searched for in the whole text and their position
 	# turned back into a line number

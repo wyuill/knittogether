@@ -10,8 +10,9 @@
 #' 4. Remove the escaping Pandoc adds to citations.
 #' 5. Move headings down a level: all of them, or only PowerPoint slides under a section.
 #'
-#' Each fix works on the whole file, including code chunks and inline code. So a placeholder, `\@` or CriticMarkup
-#' written in code is changed too.
+#' The first four fixes work on the whole file, including code chunks and inline code, so a placeholder, `\@` or
+#' CriticMarkup written in code is changed too. The heading fixes skip code and YAML, so `# comments` and `#|`
+#' options are never moved.
 #'
 #' @inheritParams replace_placeholders
 #' @param markdown_file
@@ -205,11 +206,15 @@ clean_markdown <- function(
 #'
 #' A block runs from its start marker to the first end marker after it, across line breaks, and is replaced by its
 #' first placeholder (the marker), so it can be filled again. A block with no placeholder is removed, content and
-#' all. Text around a block, such as punctuation after the end marker, is kept.
+#' all, unless `keep_unmarked = TRUE`. Text around a block, such as punctuation after the end marker, is kept.
+#'
+#' Used by [clean_markdown()], [diff_drafts()] and, with `keep_unmarked = TRUE`, [replace_placeholders()], so they
+#' all read draft blocks the same way.
 #'
 #' @param lines Character vector of lines.
 #' @param draft_mode_prefix,draft_mode_suffix The start and end markers, as plain text.
 #' @param placeholder_prefix As in [replace_placeholders()].
+#' @param keep_unmarked If `TRUE`, leave a block with no placeholder as it is rather than removing it.
 #' @return Character vector of lines.
 #' @keywords internal
 #' @noRd
@@ -217,7 +222,8 @@ clean_markdown <- function(
 	lines,
 	draft_mode_prefix,
 	draft_mode_suffix,
-	placeholder_prefix = "placeholder_"
+	placeholder_prefix = "placeholder_",
+	keep_unmarked = FALSE
 ) {
 	txt <- paste(lines, collapse = "\n")
 	# Lazy, so each block stops at its own end marker rather than the last one in the document
@@ -226,7 +232,7 @@ clean_markdown <- function(
 		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
 		# The marker is the first placeholder in a block, because replace_placeholders() writes it first
 		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
-		if (length(placeholder)) placeholder else ""
+		if (length(placeholder)) placeholder else if (keep_unmarked) block else ""
 	})
 	.split_lines(txt)
 }

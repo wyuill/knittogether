@@ -2,9 +2,11 @@
 # render the site, so it is slow and skipped on CRAN.
 test_that("a Word report is filled, split and rendered as a multi-page website", {
 	skip_on_cran()
-	skip_if_not(pandoc::pandoc_available(), "Pandoc not available")
+	skip_if_no_pandoc()
 	skip_if_not_installed("quarto")
-	skip_if(is.null(quarto::quarto_path()), "Quarto not installed")
+	# The Quarto run_workflow(render =) would use, including one that comes with RStudio or Positron
+	skip_if(is.null(.quarto_bin()), "Quarto not installed")
+	.local_quarto_path()
 
 	site <- withr::local_tempdir()
 	withr::local_dir(site)
@@ -39,7 +41,7 @@ test_that("a Word report is filled, split and rendered as a multi-page website",
 		),
 		"draft.md"
 	)
-	pandoc::pandoc_run(c("draft.md", "-o", "draft.docx"))
+	run_pandoc(c("draft.md", "-o", "draft.docx"))
 	unlink(c("draft.md", "plot.png"))
 
 	# Fill it, then split it into the site. The source is named with a leading underscore so Quarto doesn't render it

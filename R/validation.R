@@ -16,7 +16,9 @@
 #'   the previous round.
 #' * **Cleaned**: back to a bare placeholder, ready to fill.
 #' * **Filled**: replaced with its content, in a draft block.
-#' * **Rendered**: the rendered document has output for it, with no R error.
+#' * **Rendered**: the rendered document has output for it, with no R error. Only a Word or PowerPoint render is
+#'   checked, because that's the file that goes back to the writer and is compared with next round. An HTML or
+#'   PDF render is left as `not_run`, with a note saying why.
 #'
 #' Each stage is marked one of:
 #' * `ok`.
@@ -69,7 +71,8 @@
 #'    converted first. Defaults to `NULL`.
 #' @param returned,cleaned,filled,rendered,previous
 #'    Paths to the Markdown of each stage, to use instead of a round folder or as well as one. `previous` is the
-#'    previous round's rendered Markdown, or its filled Markdown.
+#'    previous round's rendered Markdown, or its filled Markdown. Outputs are only compared with a rendered one: a
+#'    file that still holds chunks or inline R code is taken as filled.
 #' @param output_dir
 #'    Folder to write the report to. Defaults to `round_dir`. If both are `NULL`, nothing is written.
 #' @param csv_file,html_file
@@ -99,16 +102,12 @@ validation_report <- function(
 	draft_mode_prefix = "DRAFT_CONTENT_START",
 	draft_mode_suffix = "DRAFT_CONTENT_END"
 ) {
-	if (!is.list(code_content) || (length(code_content) && is.null(names(code_content)))) {
-		cli::cli_abort(
-			"{.arg code_content} must be a named list, as made by {.fn placeholder_map}.",
-			class = "knittogether_error"
-		)
-	}
+	.check_code_content(code_content)
 
 	# Step 1: find the stage files. Files given directly win, and the rest are looked for in the round folder.
 	files <- list(previous = previous, returned = returned, cleaned = cleaned, filled = filled, rendered = rendered)
-	previous_kind <- if (!is.null(previous)) "rendered"
+	previous_kind <- if (!is.null(previous)) .stage_kind(previous)
+	rendered_note <- ""
 	if (!is.null(round_dir)) {
 		if (!dir.exists(round_dir)) {
 			cli::cli_abort("Round folder not found: {.file {round_dir}}", class = "knittogether_error")
@@ -117,6 +116,15 @@ validation_report <- function(
 		files$cleaned <- files$cleaned %||% .round_file(round_dir, "cleaned")
 		files$filled <- files$filled %||% .round_file(round_dir, "filled")
 		files$rendered <- files$rendered %||% .round_file(round_dir, "rendered")
+		# An HTML or PDF render never goes back to the writer, so it isn't checked. Say so, rather than leave the
+		# column "not run" with no reason.
+		if (is.null(files$rendered)) {
+			# A .docx or .pptx that couldn't be converted has already had its own warning
+			other <- list.files(round_dir, pattern = paste0("^", .round_files$rendered, "\\.(html?|pdf)$"))
+			if (length(other)) {
+				rendered_note <- sprintf("only a .docx or .pptx render is checked, not %s", paste(other, collapse = ", "))
+			}
+		}
 		# The previous round is the base for spotting a missing or moved placeholder. Only a rendered document has
 		# outputs to compare with, so its render is used if it has one, and otherwise its filled Markdown.
 		previous_round <- if (is.null(files$previous)) .previous_round(round_dir)
@@ -154,7 +162,7 @@ validation_report <- function(
 	code <- .code_table(code_content, previous_reports = c(csv_path, previous_csv))
 
 	# Step 4: follow each placeholder through the stages
-	report <- .build_report(stages, code, previous_kind)
+	report <- .build_report(stages, code, previous_kind, rendered_note)
 
 	# Step 5: write it. The CSV is for keeping and comparing between rounds; the HTML is for reading.
 	if (!is.null(output_dir)) {
@@ -188,10 +196,11 @@ validation_report <- function(
 
 #' A stage's file in a round folder, or `NULL` (internal)
 #'
-#' Names in `.round_files` without an extension may be .md or .qmd, depending on the round's `qmd` setting. The
-#' rendered document is kept as Word or PowerPoint, so the first time it's checked it's converted to
-#' `05_rendered.md`, with its images in `05_rendered_media/`. A conversion that fails is a warning, and the stage is
-#' left out.
+#' Names in `.round_files` without an extension may be .md or .qmd, depending on `output_file_ext`. The
+#' rendered document is kept as Word or PowerPoint, so it's converted to `05_rendered.md`, with its images in
+#' `05_rendered_media/`, the first time it's checked and again whenever it's newer than that Markdown (a round
+#' folder reused with `round_name` and rendered again). A conversion that fails is a warning, and the stage is left
+#' out.
 #' @noRd
 .round_file <- function(dir, stage) {
 	name <- .round_files[[stage]]
@@ -200,19 +209,18 @@ validation_report <- function(
 		return(if (file.exists(path)) path)
 	}
 	hits <- list.files(dir, pattern = paste0("^", name, "\\.(md|qmd)$"), full.names = TRUE)
-	if (length(hits)) {
+	office <- if (stage == "rendered") file.path(dir, paste0(name, c(".docx", ".pptx"))) else character()
+	office <- office[file.exists(office)]
+	# The Markdown is up to date unless the Word or PowerPoint file it was converted from has changed since
+	up_to_date <- length(hits) && (!length(office) || file.mtime(hits[[1]]) >= max(file.mtime(office)))
+	if (up_to_date) {
 		return(hits[[1]])
 	}
-	if (stage != "rendered") {
-		return(NULL)
-	}
-
-	# No Markdown yet, so convert the rendered Word or PowerPoint file
-	office <- file.path(dir, paste0(name, c(".docx", ".pptx")))
-	office <- office[file.exists(office)]
 	if (!length(office)) {
 		return(NULL)
 	}
+
+	# Convert the rendered Word or PowerPoint file
 	md <- file.path(dir, paste0(name, ".md"))
 	media <- normalizePath(file.path(dir, paste0(name, "_media")), winslash = "/", mustWork = FALSE)
 	tryCatch(
@@ -228,6 +236,19 @@ validation_report <- function(
 			NULL
 		}
 	)
+}
+
+#' Whether a stage file is filled Markdown or a rendered document (internal)
+#'
+#' Filled Markdown still holds the code, as chunks (```` ```{r ````) or inline R (`` `r ``). A rendered document,
+#' converted back to Markdown, holds only output. Outputs can only be compared with a rendered document.
+#'
+#' @return `"filled"` or `"rendered"`.
+#' @noRd
+.stage_kind <- function(path) {
+	.check_file(path)
+	text <- readLines(path, warn = FALSE)
+	if (any(grepl("^ {0,3}(`{3,}|~{3,})\\s*\\{", text) | grepl("`r ", text, fixed = TRUE))) "filled" else "rendered"
 }
 
 #' The code for each placeholder in `code_content`, and whether it changed since the last report (internal)
@@ -361,15 +382,17 @@ validation_report <- function(
 #' @param code `.code_table()` result.
 #' @param previous_kind `"rendered"` or `"filled"`: what the previous stage is, which decides whether outputs can be
 #'   compared with it.
+#' @param rendered_note Why the rendered stage wasn't checked, if there's a reason to give, or `""`.
 #' @return A data frame with one row per placeholder occurrence.
 #' @noRd
-.build_report <- function(stages, code, previous_kind = NULL) {
+.build_report <- function(stages, code, previous_kind = NULL, rendered_note = "") {
 	paired <- .pair_occurrences(stages, code$id)
 	rows <- paired$rows
 	stage_run <- function(stage) !is.null(stages[[stage]])
 	context <- list(
 		stage_run = stage_run,
 		previous_kind = previous_kind,
+		rendered_note = rendered_note,
 		# With draft_mode = FALSE and marker_mode = "off" nothing in the filled file names its placeholder, so there's
 		# nothing there to check
 		filled_has_markers = stage_run("filled") && nrow(stages$filled) > 0,
@@ -461,7 +484,6 @@ validation_report <- function(
 .report_row <- function(occ, code, context) {
 	id <- occ$id
 	all_stages <- c("previous", .report_stages)
-	# [1] gives NA for a placeholder with no content defined
 	code_row <- code[code$id == id, , drop = FALSE]
 	defined <- nrow(code_row) > 0
 	code_status <- if (!defined) {
@@ -509,6 +531,7 @@ validation_report <- function(
 		placeholder = id,
 		id = id,
 		occurrence = NA_integer_,
+		# [1] gives NA for a placeholder with no content defined
 		description = code_row$description[1],
 		code = substr(code_row$code[1], 1L, 400L),
 		code_hash = code_row$code_hash[1],
@@ -663,7 +686,7 @@ validation_report <- function(
 #' @noRd
 .status_rendered <- function(occ, context) {
 	if (!context$stage_run("rendered")) {
-		return(.status("not_run"))
+		return(.status("not_run", context$rendered_note %||% ""))
 	}
 	if (!occ$has("rendered")) {
 		return(if (occ$has("filled")) .status("problem", "not in the rendered document") else .status("not_run"))
@@ -675,8 +698,8 @@ validation_report <- function(
 	if (!nzchar(text) && is.na(occ$get("rendered", "image"))) {
 		return(.status("problem", "the output is empty"))
 	}
-	# knitr writes an error into the output, prefixed "## " when the chunk's output is shown as code
-	if (grepl("(^|\\s)(## )?Error( in |:)", text)) {
+	# knitr writes an error into the output, after "## " when the chunk's output is shown as code
+	if (grepl("(^|\\s)Error( in |:)", text)) {
 		return(.status("problem", "the output contains an R error"))
 	}
 	changed <- identical(context$previous_kind, "rendered") && occ$has("previous") &&

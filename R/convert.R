@@ -18,7 +18,8 @@
 #'   Defaults to `NULL`.
 #' @param pandoc_version
 #'   Which Pandoc to use, passed to `pandoc::pandoc_run()`. Defaults to `"default"`. If that Pandoc is missing or
-#'   older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead.
+#'   older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead. It's
+#'   found where those are usually installed, so this works from a plain R session or `Rscript` too.
 #' @param track_changes
 #'   What to do with tracked changes and comments in a Word document:
 #'   * `"accept"` (the default) applies every tracked change, as Word's "Accept All" would. Comments are dropped.

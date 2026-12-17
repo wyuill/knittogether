@@ -168,7 +168,7 @@ diff_drafts <- function(
 	hits <- hits[!alone]
 
 	where <- ifelse(
-		grepl("^#{1,6}[ \t]", lines[hits]),
+		.is_heading_line(lines)[hits],
 		"heading",
 		ifelse(grepl("^\\s*[|+]", lines[hits]), "table", "text")
 	)

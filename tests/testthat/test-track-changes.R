@@ -12,12 +12,12 @@ make_tracked_docx <- function(dir) {
 	)
 	# A space in the name also covers quoting of paths passed to Pandoc
 	docx <- file.path(dir, "tracked draft.docx")
-	pandoc::pandoc_run(c(shQuote(md), "-o", shQuote(docx)))
+	run_pandoc(c(shQuote(md), "-o", shQuote(docx)))
 	docx
 }
 
 test_that("track_changes = 'all' keeps tracked changes and comments as CriticMarkup", {
-	skip_if_not(pandoc::pandoc_available())
+	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	docx <- make_tracked_docx(tmp)
 	out <- file.path(tmp, "out.md")
@@ -30,7 +30,7 @@ test_that("track_changes = 'all' keeps tracked changes and comments as CriticMar
 })
 
 test_that("track_changes = 'accept' and 'reject' apply or undo the changes", {
-	skip_if_not(pandoc::pandoc_available())
+	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	docx <- make_tracked_docx(tmp)
 
