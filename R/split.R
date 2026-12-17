@@ -480,8 +480,8 @@ split_markdown <- function(
 	slugs <- gsub("[^a-z0-9]+", "-", tolower(x))
 	slugs <- gsub("(^-|-$)", "", slugs)
 	slugs[!nzchar(slugs)] <- "section"
-	# Position of each slug among those with the same name (1 for the first, 2 for the second, ...)
-	repeat_n <- vapply(seq_along(slugs), function(i) sum(slugs[seq_len(i)] == slugs[i]), integer(1))
+	# Two sections with the same heading would otherwise write into the same folder
+	repeat_n <- .running_count(slugs)
 	ifelse(repeat_n > 1, paste0(slugs, "-", repeat_n), slugs)
 }
 

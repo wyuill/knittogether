@@ -240,16 +240,17 @@ clean_markdown <- function(
 	regmatches(x, m)
 }
 
-#' Clear draft blocks across the entire text stream (internal)
+#' Turn each draft block back into its placeholder (internal)
 #'
-#' Treats the input as a single stream (joined by `\n`) and repeatedly replaces `prefix ... suffix` spans with the
-#' extracted placeholder. Works across line breaks and preserves surrounding text, including punctuation after the suffix.
+#' A block runs from its start marker to the first end marker after it, across line breaks, and is replaced by its
+#' first placeholder (the marker), so it can be filled again. A block with no placeholder is removed, content and
+#' all. Text around a block, such as punctuation after the end marker, is kept.
 #'
 #' @param lines Character vector of lines.
-#' @param draft_mode_prefix Start marker (plain string).
-#' @param draft_mode_suffix End marker (plain string).
-#' @param placeholder_prefix Placeholder prefix to preserve when clearing draft blocks.
-#' @return Character vector of cleaned lines.
+#' @param draft_mode_prefix,draft_mode_suffix The start and end markers, as plain text.
+#' @param placeholder_prefix As in [replace_placeholders()].
+#' @param warn Warn about a start marker with no end. `FALSE` when the caller has already reported it.
+#' @return Character vector of lines.
 #' @keywords internal
 #' @noRd
 .clear_draft_stream <- function(
@@ -260,47 +261,22 @@ clean_markdown <- function(
 	warn = TRUE
 ) {
 	txt <- paste(lines, collapse = "\n")
+	# Lazy, so each block stops at its own end marker rather than the last one in the document
+	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), ".*?", .regex_escape(draft_mode_suffix))
+	txt <- .replace_matches(txt, block_pattern, function(block) {
+		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
+		placeholder <- .extract_placeholder(inner, placeholder_prefix)
+		if (is.na(placeholder)) "" else placeholder
+	})
 
-	repeat {
-		s_pos <- regexpr(draft_mode_prefix, txt, fixed = TRUE)
-		if (s_pos[1] == -1) {
-			break
-		}
-
-		# split around the first prefix
-		start <- s_pos[1]
-		plen <- attr(s_pos, "match.length")
-		before <- substr(txt, 1L, start - 1L)
-		after_start <- substr(txt, start + plen, nchar(txt))
-
-		# find the first suffix AFTER the prefix
-		e_pos <- regexpr(draft_mode_suffix, after_start, fixed = TRUE)
-		if (e_pos[1] == -1) {
-			# Malformed (no closing suffix): leave the rest of the text as it is, but say so (unless the caller has)
-			if (warn) {
-				cli::cli_warn(c(
-					"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
-					"i" = "That block and everything after it were left unchanged.",
-					">" = "Run {.fn check_markers} on the file to find the problem."
-				))
-			}
-			break
-		}
-
-		# content between prefix and suffix (may contain newlines)
-		between <- substr(after_start, 1L, e_pos[1] - 1L)
-		placeholder <- .extract_placeholder(between, placeholder_prefix = placeholder_prefix)
-		if (is.na(placeholder)) {
-			placeholder <- ""
-		}
-
-		# trailing content after suffix
-		tail <- substr(after_start, e_pos[1] + attr(e_pos, "match.length"), nchar(after_start))
-
-		# rebuild stream and continue
-		txt <- paste0(before, placeholder, tail)
+	# A start marker left over has no end after it, so it and everything after it were left as they were
+	if (warn && grepl(draft_mode_prefix, txt, fixed = TRUE)) {
+		cli::cli_warn(c(
+			"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
+			"i" = "That block and everything after it were left unchanged.",
+			">" = "Run {.fn check_markers} on the file to find the problem."
+		))
 	}
-
 	.split_lines(txt)
 }
 

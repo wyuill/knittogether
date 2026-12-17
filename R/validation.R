@@ -94,6 +94,8 @@ validation_report <- function(
 		)
 	}
 
+	# Every stage is read with the same parser, so a placeholder can be followed from one stage to the next.
+	# A stage with no file is NULL, and its column says "not run".
 	files <- .report_files(round_dir, returned, cleaned, filled, rendered, previous)
 	read <- function(path) {
 		if (is.null(path)) {
@@ -110,6 +112,8 @@ validation_report <- function(
 	}
 	stages <- lapply(files, read)
 
+	# To say whose code changed since the last report, the code hashes it saved are needed: from the report about to be
+	# overwritten here, or else the one in the previous round's folder
 	code <- .code_table(code_content)
 	csv_path <- if (!is.null(output_dir) && !is.null(csv_file)) file.path(output_dir, basename(csv_file))
 	prev_csv <- if (!is.null(files$previous)) file.path(dirname(files$previous), basename(csv_file %||% "report.csv"))
@@ -117,6 +121,7 @@ validation_report <- function(
 
 	report <- .build_report(stages, code, prev_hash, previous_kind = attr(files, "previous_kind"))
 
+	# The CSV is for keeping and comparing between rounds; the HTML is for reading
 	if (!is.null(output_dir)) {
 		dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 		if (!is.null(csv_file)) {
@@ -127,6 +132,7 @@ validation_report <- function(
 		}
 	}
 
+	# One line in the console, so a run that went fine stays quiet and one that didn't says where to look
 	counts <- table(factor(report$overall, levels = c("problem", "warn")))
 	summary <- if (counts[["problem"]] > 0) {
 		c("!" = "checked: {counts[['problem']]} with problems, {counts[['warn']]} to look at.")

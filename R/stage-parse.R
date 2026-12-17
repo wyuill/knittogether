@@ -48,12 +48,20 @@
 	base_dir = NULL,
 	context_chars = 40L
 ) {
+	# The steps:
+	# 1. Make every placeholder look alike, whether or not it still has its marker span.
+	# 2. Find the placeholders and draft markers, and pair the markers into blocks the way clean_markdown() does.
+	# 3. Say what's wrong with each block.
+	# 4. Collapse each block to its placeholder in a copy of the text, and take context from that copy, so it reads
+	#    the same in every stage.
+	# 5. Make one row per placeholder, plus rows for blocks with no placeholder and end markers with no start.
+
+	# Step 1. Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
 	token_pattern <- .token_pattern(placeholder_prefix)
-	# Marker spans written by replace_placeholders(), or left by Word, become bare placeholders, so a placeholder is
-	# found the same way whether or not it still has its marker:
 	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
 	txt <- gsub(paste0("\\[\\s*(", token_pattern, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", paste(lines, collapse = "\n"), perl = TRUE)
 
+	# Step 2. Whole words only, so placeholder_plot isn't found inside placeholder_plot_2
 	token_matches <- gregexpr(paste0("(?<![A-Za-z0-9_])", token_pattern, "(?![A-Za-z0-9_])"), txt, perl = TRUE)
 	tokens <- data.frame(pos = .match_positions(token_matches), token = regmatches(txt, token_matches)[[1]], stringsAsFactors = FALSE)
 	tokens$len <- nchar(tokens$token)
@@ -61,7 +69,8 @@
 	blocks <- markers$blocks
 	token_block <- markers$token_block
 
-	# The first placeholder in a block is the one clean_markdown() turns the block back into
+	# Step 3. The first placeholder in a block is the one clean_markdown() turns the block back into, so a block
+	# without one can't be refilled
 	blocks$first_token <- vapply(seq_len(nrow(blocks)), function(b) which(token_block == b)[1], integer(1))
 	blocks$marker <- ifelse(is.na(blocks$first_token), "", tokens$token[blocks$first_token])
 	blocks$complete <- !is.na(blocks$end)
@@ -76,14 +85,14 @@
 		)
 	}, character(1))
 
-	# Context comes from the reduced text, so it's the same in every stage. A nested start inside a complete block is
-	# removed with the block; one in a block with no end is removed on its own, like the block's own start marker.
+	# Step 4. A nested start inside a complete block is removed with the block; one in a block with no end is removed
+	# on its own, like the block's own start marker.
 	loose_starts <- c(blocks$start[!blocks$complete], markers$nested$pos[!blocks$complete[markers$nested$block]])
 	reduced <- .reduce_text(txt, blocks, markers$stray_ends, loose_starts, nchar(draft_mode_prefix), nchar(draft_mode_suffix))
 	spans <- reduced$spans
 	# A complete block's context is taken around its marker in the reduced text; anything else is located by
 	# shifting its position back past what was removed before it
-	reduced_position <- function(pos, block) {
+	position_in_reduced <- function(pos, block) {
 		if (!is.na(block) && blocks$complete[block]) {
 			return(spans$reduced_start[match(block, spans$block)])
 		}
@@ -91,6 +100,7 @@
 		pos - sum(removed[spans$to < pos])
 	}
 
+	# Step 5. Positions are character offsets in the whole text, so the report needs them turned into line numbers
 	line_starts <- .line_starts(.split_lines(txt))
 	line_of <- function(pos) findInterval(pos, line_starts)
 	heading_at <- .heading_paths(.split_lines(txt))
@@ -100,7 +110,7 @@
 		if (!blocks$complete[b]) no_content else .block_content(txt, blocks[b, ], tokens, nchar(draft_mode_prefix))
 	})
 
-	row <- function(token, pos, len, block) {
+	occurrence_row <- function(token, pos, len, block) {
 		content <- if (is.na(block)) no_content else contents[[block]]
 		image <- .first_image(content$raw)
 		# Nothing to fingerprint in an empty block, and that's not worth a note: the status says it's empty
@@ -109,7 +119,7 @@
 		} else {
 			list(hash = NA_character_, note = "")
 		}
-		around <- .text_context(reduced$text, reduced_position(pos, block), len, context_chars)
+		around <- .text_context(reduced$text, position_in_reduced(pos, block), len, context_chars)
 		in_block <- !is.na(token) && !is.na(block)
 		data.frame(
 			pos = pos,
@@ -136,11 +146,11 @@
 	}
 
 	rows <- c(
-		lapply(seq_len(nrow(tokens)), function(k) row(tokens$token[k], tokens$pos[k], tokens$len[k], token_block[k])),
+		lapply(seq_len(nrow(tokens)), function(k) occurrence_row(tokens$token[k], tokens$pos[k], tokens$len[k], token_block[k])),
 		# Blocks with no placeholder, and end markers with no start, get rows of their own so the report can show them
-		lapply(which(is.na(blocks$first_token)), function(b) row(NA_character_, blocks$start[b], 0L, b)),
+		lapply(which(is.na(blocks$first_token)), function(b) occurrence_row(NA_character_, blocks$start[b], 0L, b)),
 		lapply(markers$stray_ends, function(pos) {
-			stray <- row(NA_character_, pos, 0L, NA_integer_)
+			stray <- occurrence_row(NA_character_, pos, 0L, NA_integer_)
 			stray$problem <- "end-without-start"
 			stray
 		})

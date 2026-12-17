@@ -65,7 +65,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	# is kept as it is, so it can still start the new slide.
 	pos <- .heading_break_position(lines, line_start, limit, slide_levels)
 	if (!is.na(pos)) {
-		if (.break_at(text, pos, break_token)) {
+		if (.has_break_after(text, pos, break_token)) {
 			return(text)
 		}
 		return(paste0(substr(text, 1, pos), break_token, substr(text, pos + 1, nchar(text))))
@@ -76,7 +76,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	if (is.na(pos)) {
 		pos <- .position_outside_code(limit, lines, line_start, code_lines)
 	}
-	if (.break_at(text, pos, break_token)) {
+	if (.has_break_after(text, pos, break_token)) {
 		return(text)
 	}
 
@@ -95,7 +95,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 #' Is there already a slide break straight after `pos`? (internal)
 #' @keywords internal
 #' @noRd
-.break_at <- function(text, pos, break_token) {
+.has_break_after <- function(text, pos, break_token) {
 	substr(text, pos + 1, pos + nchar(break_token)) == break_token
 }
 
