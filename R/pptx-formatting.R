@@ -45,105 +45,130 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	}
 
 	# No break in this output format (break_fun() returned NULL), so leave the text alone rather than splitting it
-	br <- break_fun()
-	if (is.null(br)) {
+	slide_break_text <- break_fun()
+	if (is.null(slide_break_text)) {
 		return(text)
 	}
-	BREAK_TOKEN <- paste0("\n\n", br, "\n\n")
+	# Blank lines either side, so Pandoc reads `---` as a slide break rather than a heading underline
+	break_token <- paste0("\n\n", slide_break_text, "\n\n")
 
-	# If a slide break already exists BEFORE the limit, do nothing
-	existing_break <- gregexpr(BREAK_TOKEN, text, fixed = TRUE)[[1]]
-	if (any(existing_break != -1 & existing_break <= limit)) {
+	# The text already fits on the slides it has, so adding another break would only make a short slide
+	existing_breaks <- gregexpr(break_token, text, fixed = TRUE)[[1]]
+	if (any(existing_breaks != -1 & existing_breaks <= limit)) {
 		return(text)
 	}
 
-	# Header breaks
-	# Headings outside code and YAML, with their character position in `text`
 	lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
 	line_start <- .line_starts(lines)
-	is_hdr <- .is_heading_line(lines)
 
-	if (any(is_hdr)) {
-		header_lvls <- nchar(sub("^(#+).*", "\\1", lines[is_hdr]))
-		header_pos <- line_start[is_hdr]
-
-		# A header at the very start of the text can't be broken before: doing so would insert an empty segment and
-		# leave the text unchanged, so auto_slide_break() would loop forever.
-		header_lvls <- header_lvls[header_pos > 1]
-		header_pos <- header_pos[header_pos > 1]
-
-		# slide-level headers (natural break)
-		slide_hdrs <- header_pos[header_lvls %in% slide_levels & header_pos <= limit]
-
-		if (length(slide_hdrs)) {
-			pos <- max(slide_hdrs) - 1
-			if (substr(text, pos + 1, pos + nchar(BREAK_TOKEN)) == BREAK_TOKEN) {
-				return(text)
-			}
-			return(paste0(substr(text, 1, pos), BREAK_TOKEN, substr(text, pos + 1, nchar(text))))
+	# Breaking before a heading keeps each section together, so it's preferred to breaking mid-paragraph. The heading
+	# is kept as it is, so it can still start the new slide.
+	pos <- .heading_break_position(lines, line_start, limit, slide_levels)
+	if (!is.na(pos)) {
+		if (.break_at(text, pos, break_token)) {
+			return(text)
 		}
-
-		# non-slide headers (nice breaks)
-		nice_hdrs <- header_pos[!header_lvls %in% slide_levels & header_pos <= limit]
-
-		if (length(nice_hdrs)) {
-			pos <- max(nice_hdrs) - 1
-			if (substr(text, pos + 1, pos + nchar(BREAK_TOKEN)) == BREAK_TOKEN) {
-				return(text)
-			}
-			return(paste0(substr(text, 1, pos), BREAK_TOKEN, substr(text, pos + 1, nchar(text))))
-		}
+		return(paste0(substr(text, 1, pos), break_token, substr(text, pos + 1, nchar(text))))
 	}
 
-	# Otherwise the last sentence end before the limit, then the last paragraph break, then the last space. A sentence
-	# ends at . ? or ! followed by white space, so "3.5", "e.g" and URLs aren't split. A break never goes inside code,
-	# which would cut a chunk in two. The text is cut after `pos`.
 	code_lines <- .code_or_yaml_lines(lines)
-	line_of <- function(pos) findInterval(pos, line_start)
-	usable <- function(pos) {
-		pos <- pos[pos != -1 & pos <= limit]
-		# Test the character after the cut: for a paragraph break that's the blank line, which is never code
-		pos[!code_lines[line_of(pos + 1L)]]
-	}
-
-	pos <- NA_integer_
-	for (pattern in c("[.?!](?=\\s)", "\n\n", " ")) {
-		found <- usable(gregexpr(pattern, text, perl = TRUE)[[1]])
-		if (length(found)) {
-			pos <- max(found)
-			break
-		}
-	}
-
+	pos <- .text_break_position(text, limit, code_lines, line_start)
 	if (is.na(pos)) {
-		pos <- limit
-		k <- line_of(pos + 1L)
-		if (code_lines[k]) {
-			# The limit falls inside a code block: break before it, or after it if the text starts with it
-			first <- k
-			while (first > 1L && code_lines[first - 1L]) {
-				first <- first - 1L
-			}
-			last <- k
-			while (last < length(lines) && code_lines[last + 1L]) {
-				last <- last + 1L
-			}
-			pos <- if (first > 1L) line_start[first] - 1L else line_start[last] + nchar(lines[last])
-		}
+		pos <- .position_outside_code(limit, lines, line_start, code_lines)
 	}
-
-	if (substr(text, pos + 1, pos + nchar(BREAK_TOKEN)) == BREAK_TOKEN) {
+	if (.break_at(text, pos, break_token)) {
 		return(text)
 	}
 
 	# Drop the white space either side of the break, but keep the indentation of the line after it
 	left <- sub("\\s+$", "", substr(text, 1, pos))
 	right <- sub("^[ \t]*\n+|^[ \t]+", "", substr(text, pos + 1, nchar(text)))
+	# A break with nothing on one side would add an empty slide and leave the text no shorter, so auto_slide_break()
+	# would never finish
 	if (!nzchar(left) || !nzchar(right)) {
 		return(text)
 	}
 
-	paste0(left, BREAK_TOKEN, right)
+	paste0(left, break_token, right)
+}
+
+#' Is there already a slide break straight after `pos`? (internal)
+#' @keywords internal
+#' @noRd
+.break_at <- function(text, pos, break_token) {
+	substr(text, pos + 1, pos + nchar(break_token)) == break_token
+}
+
+#' Where to break before a heading, if there's one before the limit (internal)
+#'
+#' A heading at a slide level starts a new slide anyway, so breaking there costs nothing; any other heading is still
+#' a better place than mid-paragraph. Within each kind, the last one before the limit fills the slide most.
+#'
+#' @return The position to cut after, or `NA`.
+#' @keywords internal
+#' @noRd
+.heading_break_position <- function(lines, line_start, limit, slide_levels) {
+	is_heading <- .is_heading_line(lines)
+	levels <- nchar(sub("^(#+).*", "\\1", lines[is_heading]))
+	starts <- line_start[is_heading]
+	# A heading at the very start of the text can't be broken before: doing so would insert an empty segment and
+	# leave the text unchanged, so auto_slide_break() would loop forever.
+	usable <- starts > 1 & starts <= limit
+	levels <- levels[usable]
+	starts <- starts[usable]
+	for (wanted in list(levels %in% slide_levels, !levels %in% slide_levels)) {
+		if (any(wanted)) {
+			return(max(starts[wanted]) - 1)
+		}
+	}
+	NA_integer_
+}
+
+#' Where to break in running text: the last sentence end, paragraph break or space before the limit (internal)
+#'
+#' A sentence ends at `.`, `?` or `!` followed by white space, so "3.5", "e.g" and URLs aren't split. A break never
+#' goes inside code, which would cut a chunk in two.
+#'
+#' @return The position to cut after, or `NA`.
+#' @keywords internal
+#' @noRd
+.text_break_position <- function(text, limit, code_lines, line_start) {
+	for (pattern in c("[.?!](?=\\s)", "\n\n", " ")) {
+		found <- gregexpr(pattern, text, perl = TRUE)[[1]]
+		found <- found[found != -1 & found <= limit]
+		# Test the character after the cut: for a paragraph break that's the blank line, which is never code
+		found <- found[!code_lines[findInterval(found + 1L, line_start)]]
+		if (length(found)) {
+			return(max(found))
+		}
+	}
+	NA_integer_
+}
+
+#' Cut at the limit, unless that falls inside a code block (internal)
+#'
+#' With no sentence, paragraph or space to break at, the text is cut at the limit. Cutting a code block would break
+#' the chunk, so the cut moves before the block, or after it if the text starts with it.
+#'
+#' @keywords internal
+#' @noRd
+.position_outside_code <- function(limit, lines, line_start, code_lines) {
+	k <- findInterval(limit + 1L, line_start)
+	if (!code_lines[k]) {
+		return(limit)
+	}
+	first <- k
+	while (first > 1L && code_lines[first - 1L]) {
+		first <- first - 1L
+	}
+	if (first > 1L) {
+		return(line_start[first] - 1L)
+	}
+	last <- k
+	while (last < length(lines) && code_lines[last + 1L]) {
+		last <- last + 1L
+	}
+	line_start[last] + nchar(lines[last])
 }
 
 #' Break text into slides that fit
@@ -162,42 +187,35 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 #' @family PowerPoint
 #' @export
 auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_levels = c(1, 2)) {
-	br <- break_fun()
-	if (is.null(br)) {
+	slide_break_text <- break_fun()
+	if (is.null(slide_break_text)) {
 		return(text)
 	}
-	BREAK_TOKEN <- paste0("\n\n", br, "\n\n")
+	break_token <- paste0("\n\n", slide_break_text, "\n\n")
 
 	# Every pass that changes the text adds at least one break before a later character, so there can never be more
 	# passes than characters. Exceeding that means no progress is being made.
 	max_passes <- nchar(text) + 1L
-	passes <- 0L
 
-	repeat {
-		passes <- passes + 1L
-		if (passes > max_passes) {
-			cli::cli_abort("{.fn auto_slide_break} could not make progress splitting the text.", class = "knittogether_error")
+	for (pass in seq_len(max_passes)) {
+		# insert_slide_break() adds one break per call, so each existing slide is split again until all fit
+		segments <- strsplit(text, break_token, fixed = TRUE)[[1]]
+		new_segments <- vapply(
+			segments,
+			insert_slide_break,
+			character(1),
+			limit = limit,
+			break_fun = break_fun,
+			slide_levels = slide_levels,
+			USE.NAMES = FALSE
+		)
+		new_text <- paste(new_segments, collapse = break_token)
+		if (identical(new_text, text)) {
+			return(text)
 		}
-		# Split into existing segments
-		segments <- strsplit(text, BREAK_TOKEN, fixed = TRUE)[[1]]
-
-		changed <- FALSE
-		new_segments <- character(length(segments))
-
-		for (i in seq_along(segments)) {
-			seg <- segments[i]
-			new_seg <- insert_slide_break(seg, limit = limit, break_fun = break_fun, slide_levels = slide_levels)
-			if (!identical(seg, new_seg)) {
-				changed <- TRUE
-			}
-			new_segments[i] <- new_seg
-		}
-
-		if (!changed) {
-			return(paste(new_segments, collapse = BREAK_TOKEN))
-		}
-		text <- paste(new_segments, collapse = BREAK_TOKEN)
+		text <- new_text
 	}
+	cli::cli_abort("{.fn auto_slide_break} could not make progress splitting the text.", class = "knittogether_error")
 }
 
 # Slide columns ----
@@ -261,27 +279,43 @@ pptx_col_end <- function() {
 #' @keywords internal
 #' @noRd
 .compose_attr_with_bg <- function(attr_inner, bg_path, overwrite = TRUE) {
-	has_bg <- grepl("background-image\\s*=\\s*(['\"]).*?\\1", attr_inner, perl = TRUE)
-
-	if (has_bg) {
-		if (overwrite) {
-			return(sub(
-				"background-image\\s*=\\s*(['\"]).*?\\1",
-				paste0("background-image='", bg_path, "'"),
-				attr_inner,
-				perl = TRUE
-			))
-		} else {
-			return(attr_inner)
-		}
+	bg_pattern <- "background-image\\s*=\\s*(['\"]).*?\\1"
+	bg_attr <- paste0("background-image='", bg_path, "'")
+	if (grepl(bg_pattern, attr_inner, perl = TRUE)) {
+		return(if (overwrite) sub(bg_pattern, bg_attr, attr_inner, perl = TRUE) else attr_inner)
 	}
+	# Other attributes on the heading, such as an id that links point to, are kept
+	trimws(paste(attr_inner, bg_attr))
+}
 
-	# Append new attribute
-	if (nzchar(attr_inner)) {
-		paste(attr_inner, paste0("background-image='", bg_path, "'"))
-	} else {
-		paste0("background-image='", bg_path, "'")
+#' The one background image in a folder whose name matches (internal)
+#'
+#' Matched by file name without the extension, so the user can name `"blue"` whether it's a `.png` or a `.jpg`. More
+#' than one match is an error rather than a guess, because the wrong background on a slide is easy to miss.
+#'
+#' @param bg_dir The folder that holds the backgrounds.
+#' @param keys Names to look for, any of which may match.
+#' @return The path to the image.
+#' @keywords internal
+#' @noRd
+.find_background <- function(bg_dir, keys) {
+	files <- list.files(bg_dir, full.names = TRUE)
+	hits <- files[tools::file_path_sans_ext(basename(files)) %in% keys]
+	if (!length(hits)) {
+		cli::cli_abort(
+			"No matching background in {.file {bg_dir}}. Tried: {.val {keys}}.",
+			class = "knittogether_error",
+			call = rlang::caller_env()
+		)
 	}
+	if (length(hits) > 1) {
+		cli::cli_abort(
+			"More than one background in {.file {bg_dir}} matches {.val {keys}}: {.file {basename(hits)}}. Exactly one must match.",
+			class = "knittogether_error",
+			call = rlang::caller_env()
+		)
+	}
+	hits
 }
 
 #' Write a heading with a background image
@@ -323,38 +357,17 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 	hashes <- paste(rep("#", level), collapse = "")
 
 	if (.pandoc_to("pptx")) {
-		files <- list.files(bg_dir, full.names = TRUE)
-		base <- tools::file_path_sans_ext(basename(files))
-
-		# A named background wins; otherwise look for one named after the level
+		# A named background wins; otherwise look for one named after the level, so a folder of level1.png, level2.png
+		# styles every section slide without naming each one
 		keys <- if (!is.null(bg)) as.character(bg) else c(paste0("level", level), as.character(level))
-
-		hit <- match(base, keys, nomatch = 0)
-
-		if (sum(hit != 0) == 0) {
-			cli::cli_abort("No matching background in {.file {bg_dir}}. Tried: {.val {keys}}.", class = "knittogether_error")
-		}
-
-		if (sum(hit != 0) > 1) {
-			cli::cli_abort(
-				"Multiple matches found in {.file {bg_dir}}. Exactly one must match.",
-				class = "knittogether_error"
-			)
-		}
-
-		bg_path <- files[hit != 0]
-
-		# Build attribute block using internal helper
-		attr_inner <- .compose_attr_with_bg("", bg_path, overwrite = TRUE)
-		attr_block <- paste0(" {", attr_inner, "}")
-
-		header <- paste0(hashes, " ", title, attr_block)
-		return(knitr::asis_output(header))
-	} else if (include_html) {
-		return(knitr::asis_output(paste(hashes, title)))
-	} else {
-		return(invisible(NULL))
+		bg_path <- .find_background(bg_dir, keys)
+		return(knitr::asis_output(paste0(hashes, " ", title, " {", .compose_attr_with_bg("", bg_path), "}")))
 	}
+	# Other formats have no slide backgrounds, but the heading is still part of the document
+	if (include_html) {
+		return(knitr::asis_output(paste(hashes, title)))
+	}
+	invisible(NULL)
 }
 
 #' Add a background image to headings in Markdown
@@ -389,69 +402,24 @@ add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwr
 		cli::cli_abort("{.arg bg} must be a single string, for example {.val blue}.", class = "knittogether_error")
 	}
 
-	files <- list.files(bg_dir, full.names = TRUE)
-	base <- tools::file_path_sans_ext(basename(files))
-
-	bg_match <- match(base, bg, nomatch = 0)
-
-	if (sum(bg_match != 0) == 0) {
-		cli::cli_abort("No matching background in {.file {bg_dir}}. Tried: {.val {bg}}.", class = "knittogether_error")
-	}
-
-	if (sum(bg_match != 0) > 1) {
-		cli::cli_abort(
-			"Multiple matches found for background {.val {bg}} in {.file {bg_dir}}.",
-			class = "knittogether_error"
-		)
-	}
-
-	bg_from_name <- files[bg_match != 0]
-
-	# Process string
+	bg_path <- .find_background(bg_dir, bg)
 	lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+	# The heading's text, and its attribute block if it has one, so the background is added to the attributes it
+	# already has rather than starting a second block, which Pandoc would read as part of the title
+	heading_pattern <- "^\\s{0,3}(#{1,6})[ \\t]+(.+?)([ \\t]+\\{[^}]*\\})?\\s*$"
+	# YAML and fenced code have `#` lines that aren't headings
+	candidates <- which(!.code_or_yaml_lines(lines) & grepl(heading_pattern, lines, perl = TRUE))
 
-	# Skip YAML front matter and fenced code, where `#` lines are not headings
-	skip <- .code_or_yaml_lines(lines)
-
-	header_re <- "^\\s{0,3}(#{1,6})[ \\t]+(.+?)([ \\t]+\\{[^}]*\\})?\\s*$"
-
-	extract_attr_inner <- function(x) {
-		sub("^\\{(.*)\\}$", "\\1", trimws(x))
-	}
-
-	output <- lines
-
-	for (i in seq_along(lines)) {
-		line <- lines[i]
-
-		if (skip[i]) {
+	for (i in candidates) {
+		parts <- regmatches(lines[i], regexec(heading_pattern, lines[i], perl = TRUE))[[1]]
+		hashes <- parts[2]
+		if (!nchar(hashes) %in% levels) {
 			next
 		}
-
-		m <- regexec(header_re, line, perl = TRUE)
-		reg <- regmatches(line, m)[[1]]
-
-		if (length(reg) > 0) {
-			hashes <- reg[2]
-			title <- reg[3]
-			attr <- reg[4]
-			level <- nchar(hashes)
-
-			if (level %in% levels) {
-				# Compose attribute block
-				if (!is.na(attr) && nzchar(trimws(attr))) {
-					inner <- extract_attr_inner(attr)
-					new_inner <- .compose_attr_with_bg(inner, bg_from_name, overwrite)
-					attr_new <- paste0(" {", new_inner, "}")
-				} else {
-					inner <- .compose_attr_with_bg("", bg_from_name, overwrite)
-					attr_new <- paste0(" {", inner, "}")
-				}
-
-				output[i] <- paste0(hashes, " ", trimws(title), attr_new)
-			}
-		}
+		existing_attrs <- sub("^\\{(.*)\\}$", "\\1", trimws(parts[4]))
+		attrs <- .compose_attr_with_bg(existing_attrs, bg_path, overwrite)
+		lines[i] <- paste0(hashes, " ", trimws(parts[3]), " {", attrs, "}")
 	}
 
-	paste(output, collapse = "\n")
+	paste(lines, collapse = "\n")
 }
