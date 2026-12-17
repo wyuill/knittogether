@@ -9,6 +9,7 @@
 * In draft mode, an inline value's draft block is now written on one line (`DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`) instead of four. Chunk blocks are unchanged. Drafts made with earlier versions can still be cleared and stripped.
 * `define_content(output_mode = "inline")` errors on content that can't be written as one line of inline code, or that contains a backtick.
 * `accessibility_scan()` now returns its results visibly, so they print at the console.
+* `split_markdown()` now makes the first section a landing page by default (`landing = "first"`): it is written to the top of `output_dir` rather than to a folder of its own. Pass `landing = "none"` for the old layout.
 
 ## New features
 * `convert_markdown()` gains `track_changes`. `"accept"` (the default, as before) applies every tracked change, `"reject"` undoes them, and `"all"` keeps changes and comments for review as CriticMarkup (`{++added++}`, `{--deleted--}`, `{==text==}{>>Author: comment<<}`). `clean_markdown()` gains `criticmarkup = "accept"` or `"reject"` to resolve them before rendering. The approach and Lua filter are adapted from the [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
@@ -19,6 +20,7 @@
 * `accessibility_scan()` checks ggiraph widgets as well as reactable, in rendered HTML (a caption, `aria-label` or captioned figure) and in Markdown or Quarto source (a `fig-cap`, `fig-alt` or `tbl-cap` chunk option on chunks that call `girafe()` or `reactable()`).
 * `hide_markers_css()` gains `style`, for when you've given the hidden marker style your own name.
 * `is_pdf()`, and so `output_type()`, recognise PDF made with Typst.
+* `split_markdown()` can turn a filled Word report into a multi-page Quarto website. New `landing` chooses the landing page: the first section, the text before it, or none. New `setup` adds an R script or Quarto file to the top of every page, so each page has its data. Links to headings and bookmarks on other pages, such as Word cross-references, are pointed at those pages (`rewrite_links`), and relative paths to images and linked files are rewritten for each page's folder (`rewrite_paths`). When a heading is renamed or removed, the files written for its old page are deleted on the next run. `split_markdown()` also gains `overwrite`.
 
 ## Bug fixes
 * `convert_markdown()` works when file or folder names contain spaces. Paths are now quoted for Pandoc.
@@ -27,7 +29,7 @@
 * A validation log with missing columns is moved to `quality_log.csv.bak` and a new log started, rather than having rows appended under the wrong header.
 * `clean_markdown(clean_citations = TRUE)` only removes escapes from brackets that contain a citation. Previously it unescaped every `\]` in the document.
 * `clean_markdown(clear_draft = TRUE)` warns when a draft block has no end marker, instead of stopping without a word.
-* `split_markdown()` no longer splits at `# comment` lines inside code chunks. Include paths are rewritten relative to the source file, so they work when one `output_dir` is given and when the source file is in another folder.
+* `split_markdown()` no longer splits at `# comment` lines inside code chunks. Footnotes are moved to the page that refers to them, rather than all ending up on the last page. Heading attributes and Word bookmarks no longer appear in page titles or folder names. Include paths are rewritten relative to the source file, so they work when one `output_dir` is given and when the source file is in another folder.
 * `define_content()` errors on a `placeholder_id` that could never be matched, such as one containing `-` or a space. `placeholder_map()` errors on partly named `scalars`.
 * `as_child` chunks respect `overwrite = FALSE`.
 * `convert_markdown(verbose = TRUE)` reports where images were saved. It previously always printed an empty path.

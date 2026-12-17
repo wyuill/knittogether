@@ -2,56 +2,117 @@
 % Please edit documentation in R/split.R
 \name{split_markdown}
 \alias{split_markdown}
-\title{Split a long Markdown file into one file per section}
+\title{Split a long Markdown file into pages}
 \usage{
 split_markdown(
   markdown_file,
   output_dir = NULL,
   split_pattern = "^# ",
   qmd = c("none", "separate", "embed"),
-  rewrite_includes = TRUE
+  landing = c("first", "preamble", "none"),
+  setup = NULL,
+  rewrite_includes = TRUE,
+  rewrite_paths = TRUE,
+  rewrite_links = TRUE,
+  overwrite = TRUE
 )
 }
 \arguments{
 \item{markdown_file}{Path to the Markdown file to split.}
 
-\item{output_dir}{Where to write the sections. \code{NULL} (the default) makes a folder for each section in the working directory,
-named after its heading. A single folder puts those section folders inside it. Otherwise, give one folder per
-section.}
+\item{output_dir}{Where to write the pages. A single folder (the usual choice) puts the landing page in it and a folder for each
+other section inside it, named after its heading. \code{NULL} (the default) does the same in the working directory.
+Otherwise, give one folder per page, landing page first.}
 
 \item{split_pattern}{A regular expression matching the lines to split at. Defaults to \code{"^# "}, level 1 headings.}
 
-\item{qmd}{What to write for each section:
+\item{qmd}{What to write for each page:
 \itemize{
 \item \code{"none"} (the default) writes \code{output.md} and keeps the heading.
 \item \code{"separate"} writes \code{output.md} and an \code{index.qmd} that includes it.
-\item \code{"embed"} writes only an \code{index.qmd}, with the section's Markdown in it.
+\item \code{"embed"} writes only an \code{index.qmd}, with the page's Markdown in it.
 }}
 
-\item{rewrite_includes}{Logical. If \code{TRUE} (the default), rewrite relative include paths so they still work from each section's folder.
-Applies when \code{qmd} is \code{"separate"} or \code{"embed"}.}
+\item{landing}{Which part of the document becomes the landing page, written to the top of \code{output_dir} rather than a folder
+of its own:
+\itemize{
+\item \code{"first"} (the default): the first section, for example the summary. Its title is the \code{title} from the
+document's YAML front matter if it has one, otherwise its heading. Anything before the first split point is
+put at the top of it.
+\item \code{"preamble"}: everything before the first split point. Its title is the YAML \code{title}, otherwise its first
+heading. Every section then gets a folder.
+\item \code{"none"}: no landing page. Every section gets a folder, and anything before the first split point is saved to
+\code{split_preamble.md} beside the input file.
+}
+
+With \code{"first"} or \code{"preamble"}, other fields in the document's YAML front matter go into the landing page's
+YAML. For options every page needs, such as \code{bibliography}, use a \verb{_metadata.yml} file in \code{output_dir}.}
+
+\item{setup}{Optional path to a file that loads packages and data for every page: an \code{.R} script, which each page runs with
+\code{source()} in a hidden chunk, or a \code{.qmd} or \code{.md} file, which each page includes. Needs \code{qmd} to be
+\code{"separate"} or \code{"embed"}.}
+
+\item{rewrite_includes}{Logical. If \code{TRUE} (the default), rewrite relative \verb{\{\{< include >\}\}} paths so they still work from each page's
+folder. Applies when \code{qmd} is \code{"separate"} or \code{"embed"}.}
+
+\item{rewrite_paths}{Logical. If \code{TRUE} (the default), rewrite relative paths to images and linked files the same way. Applies when
+\code{qmd} is \code{"separate"} or \code{"embed"}.}
+
+\item{rewrite_links}{Logical. If \code{TRUE} (the default), point links to headings and bookmarks on other pages at those pages. Applies
+when \code{qmd} is \code{"separate"} or \code{"embed"}.}
+
+\item{overwrite}{Logical. If \code{FALSE}, stop before writing anything if one of the files would write over an existing file.
+Defaults to \code{TRUE}.}
 }
 \value{
-A character vector of paths to the created files. If there was content before the first split point (for
-example YAML front matter), it is saved to \code{split_preamble.md} beside the input file and its path comes first.
+A character vector of paths to the page files, landing page first. With \code{landing = "none"}, if there was
+content before the first split point, the path to \code{split_preamble.md} comes first.
 }
 \description{
 Cuts a Markdown file at each line that matches \code{split_pattern}, by default each level 1 heading, and writes each
-section to its own folder. Use it to turn a long report into pages for a Quarto website, where each folder
-becomes one page in the side navigation.
+section as a page in its own folder. Use it to turn a report written in Word into a multi-page Quarto website,
+where the first page is the report's landing page and each chapter is a page in the side navigation.
+
+Run it on the filled file from \code{\link[=run_workflow]{run_workflow()}} or \code{\link[=replace_placeholders]{replace_placeholders()}}, so placeholders are filled once for
+the whole report. The writer keeps editing one Word document, and you split it again each round.
 
 Lines inside code chunks and YAML front matter are never split points, so a \verb{# comment} in an R chunk is safe.
 
 With \code{qmd = "separate"} or \code{"embed"}, each section's heading becomes the page \code{title} in its YAML, with an
-\code{order} so the pages stay in sequence, and is removed from the body.
+\code{order} so the pages stay in sequence, and is removed from the body. Quarto's automatic side navigation
+(\verb{contents: <folder>} in \verb{_quarto.yml}) lists the pages in that order.
 
-Moving a section into a folder breaks relative \verb{\{\{< include >\}\}} paths. By default they are rewritten to point
-back to the same files from the new folder. Turn this off with \code{rewrite_includes = FALSE} if your includes
-already use paths from the project root.
+Moving sections into folders also moves things that pointed between them. \code{split_markdown()} fixes them:
+\itemize{
+\item \strong{Footnotes.} Pandoc writes every footnote at the end of the document. Each one is moved to the page that
+refers to it, or copied to each page if more than one does.
+\item \strong{Paths} (when \code{qmd} is \code{"separate"} or \code{"embed"}). Relative paths to images, linked files and
+\verb{\{\{< include >\}\}} files are rewritten so they work from each page's folder. A path is changed only if it
+points to a file that exists beside the source file. Turn this off with \code{rewrite_includes = FALSE} or
+\code{rewrite_paths = FALSE} if your paths already start from the project root.
+\item \strong{Links between pages} (when \code{qmd} is \code{"separate"} or \code{"embed"}). A link to a heading or bookmark on another
+page, such as a Word cross-reference, is pointed at that page. Links whose target can't be found are left
+alone and listed in a message.
+}
+
+Each page is run in its own R session when Quarto renders the site, so filled code chunks need their data
+loaded on every page. Give \code{setup} a file that does this and it's included at the top of each page.
+
+When \code{output_dir} is one folder, the page folders made are listed in a file called \code{.knittogether-split} inside
+it. When a later run no longer makes one of them (because a heading was renamed or removed), the files
+\code{split_markdown()} wrote there are deleted, so the old page doesn't stay in the navigation. Any other files in
+that folder are left, with a warning.
 }
 \examples{
 \dontrun{
-split_markdown("report.md", output_dir = "pages", qmd = "separate")
+# Fill the report, then split it into a website section
+run_workflow(input_file = "report.docx", markdown_file = "report.md", code_content = content)
+split_markdown(
+  "report.md",
+  output_dir = "reports/my-report",
+  qmd = "separate",
+  setup = "R/setup.R"
+)
 }
 }
 \concept{long documents}

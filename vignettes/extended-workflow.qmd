@@ -311,10 +311,57 @@ The Quarto document must be in the same folder as `example.md`, so the include a
 
 ## Long documents
 
-A long report can work better as several web pages. `split_markdown()` splits the Markdown at each top-level heading and writes each section to its own folder, ready for [Quarto side navigation](https://quarto.org/docs/websites/website-navigation.html#side-navigation):
+A long report can work better as several web pages, with a landing page and one page per chapter in the side navigation. The writer still works in one Word document. You fill it as usual, then split the filled Markdown with `split_markdown()`:
 
 ```{r split}
-knittogether::split_markdown(file.path(temp_dir, "example.md"), qmd = "separate")
+knittogether::split_markdown(
+  file.path(temp_dir, "example.md"),
+  output_dir = file.path(temp_dir, "report"),
+  split_pattern = "^## ",
+  qmd = "separate"
+)
 ```
+
+`split_pattern` is `"^## "` here because `heading_offset = TRUE` moved the Word "Heading 1" sections down to level 2 earlier. Without `heading_offset`, the default `"^# "` splits at the Word "Heading 1" sections.
+
+The first section ("Introduction" here) becomes the landing page, `report/index.qmd`. Each later top-level heading gets a folder named after it, such as `report/main-content/index.qmd`. Each page's heading becomes its `title`, and an `order` keeps the pages in sequence. Use `landing = "preamble"` if the landing page is the text before the first heading, or `landing = "none"` to give every section its own folder.
+
+Splitting moves things that pointed between sections, so `split_markdown()` also:
+
+* moves each footnote to the page that refers to it (Pandoc puts them all at the end);
+* rewrites relative paths to images, linked files and includes so they work from each page's folder;
+* points links to headings and bookmarks on other pages, such as Word cross-references, at those pages.
+
+### Loading data on every page
+
+Quarto renders each page in its own R session, so a filled chunk on the third page can't see objects made on the first. Put the code that loads packages and data in a script and pass it as `setup`. Each page then runs it in a hidden chunk before its content:
+
+```r
+split_markdown(
+  "report.md",
+  output_dir = "reports/my-report",
+  qmd = "separate",
+  setup = "R/setup.R"
+)
+```
+
+### Adding the pages to a Quarto website
+
+`split_markdown()` doesn't change your site's `_quarto.yml`. Add a sidebar that lists the report's folder, and Quarto lists the pages in their `order`:
+
+```yaml
+website:
+  sidebar:
+    - title: "My report"
+      contents: reports/my-report
+```
+
+For options every page needs, such as the bibliography, put a `_metadata.yml` file in the report's folder:
+
+```yaml
+bibliography: ../../references.bib
+```
+
+Each round, split the newly filled Markdown again. If a chapter has been renamed or removed, the files `split_markdown()` wrote for its old page are deleted, so it doesn't stay in the navigation.
 
 If you'd rather keep one Markdown file, the [quarto-external](https://github.com/mcanouil/quarto-external) extension can pull a single section into a page with `{{{< external example.md#section >}}}`.
