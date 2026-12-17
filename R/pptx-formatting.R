@@ -361,11 +361,11 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 		# styles every section slide without naming each one
 		keys <- if (!is.null(bg)) as.character(bg) else c(paste0("level", level), as.character(level))
 		bg_path <- .find_background(bg_dir, keys)
-		return(knitr::asis_output(paste0(hashes, " ", title, " {", .compose_attr_with_bg("", bg_path), "}")))
+		return(.asis_output(paste0(hashes, " ", title, " {", .compose_attr_with_bg("", bg_path), "}")))
 	}
 	# Other formats have no slide backgrounds, but the heading is still part of the document
 	if (include_html) {
-		return(knitr::asis_output(paste(hashes, title)))
+		return(.asis_output(paste(hashes, title)))
 	}
 	invisible(NULL)
 }

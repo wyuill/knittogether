@@ -162,7 +162,7 @@ test_that("pptx_section_slide() selects correct background file and emits PPTX h
 
 	out <- pptx_section_slide(level = 1, title = "Intro", bg = "blue", bg_dir = dir)
 
-	# asis_output() prints its content when coerced to character
+	# .asis_output() prints its content when coerced to character
 	out_chr <- as.character(out)
 	expect_match(out_chr, "^# Intro \\{background-image='")
 	expect_match(out_chr, "blue\\.png'\\}$")

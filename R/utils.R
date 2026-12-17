@@ -41,7 +41,7 @@ is_docx <- function() {
 #' @export
 is_pdf <- function() {
 	# PDF made with LaTeX, or with Typst in Quarto
-	knitr::is_latex_output() || isTRUE(.pandoc_to("typst"))
+	(.knitr_loaded() && knitr::is_latex_output()) || isTRUE(.pandoc_to("typst"))
 }
 
 #' Check the format being rendered
@@ -57,7 +57,7 @@ is_pdf <- function() {
 #' @family output format
 #' @export
 is_html <- function() {
-	knitr::is_html_output()
+	.knitr_loaded() && knitr::is_html_output()
 }
 
 #' Name the format being rendered
@@ -219,10 +219,24 @@ output_type <- function() {
 	if (endsWith(txt, "\n")) c(out, "") else out
 }
 
+#' Whether knitr is loaded (internal)
+#'
+#' knitr is only suggested. It is always loaded during a render, and outside one the format checks return `FALSE`.
+#' @keywords internal
+#' @noRd
+.knitr_loaded <- function() isNamespaceLoaded("knitr")
+
 #' knitr::pandoc_to(), wrapped so tests can pretend to render to a given format (internal)
 #' @keywords internal
 #' @noRd
-.pandoc_to <- function(fmt) knitr::pandoc_to(fmt)
+.pandoc_to <- function(fmt) .knitr_loaded() && knitr::pandoc_to(fmt)
+
+#' Mark text to be written into the document as it is, like knitr::asis_output() (internal)
+#'
+#' Builds knitr's `knit_asis` object directly, so it works without knitr installed.
+#' @keywords internal
+#' @noRd
+.asis_output <- function(x) structure(x, class = "knit_asis")
 
 #' Use `y` when `x` is NULL (internal)
 #'

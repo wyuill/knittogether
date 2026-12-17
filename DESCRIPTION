@@ -26,7 +26,6 @@ Depends:
     R (>= 4.1.0)
 Imports:
     cli,
-    knitr,
     pandoc,
     rlang (>= 1.0.0),
     stringi,
@@ -35,6 +34,7 @@ Imports:
 Suggests:
     diffobj,
     htmlwidgets,
+    knitr,
     quarto,
     reactable,
     testthat (>= 3.0.0),
