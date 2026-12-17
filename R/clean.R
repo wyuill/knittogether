@@ -98,7 +98,6 @@ clean_markdown <- function(
 	on_problem <- match.arg(on_problem)
 
 	.check_file(markdown_file)
-
 	text <- readLines(markdown_file, warn = FALSE)
 
 	# Tracked changes first, so the other steps see the text that will be kept
@@ -106,103 +105,124 @@ clean_markdown <- function(
 		text <- .resolve_criticmarkup(text, criticmarkup)
 	}
 
-	# Draft mode. Broken draft blocks are found first: clearing them would lose R output or writer's text without a
-	# trace, so by default nothing is written until they are fixed.
 	if (isTRUE(clear_draft)) {
+		# Broken draft blocks are found first: clearing them would lose R output or the writer's text without a trace,
+		# so by default nothing is written until they are fixed
 		problems <- .draft_problems(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
-		if (length(problems)) {
-			msg <- c(
-				"Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:",
-				problems
-			)
-			if (identical(on_problem, "error")) {
-				cli::cli_abort(
-					c(
-						msg,
-						"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
-						">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
-					),
-					class = "knittogether_error"
-				)
-			}
-			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
-		}
-		text <- .clear_draft_stream(
-			text,
-			draft_mode_prefix,
-			draft_mode_suffix,
-			placeholder_prefix = placeholder_prefix,
-			warn = !length(problems)
-		)
+		.report_draft_problems(problems, markdown_file, on_problem)
+		# Problems already reported above aren't warned about a second time
+		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix, warn = !length(problems))
 	}
 
-	# Placeholder styling
 	if (isTRUE(clear_placeholder_styling)) {
-		# Only touch spans whose whole content is a placeholder token: `[token]{custom-style="..."}` and bare
-		# `[token]` become `token`. Other styled spans, and whitespace elsewhere (list indents, code, tables, hard
-		# line breaks), are left alone.
-		token <- .token_pattern(placeholder_prefix)
-		# Word formatting (superscript ^, subscript ~, bold **, italic *) applied to a placeholder wraps it in the
-		# output, e.g. ^placeholder_content_x^ or **[placeholder_content_x]{...}**. Remove formatting that sits tight
-		# against the token so it isn't applied to the code output.
-		formatting <- "[\\^~*]+"
-		# The example template brackets placeholders with U+27E6 / U+27E7 (see inst/extdata), and the formatting can
-		# sit outside or inside those brackets, so both are allowed here.
-		open_b <- "\u27E6?"
-		close_b <- "\u27E7?"
-		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")", open_b, "(", token, ")", close_b, "\\1(?![\\^~*])")
-		wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
-		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
-		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
-		# Bracket characters the template puts around a placeholder are authoring aids, not content
-		text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
-		text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
-
-		styled_pattern <- paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
-		bare_pattern <- paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])")
-		text <- gsub(styled_pattern, "\\1", text, perl = TRUE)
-		text <- gsub(bare_pattern, "\\1", text, perl = TRUE)
+		text <- .clear_placeholder_styling(text, placeholder_prefix)
 	}
 
-	# Citations
 	if (isTRUE(clean_citations)) {
 		text <- gsub("\\\\@", "@", text)
 		# Only escaped brackets around a citation, e.g. \[@key\] or \[see @key, p. 3\]
 		text <- gsub("\\\\\\[([^]\\[\n]*@[^]\\[\n]*?)\\\\\\]", "[\\1]", text, perl = TRUE)
 	}
 
-	# PowerPoint section headers
 	if (isTRUE(pptx_section_offset)) {
-		is_heading <- .is_heading_line(text)
-		# Changing a heading's level doesn't change which lines are empty, so this is worked out once
-		non_empty <- which(trimws(text) != "")
-
-		for (k in which(is_heading)) {
-			j <- non_empty[non_empty > k][1]
-
-			has_body <- !(is.na(j) || is_heading[j])
-
-			if (has_body) {
-				n_hash <- attr(regexpr("^#+", text[k]), "match.length")
-				new_level <- min(n_hash + 1L, 6L)
-				new_marks <- paste0(rep("#", new_level), collapse = "")
-				text[k] <- sub("^#+", new_marks, text[k])
-			}
-		}
+		text <- .deepen_headings(text, .headings_with_body(text))
 	}
 
-	# Heading offset
 	if (isTRUE(heading_offset)) {
 		# Only real headings (a space after the hashes, outside code and YAML), so `#| echo: false` and R comments
-		# are never changed. Level-6 headings stay at 6.
-		bump <- .is_heading_line(text) & !grepl("^#{6}", text)
-		text[bump] <- paste0("#", text[bump])
+		# are never changed
+		text <- .deepen_headings(text, which(.is_heading_line(text)))
 	}
 
-	destination <- if (is.null(output_file)) markdown_file else output_file
+	destination <- output_file %||% markdown_file
 	check_overwrite(destination, overwrite)
 	writeLines(text, destination)
 	invisible(text)
+}
+
+#' Stop or warn about broken draft blocks (internal)
+#'
+#' @param problems The messages from `.draft_problems()`.
+#' @keywords internal
+#' @noRd
+.report_draft_problems <- function(problems, markdown_file, on_problem) {
+	if (!length(problems)) {
+		return(invisible())
+	}
+	msg <- c("Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:", problems)
+	if (identical(on_problem, "warn")) {
+		cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
+		return(invisible())
+	}
+	cli::cli_abort(
+		c(
+			msg,
+			"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
+			">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
+		),
+		class = "knittogether_error",
+		call = rlang::caller_env()
+	)
+}
+
+#' Remove Word styling and formatting from placeholders (internal)
+#'
+#' Only spans whose whole content is a placeholder are touched: `[token]{custom-style="..."}` and bare `[token]`
+#' become `token`. Other styled spans, and white space elsewhere (list indents, code, tables, hard line breaks), are
+#' left alone.
+#'
+#' @keywords internal
+#' @noRd
+.clear_placeholder_styling <- function(text, placeholder_prefix) {
+	token <- .token_pattern(placeholder_prefix)
+	# Word formatting (superscript ^, subscript ~, bold **, italic *) applied to a placeholder wraps it in the output,
+	# e.g. ^placeholder_content_x^ or **[placeholder_content_x]{...}**. Formatting tight against the token is removed
+	# so it isn't applied to the code output.
+	formatting <- "[\\^~*]+"
+	# The example template brackets placeholders with U+27E6 / U+27E7 (see inst/extdata), and the formatting can sit
+	# outside or inside those brackets, so both are allowed here.
+	wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", token, ")\u27E7?\\1(?![\\^~*])")
+	wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
+	text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
+	text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
+	# Bracket characters the template puts around a placeholder are authoring aids, not content
+	text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
+	text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
+
+	styled_pattern <- paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
+	# Not when followed by ( { or [, where the brackets are a link or a span with other attributes
+	bare_pattern <- paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])")
+	text <- gsub(styled_pattern, "\\1", text, perl = TRUE)
+	gsub(bare_pattern, "\\1", text, perl = TRUE)
+}
+
+#' Headings that have body text before the next heading (internal)
+#'
+#' In converted PowerPoint, a Section Header slide is a heading followed straight away by the next slide's heading,
+#' while an ordinary slide's heading has content under it. Moving only the latter down a level puts the slides inside
+#' their sections.
+#'
+#' @return Line numbers.
+#' @keywords internal
+#' @noRd
+.headings_with_body <- function(text) {
+	is_heading <- .is_heading_line(text)
+	headings <- which(is_heading)
+	non_empty <- which(nzchar(trimws(text)))
+	# The first non-empty line after each heading
+	next_line <- non_empty[findInterval(headings, non_empty) + 1L]
+	headings[!is.na(next_line) & !is_heading[next_line]]
+}
+
+#' Move headings down a level, leaving level 6 as it is, since Markdown has no level 7 (internal)
+#'
+#' @param lines Line numbers of the headings to move.
+#' @keywords internal
+#' @noRd
+.deepen_headings <- function(text, lines) {
+	lines <- lines[!grepl("^#{6}", text[lines])]
+	text[lines] <- paste0("#", text[lines])
+	text
 }
 
 #' Extract the first placeholder token (internal)
