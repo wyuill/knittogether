@@ -609,8 +609,7 @@ replace_placeholders <- function(
 	text <- .strip_draft_blocks(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
 
 	# Check the output can be written before anything (such as a child file) is written
-	ext <- tolower(gsub("^\\.", "", output_file_ext))
-	output_path <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
+	output_path <- .filled_path(markdown_file, output_file, output_file_ext)
 	check_overwrite(output_path, overwrite)
 
 	# The text before filling, for the validation report

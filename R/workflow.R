@@ -80,18 +80,80 @@ run_workflow <- function(
 ) {
 	report <- match.arg(report, c("html", "csv", "none"))
 	dots <- list(...)
+	.check_workflow_args(dots)
 
-	# A misspelt argument (e.g. heading_ofset = TRUE) would otherwise be dropped without a word
-	known <- unique(c(
-		names(formals(convert_markdown)),
-		names(formals(clean_markdown)),
-		names(formals(replace_placeholders)),
-		"base_name"
-	))
-	arg_names <- names(dots)
-	if (length(dots) && (is.null(arg_names) || any(!nzchar(arg_names)))) {
-		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error")
+	convert_args <- .args_for(convert_markdown, dots)
+	clean_args <- .args_for(clean_markdown, dots)
+	replace_args <- .args_for(replace_placeholders, dots)
+	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to: a returned draft filled without
+	# clearing gets new blocks nested inside the old ones
+	clean_args$clear_draft <- clean_args$clear_draft %||% TRUE
+
+	# A folder as input means "the newest Word file in this folder", so the writer can save each version alongside
+	input <- convert_args$input_file
+	if (!is.null(input) && dir.exists(input)) {
+		convert_args$input_file <- latest_word_file(input, base_name = base_name)
 	}
+
+	# The file each step writes, which is the file the next step reads
+	markdown <- .arg_or_default(convert_args, "markdown_file", convert_markdown)
+	cleaned <- clean_args$output_file %||% markdown
+	filled <- .filled_path(cleaned, replace_args$output_file, replace_args$output_file_ext %||% "md")
+
+	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
+	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
+	# files the run will write exist yet, then let the steps update them.
+	if (isFALSE(dots$overwrite)) {
+		lapply(unique(c(markdown, cleaned, filled)), check_overwrite, overwrite = FALSE)
+		convert_args$overwrite <- clean_args$overwrite <- replace_args$overwrite <- TRUE
+	}
+
+	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
+	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
+	round <- if (!is.null(rounds_dir)) .start_round(rounds_dir, round_name, markdown, overwrite = !isFALSE(dots$overwrite))
+
+	# Step 1: convert writes markdown, which the later steps then read
+	convert_args$markdown_file <- markdown
+	do.call(convert_markdown, convert_args)
+	.save_stage(convert_args$input_file, round, "returned")
+	.save_stage(markdown, round, "converted")
+	.save_media(.arg_or_default(convert_args, "media_base_dir", convert_markdown), round)
+
+	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
+	clean_args$markdown_file <- markdown
+	do.call(clean_markdown, clean_args)
+	.save_stage(cleaned, round, "cleaned")
+
+	# Step 3: replace reads the cleaned markdown
+	replace_args$markdown_file <- cleaned
+	output <- do.call(replace_placeholders, replace_args)
+	.save_stage(filled, round, "filled")
+
+	# Step 4 (optional): render the document that includes the filled markdown
+	if (!is.null(render)) {
+		.render_round(render, round)
+	}
+
+	# Step 5: check every placeholder through the stages of this round
+	if (!is.null(round)) {
+		.finish_round(round, report, replace_args)
+	}
+	invisible(output)
+}
+
+#' Stop on unnamed or unknown arguments to run_workflow() (internal)
+#'
+#' The arguments are passed on by name to three functions, so a misspelt one (heading_ofset = TRUE) would otherwise
+#' be dropped without a word, and the run would quietly use the default.
+#'
+#' @keywords internal
+#' @noRd
+.check_workflow_args <- function(dots) {
+	arg_names <- names(dots) %||% rep("", length(dots))
+	if (any(!nzchar(arg_names))) {
+		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error", call = rlang::caller_env())
+	}
+	known <- c(names(formals(convert_markdown)), names(formals(clean_markdown)), names(formals(replace_placeholders)))
 	unknown <- setdiff(arg_names, known)
 	if (length(unknown)) {
 		cli::cli_abort(
@@ -99,94 +161,46 @@ run_workflow <- function(
 				"Unrecognised argument{?s} to {.fn run_workflow}: {.arg {unknown}}.",
 				"i" = "Check the spelling against {.fn convert_markdown}, {.fn clean_markdown} and {.fn replace_placeholders}."
 			),
-			class = "knittogether_error"
+			class = "knittogether_error",
+			call = rlang::caller_env()
 		)
 	}
+	invisible(dots)
+}
 
-	convert_args <- dots[names(dots) %in% names(formals(convert_markdown))]
-	clean_args <- dots[names(dots) %in% names(formals(clean_markdown))]
-	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to
-	clean_args$clear_draft <- clean_args$clear_draft %||% TRUE
-	replace_args <- dots[names(dots) %in% names(formals(replace_placeholders))]
+#' The arguments in `dots` that `fun` takes (internal)
+#' @keywords internal
+#' @noRd
+.args_for <- function(fun, dots) {
+	dots[names(dots) %in% names(formals(fun))]
+}
 
-	# A folder as input means "the newest Word file in this folder"
-	if (!is.null(convert_args$input_file) && dir.exists(convert_args$input_file)) {
-		convert_args$input_file <- latest_word_file(convert_args$input_file, base_name = base_name)
+#' An argument's value if given, otherwise the function's default (internal)
+#'
+#' Not `%||%`, because `NULL` can be a value someone chose: `media_base_dir = NULL` means "don't save images".
+#'
+#' @keywords internal
+#' @noRd
+.arg_or_default <- function(args, name, fun) {
+	if (name %in% names(args)) args[[name]] else formals(fun)[[name]]
+}
+
+#' Say where the round was saved, and write its validation report (internal)
+#' @keywords internal
+#' @noRd
+.finish_round <- function(round, report, replace_args) {
+	cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
+	if (identical(report, "none")) {
+		return(invisible(round))
 	}
-
-	markdown <- if (!is.null(convert_args$markdown_file)) {
-		convert_args$markdown_file
-	} else {
-		formals(convert_markdown)$markdown_file
-	}
-	cleaned <- if (!is.null(clean_args$output_file)) clean_args$output_file else markdown
-	filled_ext <- tolower(gsub("^\\.", "", replace_args$output_file_ext %||% "md"))
-	filled <- replace_args$output_file %||% paste0(sub("\\.[^.]+$", "", cleaned), ".", filled_ext)
-
-	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
-	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
-	# files the run will write exist yet, then let the steps update them.
-	if (isFALSE(dots$overwrite)) {
-		for (path in unique(c(markdown, cleaned, filled))) {
-			check_overwrite(path, overwrite = FALSE)
-		}
-		convert_args$overwrite <- TRUE
-		clean_args$overwrite <- TRUE
-		replace_args$overwrite <- TRUE
-	}
-
-	# A copy of each stage goes into a folder for this round, so the stages can be compared later
-	round <- if (!is.null(rounds_dir)) {
-		.start_round(rounds_dir, round_name, markdown, overwrite = !isFALSE(dots$overwrite))
-	}
-	media_base_dir <- if ("media_base_dir" %in% names(convert_args)) {
-		convert_args$media_base_dir
-	} else {
-		formals(convert_markdown)$media_base_dir
-	}
-
-	# Step 1: convert writes markdown, which the later steps then read
-	convert_args$markdown_file <- markdown
-	do.call(convert_markdown, convert_args)
-	if (!is.null(round)) {
-		.save_stage(convert_args$input_file, round, "returned")
-		.save_stage(markdown, round, "converted")
-		.save_media(media_base_dir, round)
-	}
-
-	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
-	clean_args$markdown_file <- markdown
-	do.call(clean_markdown, clean_args)
-	if (!is.null(round)) {
-		.save_stage(cleaned, round, "cleaned")
-	}
-
-	# Step 3: replace reads the cleaned markdown
-	replace_args$markdown_file <- cleaned
-	output <- do.call(replace_placeholders, replace_args)
-	if (!is.null(round)) {
-		.save_stage(filled, round, "filled")
-	}
-
-	# Step 4 (optional): render the document that includes the filled markdown
-	if (!is.null(render)) {
-		.render_round(render, round)
-	}
-
-	if (!is.null(round)) {
-		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
-
-		# Step 5: check every placeholder through the stages of this round
-		if (!identical(report, "none")) {
-			validation_report(
-				code_content = replace_args$code_content %||% list(),
-				round_dir = round,
-				html_file = if (identical(report, "html")) "report.html",
-				placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
-				draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
-				draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
-			)
-		}
-	}
-	invisible(output)
+	# The report reads the stage files with the same prefix and markers they were filled with
+	validation_report(
+		code_content = replace_args$code_content %||% list(),
+		round_dir = round,
+		html_file = if (identical(report, "html")) "report.html",
+		placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
+		draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
+		draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
+	)
+	invisible(round)
 }

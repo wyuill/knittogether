@@ -127,3 +127,17 @@ check_overwrite <- function(path, overwrite) {
 	found <- candidates[dir.exists(candidates)]
 	if (length(found)) found[[1]] else NULL
 }
+
+#' The path replace_placeholders() writes the filled Markdown to (internal)
+#'
+#' Shared with run_workflow(), which needs to know the file before it's written, to check it and to copy it into the
+#' round folder.
+#'
+#' @param markdown_file The file being filled.
+#' @param output_file The `output_file` argument, or `NULL`.
+#' @param output_file_ext The extension to use when `output_file` is `NULL`, with or without its dot.
+#' @keywords internal
+#' @noRd
+.filled_path <- function(markdown_file, output_file, output_file_ext) {
+	output_file %||% paste0(sub("\\.[^.]+$", "", markdown_file), ".", tolower(sub("^\\.", "", output_file_ext)))
+}

@@ -74,12 +74,12 @@ NULL
 #' Copy a file into a round folder (internal)
 #'
 #' @param from The file to copy. Nothing is copied if it doesn't exist.
-#' @param round The round folder.
+#' @param round The round folder, or `NULL` (no round kept) to copy nothing.
 #' @param stage One of the names of `.round_files`.
 #' @return The path of the copy, or `NULL` if nothing was copied.
 #' @noRd
 .save_stage <- function(from, round, stage) {
-	if (is.null(from) || !file.exists(from) || dir.exists(from)) {
+	if (is.null(round) || is.null(from) || !file.exists(from) || dir.exists(from)) {
 		return(NULL)
 	}
 	name <- .round_files[[stage]]
@@ -97,10 +97,10 @@ NULL
 #' Looks where [convert_markdown()] puts images (`media/`, `ppt/media/` or `docx/media/` inside `media_base_dir`)
 #' and copies the first folder it finds to `media/` in the round, so later rounds can't overwrite them.
 #'
-#' @return The path of the copy, or `NULL` if there were no images.
+#' @return The path of the copy, or `NULL` if there were no images or no round is kept (`round = NULL`).
 #' @noRd
 .save_media <- function(media_base_dir, round) {
-	found <- .find_media_dir(media_base_dir)
+	found <- if (!is.null(round)) .find_media_dir(media_base_dir)
 	if (is.null(found)) {
 		return(NULL)
 	}
