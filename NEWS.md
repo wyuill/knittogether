@@ -29,6 +29,7 @@
 * `split_markdown()` can turn a filled Word report into a multi-page Quarto website. New `landing` chooses whether the first section is the landing page. New `setup` adds an R script or Quarto file to the top of every page, so each page has its data. Links to headings and bookmarks on other pages, such as Word cross-references, are pointed at those pages, and relative paths to images and linked files are rewritten for each page's folder. When a heading is renamed or removed, the files written for its old page are deleted on the next run. `split_markdown()` also gains `overwrite`.
 
 ## Bug fixes
+* `clean_markdown()`, `check_markers()` and `validation_report()` find placeholders as whole words, as `replace_placeholders()` already did, so a longer name such as `my_placeholder_x` is no longer taken for `placeholder_x`.
 * `convert_markdown()` works when file or folder names contain spaces. Paths are now quoted for Pandoc.
 * `replace_placeholders(log_file = NULL)` no longer errors when `validation_path` is set.
 * The HTML validation report renders. Its template was indented, so Quarto ignored the YAML, and its chunk was never closed. A report that fails to render is now a warning, because the Markdown has already been written. The "packages not installed" warning is no longer shown when `html_file = NULL`.
