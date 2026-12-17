@@ -1,13 +1,15 @@
 # Tests for helpers
-test_that(".build_marker() and .wrap_replacement() write hidden, visible or no markers", {
-	styles <- list(style_hidden = "HiddenStyle", style_visible = "VisibleStyle")
-	build <- function(mode) do.call(.build_marker, c(list(placeholder = "placeholder_x", marker_mode = mode), styles))
+test_that("markers are hidden, visible or left out, and .wrap_replacement() puts them in place", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	fill <- function(mode) {
+		writeLines("Total: placeholder_x", tmp)
+		replace_placeholders(tmp, code_content = list(x = 1), draft_mode = FALSE, marker_mode = mode)
+	}
+	expect_identical(fill("hidden"), 'Total: 1 [placeholder_x]{custom-style="PlaceholderMarker"}')
+	expect_identical(fill("show"), 'Total: 1 [placeholder_x]{custom-style="PlaceholderMarkerVisible"}')
+	expect_identical(fill("off"), "Total: 1")
 
-	expect_identical(build("off"), "")
-	expect_identical(build("hidden"), '[placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(build("show"), '[placeholder_x]{custom-style="VisibleStyle"}')
-
-	hidden <- build("hidden")
+	hidden <- '[placeholder_x]{custom-style="HiddenStyle"}'
 	expect_identical(.wrap_replacement("value", hidden, "inline"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
 	expect_identical(.wrap_replacement("value", hidden, "asis"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
 	expect_identical(.wrap_replacement("value", hidden, "chunk"), 'value\n[placeholder_x]{custom-style="HiddenStyle"}')
@@ -255,12 +257,8 @@ test_that("a chunk keeps its plain label, and copies used again get distinct lab
 
 test_that("as_child, child_dir and engine are not written as chunk options", {
 	opts <- list(engine = "r", echo = FALSE, as_child = TRUE, child_dir = "kids")
-	header <- .chunk_header("slug1", opts)
-	expect_identical(header, "{r slug1, echo=FALSE}")
-	expect_false(grepl("as_child|child_dir|engine", header))
-
-	inline <- .format_chunk_expr(quote(1 + 1), "slug1", opts)
-	expect_true(startsWith(inline, "```{r slug1, echo=FALSE}"))
+	chunk <- .format_chunk_expr(quote(1 + 1), "slug1", opts)
+	expect_identical(chunk, "```{r slug1, echo=FALSE}\n1 + 1\n```")
 })
 
 # define_content() usability (NEW) ----
@@ -292,7 +290,7 @@ test_that("a top-level { } block is unwrapped so each statement is its own line 
 })
 
 test_that("expressions that are not a { } block are written unchanged in a chunk", {
-	expect_identical(.chunk_body(quote(mean(1:3))), "mean(1:3)")
+	expect_identical(.format_chunk_expr(quote(mean(1:3)), "m", list()), "```{r m}\nmean(1:3)\n```")
 })
 
 test_that("define_content() rejects placeholder IDs that could never match", {
@@ -349,10 +347,11 @@ test_that("with overwrite = FALSE, an existing output file stops the run before 
 # Chunk options and inline code ----
 
 test_that("chunk options with several values or quotes are written as valid R", {
-	header <- .chunk_header("plot", list(fig.dim = c(6, 4), fig.cap = 'He said "hi"', echo = FALSE, fig.width = 7))
-	expect_identical(header, '{r plot, fig.dim=c(6, 4), fig.cap="He said \\"hi\\"", echo=FALSE, fig.width=7}')
+	options <- list(fig.dim = c(6, 4), fig.cap = 'He said "hi"', echo = FALSE, fig.width = 7)
+	header <- strsplit(.format_chunk_expr(quote(plot(1)), "plot", options), "\n")[[1]][1]
+	expect_identical(header, '```{r plot, fig.dim=c(6, 4), fig.cap="He said \\"hi\\"", echo=FALSE, fig.width=7}')
 	# knitr can read the options back
-	opts <- eval(parse(text = paste0("list(", sub("^\\{r plot, (.*)\\}$", "\\1", header), ")")))
+	opts <- eval(parse(text = paste0("list(", sub("^```\\{r plot, (.*)\\}$", "\\1", header), ")")))
 	expect_equal(opts$fig.dim, c(6, 4))
 	expect_equal(opts$fig.cap, 'He said "hi"')
 })

@@ -39,7 +39,11 @@ accessibility_scan <- function(lines, output = NULL) {
 	text <- paste(lines, collapse = "\n")
 	line_starts <- .line_starts(lines)
 	line_at <- function(pos) findInterval(pos, line_starts)
-	figures <- .figures(text)
+	# Inside a <figure>, the <figcaption> is what a screen reader announces, so it takes the place of an image's alt
+	# text or a widget's label
+	figure_at <- .locate(text, "<figure[^>]*>.*?</figure>")
+	captions <- .tag_text(stringi::stri_sub(text, figure_at[, 1], figure_at[, 2]), "figcaption")
+	figures <- data.frame(start = figure_at[, 1], stop = figure_at[, 2], captioned = !.is_generic_text(captions))
 
 	found <- rbind(
 		.scan_md_images(text, line_at),
@@ -120,20 +124,6 @@ accessibility_scan <- function(lines, output = NULL) {
 .tag_text <- function(x, tag) {
 	value <- stringi::stri_match_first_regex(x, paste0("<", tag, "[^>]*>(.*?)</", tag, ">"), dotall = TRUE)[, 2]
 	ifelse(is.na(value), "", value)
-}
-
-#' Every `<figure>` in the text, and whether it has a descriptive caption (internal)
-#'
-#' Inside a figure the `<figcaption>` is what a screen reader announces, so it takes the place of an image's alt text
-#' or a widget's label.
-#'
-#' @return A data frame with `start`, `stop` (character positions) and `captioned`.
-#' @keywords internal
-#' @noRd
-.figures <- function(text) {
-	locs <- .locate(text, "<figure[^>]*>.*?</figure>")
-	blocks <- stringi::stri_sub(text, locs[, 1], locs[, 2])
-	data.frame(start = locs[, 1], stop = locs[, 2], captioned = !.is_generic_text(.tag_text(blocks, "figcaption")))
 }
 
 #' Which positions fall inside one of the figures (internal)
@@ -254,34 +244,29 @@ accessibility_scan <- function(lines, output = NULL) {
 .scan_widget_chunks <- function(lines) {
 	in_code <- .code_or_yaml_lines(lines)
 	is_header <- in_code & grepl("^ {0,3}(`{3,}|~{3,})\\s*\\{", lines)
+	header_pattern <- "(fig[-.]cap|fig[-.]alt|tbl[-.]cap)\\s*[:=]\\s*(['\"]?)(.*?)\\2\\s*(,|\\}|$)"
 	rows <- lapply(which(is_header), function(start) {
 		# The chunk runs until the run of code lines ends, or the next chunk starts
 		end <- start
 		while (end < length(lines) && in_code[end + 1L] && !is_header[end + 1L]) {
 			end <- end + 1L
 		}
-		.widget_chunk_problem(lines[start], lines[.seq2(start + 1L, end)], start)
+		header <- lines[start]
+		body <- lines[.seq2(start + 1L, end)]
+		code <- paste(body, collapse = "\n")
+		widget <- regmatches(code, regexpr("\\b(reactable|girafe)(?=\\s*\\()", code, perl = TRUE))
+		if (!length(widget)) {
+			return(NULL)
+		}
+		yaml_options <- regmatches(body, regexpr("^#\\|\\s*(fig-cap|fig-alt|tbl-cap)\\s*:.*$", body))
+		yaml_values <- trimws(gsub("^['\"]|['\"]$", "", trimws(sub("^#\\|\\s*[a-z-]+\\s*:", "", yaml_options))))
+		header_options <- regmatches(header, gregexpr(header_pattern, header, perl = TRUE))[[1]]
+		header_values <- sub(header_pattern, "\\3", header_options, perl = TRUE)
+		if (any(!.is_generic_text(c(yaml_values, header_values)))) {
+			return(NULL)
+		}
+		kind <- paste0(if (widget == "girafe") "ggiraph" else widget, "-chunk")
+		.problem_rows(kind, start, "missing-or-generic-caption", header)
 	})
 	do.call(rbind, c(list(.problem_rows(character(), integer(), character(), character())), rows))
-}
-
-#' A problem row for one chunk, if it makes a widget with no caption option (internal)
-#' @keywords internal
-#' @noRd
-.widget_chunk_problem <- function(header, body, line) {
-	calls <- regmatches(paste(body, collapse = "\n"), gregexpr("\\b(reactable|girafe)\\s*\\(", paste(body, collapse = "\n")))[[1]]
-	if (!length(calls)) {
-		return(NULL)
-	}
-	yaml_options <- regmatches(body, regexpr("^#\\|\\s*(fig-cap|fig-alt|tbl-cap)\\s*:.*$", body))
-	yaml_values <- trimws(gsub("^['\"]|['\"]$", "", trimws(sub("^#\\|\\s*[a-z-]+\\s*:", "", yaml_options))))
-	header_pattern <- "(fig[-.]cap|fig[-.]alt|tbl[-.]cap)\\s*[:=]\\s*(['\"]?)(.*?)\\2\\s*(,|\\}|$)"
-	header_options <- regmatches(header, gregexpr(header_pattern, header, perl = TRUE))[[1]]
-	header_values <- sub(header_pattern, "\\3", header_options, perl = TRUE)
-	if (any(!.is_generic_text(c(yaml_values, header_values)))) {
-		return(NULL)
-	}
-	widget <- sub("\\s*\\($", "", calls[1])
-	kind <- paste0(if (widget == "girafe") "ggiraph" else widget, "-chunk")
-	.problem_rows(kind, line, "missing-or-generic-caption", header)
 }

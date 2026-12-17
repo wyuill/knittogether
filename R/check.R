@@ -164,22 +164,3 @@ diff_drafts <- function(
 	)
 	data.frame(line = hits, where = where, snippet = substr(lines[hits], 1, 120), stringsAsFactors = FALSE)
 }
-
-#' Warn about chunk placeholders that won't run (internal)
-#'
-#' @keywords internal
-#' @noRd
-.warn_chunk_placement <- function(problems, placeholder) {
-	if (!nrow(problems)) {
-		return(invisible())
-	}
-	places <- sprintf("line %d (%s)", problems$line, problems$where)
-	cli::cli_warn(
-		c(
-			"!" = "{.val {placeholder}} is filled with a code chunk, but it shares its line with other text at {places}.",
-			"i" = "knitr only runs a chunk that starts on a line of its own, so this chunk won't run.",
-			">" = "Put the placeholder on a line of its own in the document, or use {.code output_mode = \"inline\"}."
-		),
-		class = "knittogether_chunk_placement"
-	)
-}

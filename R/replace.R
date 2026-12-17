@@ -73,8 +73,28 @@ define_content <- function(
 	# enexpr() (rather than substitute()) so `content` can be passed through a function or injected with `!!`,
 	# for example inside lapply().
 	content_expr <- rlang::enexpr(content)
+	# Inline content has to be written as one line of R code. Check now, so the error names the placeholder, rather
+	# than give a document that won't render.
 	if (identical(output_mode, "inline")) {
-		.check_inline_expr(content_expr, placeholder_id)
+		one_line <- .flatten_expr(content_expr)
+		advice <- c(
+			"i" = "Work out the value first, for example in a setup chunk, and use {.code content = my_value}.",
+			"i" = "Or use {.code output_mode = \"chunk\"}."
+		)
+		# Inline code is wrapped in backticks, so a backtick inside it (as in df$`my column`) would end it early
+		if (grepl("`", one_line, fixed = TRUE)) {
+			cli::cli_abort(
+				c("The inline content for {.val {placeholder_id}} contains a backtick, which would end the inline code.", advice),
+				class = "knittogether_error"
+			)
+		}
+		parses <- tryCatch(is.expression(parse(text = one_line, keep.source = FALSE)), error = function(e) FALSE)
+		if (!parses) {
+			cli::cli_abort(
+				c("The inline content for {.val {placeholder_id}} can't be written as one line of R code.", advice),
+				class = "knittogether_error"
+			)
+		}
 	}
 
 	structure(
@@ -183,95 +203,28 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	out
 }
 
-#' Check that inline content can be written as one line of inline code (internal)
+#' A complete code chunk: header, code and closing fence (internal)
 #'
-#' @return `NULL` invisibly, or an error explaining what to do instead.
+#' Used for chunks in the document and in child files.
+#'
+#' @param expr The chunk's code.
+#' @param label The chunk label.
+#' @param chunk_options As in [define_content()].
 #' @keywords internal
 #' @noRd
-.check_inline_expr <- function(expr, placeholder_id) {
-	one <- .flatten_expr(expr)
-	advice <- c(
-		"i" = "Work out the value first, for example in a setup chunk, and use {.code content = my_value}.",
-		"i" = "Or use {.code output_mode = \"chunk\"}."
-	)
-	# Inline code is wrapped in backticks, so a backtick inside it (as in df$`my column`) would end it early
-	if (grepl("`", one, fixed = TRUE)) {
-		cli::cli_abort(
-			c("The inline content for {.val {placeholder_id}} contains a backtick, which would end the inline code.", advice),
-			class = "knittogether_error"
-		)
-	}
-	ok <- tryCatch(
-		{
-			parse(text = one, keep.source = FALSE)
-			TRUE
-		},
-		error = function(e) FALSE
-	)
-	if (!ok) {
-		cli::cli_abort(
-			c("The inline content for {.val {placeholder_id}} can't be written as one line of R code.", advice),
-			class = "knittogether_error"
-		)
-	}
-	invisible(NULL)
-}
-
-#' The code inside a chunk, with an outer `{ }` block taken off
-#'
-#' knitr shows only the last result of a `{ }` block. Written as separate lines, each statement shows its own
-#' result, as it would in a normal chunk.
-#'
-#' @keywords internal
-#' @noRd
-.chunk_body <- function(expr) {
-	if (is.call(expr) && identical(expr[[1]], as.name("{"))) {
-		statements <- as.list(expr)[-1]
-		return(paste(vapply(statements, deparse1, character(1), collapse = "\n", width.cutoff = 500L), collapse = "\n"))
-	}
-	deparse1(expr, collapse = "\n", width.cutoff = 500L)
-}
-
-#' Chunk options as one `name=value, ...` string
-#'
-#' knitr reads chunk options as R code, so each value is written as R code, such as `TRUE`, `7`, `"text"` or
-#' `c(6, 4)`. It's all on one line, because a chunk header can't span lines.
-#'
-#' @keywords internal
-#' @noRd
-.combine_chunk_options <- function(opts) {
-	if (length(opts) == 0) {
-		return("")
-	}
-	paste(mapply(function(n, v) sprintf("%s=%s", n, .flatten_expr(v)), names(opts), opts), collapse = ", ")
-}
-
-#' A complete code chunk: header, code and closing fence
-#'
-#' @keywords internal
-#' @noRd
-.format_chunk_expr <- function(expr, id, chunk_options) {
-	paste0("```", .chunk_header(id, chunk_options), "\n", .chunk_body(expr), "\n```")
-}
-
-#' A chunk's header, such as `{r plot, echo=FALSE}`
-#'
-#' Used for chunks in the document and in child files. `engine`, `as_child` and `child_dir` tell knittogether how
-#' to write the chunk. They aren't knitr options, so they're left out of the header.
-#'
-#' @keywords internal
-#' @noRd
-.chunk_header <- function(id, chunk_options) {
-	# [[ ]] rather than $, which would partially match the knitr option `engine.opts` when no engine is given
+.format_chunk_expr <- function(expr, label, chunk_options) {
+	# `engine`, `as_child` and `child_dir` tell knittogether how to write the chunk. They aren't knitr options, so
+	# they're left out of the header. [[ ]] rather than $, which would partially match the knitr option `engine.opts`.
 	engine <- chunk_options[["engine"]] %||% "r"
-	knitr_opts <- chunk_options[setdiff(names(chunk_options), c("engine", "as_child", "child_dir"))]
-	opt_str <- .combine_chunk_options(knitr_opts)
-
-	if (nzchar(opt_str)) {
-		sprintf("{%s %s, %s}", engine, id, opt_str)
-	} else {
-		sprintf("{%s %s}", engine, id)
-	}
+	knitr_options <- chunk_options[setdiff(names(chunk_options), c("engine", "as_child", "child_dir"))]
+	# knitr reads chunk options as R code, such as `TRUE`, `"text"` or `c(6, 4)`, on one line: a header can't span lines
+	option_text <- sprintf("%s=%s", names(knitr_options), vapply(knitr_options, .flatten_expr, ""))
+	header <- paste(c(paste(engine, label), option_text), collapse = ", ")
+	# knitr shows only the last result of a `{ }` block. Written as separate lines, each statement shows its own result,
+	# as it would in a normal chunk.
+	statements <- if (is.call(expr) && identical(expr[[1]], as.name("{"))) as.list(expr)[-1] else list(expr)
+	code <- vapply(statements, deparse1, "", collapse = "\n", width.cutoff = 500L)
+	paste0("```{", header, "}\n", paste(code, collapse = "\n"), "\n```")
 }
 
 #' Write a chunk to a file of its own, for `as_child = TRUE`
@@ -345,29 +298,12 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	text
 }
 
-#' The marker that names a placeholder, such as `[placeholder_plot]{custom-style="PlaceholderMarker"}`
-#'
-#' The custom style is a Word character style, so the marker can be hidden in Word or shown, depending on
-#' `marker_mode`. `""` when `marker_mode = "off"`.
-#'
-#' @keywords internal
-#' @noRd
-.build_marker <- function(placeholder, marker_mode, style_hidden, style_visible) {
-	if (identical(marker_mode, "off")) {
-		return("")
-	}
-
-	style <- if (identical(marker_mode, "show")) style_visible else style_hidden
-
-	sprintf("[%s]{custom-style=\"%s\"}", placeholder, style)
-}
-
 #' Put a filled placeholder's marker and draft markers around its content (internal)
 #'
 #' The marker is what lets [clean_markdown()] turn the content back into its placeholder after a round in Word.
 #'
 #' @param body The content, as written by `.replacement_bodies()`.
-#' @param marker The marker span from `.build_marker()`, or `""` for none.
+#' @param marker The marker, such as `[placeholder_plot]{custom-style="PlaceholderMarker"}`, or `""` for none.
 #' @param output_mode `"inline"`, `"chunk"` or `"asis"`.
 #' @param draft_markers `c(start, end)` to wrap the content in a draft block, or `NULL` for none.
 #' @keywords internal
@@ -421,26 +357,19 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		inline = rep(sprintf("`r %s`", .flatten_expr(expr)), n_matches),
 		# A string is the text itself; anything else is code the user wants shown as text, not run
 		asis = rep(if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L), n_matches),
-		chunk = .chunk_bodies(content, id, n_matches, markdown_file, overwrite),
+		chunk = if (isTRUE(content$chunk_options[["as_child"]])) {
+			# Every copy includes the same child file, so it's written once
+			options <- content$chunk_options
+			child <- .write_child_qmd(markdown_file, id, expr, options, options[["child_dir"]], overwrite)
+			rep(paste0("{{< include ", child, " >}}"), n_matches)
+		} else {
+			# knitr stops at a repeated chunk label, so a chunk used more than once is labelled plot, plot_2, plot_3, ...
+			labels <- if (n_matches > 1L) c(id, paste0(id, "_", seq.int(2L, n_matches))) else id
+			vapply(labels, function(label) .format_chunk_expr(expr, label, content$chunk_options), "", USE.NAMES = FALSE)
+		},
 		cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
 	)
 	list(mode = mode, bodies = bodies)
-}
-
-#' The chunk, or the include of its child file, for each occurrence of a placeholder (internal)
-#' @keywords internal
-#' @noRd
-.chunk_bodies <- function(content, id, n_matches, markdown_file, overwrite) {
-	expr <- content$content_expr
-	options <- content$chunk_options
-	if (isTRUE(options[["as_child"]])) {
-		# Every copy includes the same child file, so it's written once
-		child <- .write_child_qmd(markdown_file, id, expr, options, options[["child_dir"]], overwrite)
-		return(rep(paste0("{{< include ", child, " >}}"), n_matches))
-	}
-	# knitr stops at a repeated chunk label, so a chunk used more than once is labelled plot, plot_2, plot_3, ...
-	labels <- if (n_matches > 1L) c(id, paste0(id, "_", seq.int(2L, n_matches))) else id
-	vapply(labels, function(label) .format_chunk_expr(expr, label, options), "", USE.NAMES = FALSE)
 }
 
 #' Fill placeholders with R content
@@ -627,11 +556,25 @@ replace_placeholders <- function(
 		# A chunk placeholder inside a sentence, heading or table cell would give a chunk that never runs. Warn now,
 		# while the line can still be named, rather than leave the user puzzled by missing output after rendering.
 		if (inherits(content, "content_spec") && identical(content$output_mode, "chunk")) {
-			.warn_chunk_placement(.chunk_placement_problems(.split_lines(text), placeholder), placeholder)
+			misplaced <- .chunk_placement_problems(.split_lines(text), placeholder)
+			if (nrow(misplaced)) {
+				places <- sprintf("line %d (%s)", misplaced$line, misplaced$where)
+				cli::cli_warn(
+					c(
+						"!" = "{.val {placeholder}} is filled with a code chunk, but it shares its line with other text at {places}.",
+						"i" = "knitr only runs a chunk that starts on a line of its own, so this chunk won't run.",
+						">" = "Put the placeholder on a line of its own in the document, or use {.code output_mode = \"inline\"}."
+					),
+					class = "knittogether_chunk_placement"
+				)
+			}
 		}
 
 		filled <- .replacement_bodies(content, id, n_matches, markdown_file, overwrite)
-		marker <- .build_marker(placeholder, marker_mode, placeholder_style_hidden, placeholder_style_visible)
+		# The marker names the placeholder, so clean_markdown() can put it back after a round in Word. Its Word character
+		# style is what lets it be hidden in Word or shown.
+		style <- if (identical(marker_mode, "show")) placeholder_style_visible else placeholder_style_hidden
+		marker <- if (identical(marker_mode, "off")) "" else sprintf("[%s]{custom-style=\"%s\"}", placeholder, style)
 		replacements <- vapply(
 			filled$bodies,
 			.wrap_replacement,
