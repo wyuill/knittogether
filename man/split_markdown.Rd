@@ -62,7 +62,8 @@ folder. Applies when \code{qmd} is \code{"separate"} or \code{"embed"}.}
 when \code{qmd} is \code{"separate"} or \code{"embed"}.}
 
 \item{overwrite}{Logical. If \code{FALSE}, stop before writing anything if one of the files would write over an existing file.
-Defaults to \code{TRUE}.}
+Defaults to \code{TRUE}. Either way, the files written for a page that this run no longer makes are removed, as
+described above: they were made by \code{split_markdown()}, and leaving them would keep the old page in the site.}
 }
 \value{
 A character vector of paths to the page files, landing page first. With \code{landing = "none"}, if there was

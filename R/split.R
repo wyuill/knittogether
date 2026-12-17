@@ -74,7 +74,8 @@
 #'   when `qmd` is `"separate"` or `"embed"`.
 #' @param overwrite
 #'   Logical. If `FALSE`, stop before writing anything if one of the files would write over an existing file.
-#'   Defaults to `TRUE`.
+#'   Defaults to `TRUE`. Either way, the files written for a page that this run no longer makes are removed, as
+#'   described above: they were made by `split_markdown()`, and leaving them would keep the old page in the site.
 #'
 #' @return A character vector of paths to the page files, landing page first. With `landing = "none"`, if there was
 #'   content before the first split point, the path to `split_preamble.md` comes first.
