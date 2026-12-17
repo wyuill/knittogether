@@ -19,9 +19,7 @@ test_that("check_markers() finds nothing wrong with well-formed draft blocks", {
 		"DRAFT_CONTENT_END"
 	))
 	out <- suppressMessages(check_markers(md))
-	expect_s3_class(out, "data.frame")
-	expect_equal(nrow(out), 0)
-	expect_named(out, c("line", "issue", "snippet"))
+	expect_identical(out, data.frame(line = integer(), issue = character(), snippet = character()))
 })
 
 test_that("check_markers() reports each kind of problem with its line", {
@@ -93,7 +91,10 @@ test_that("diff_drafts() names a broken draft block by line, as check_markers() 
 	skip_if_not_installed("diffobj")
 	old <- write_md(c("Intro.", "", "DRAFT_CONTENT_START [placeholder_total]{custom-style=\"PlaceholderMarker\"} 42"))
 	new <- write_md("Intro.")
-	expect_warning(diff_drafts(old, new, format = "raw"), "line 3: the block for placeholder_total has no DRAFT_CONTENT_END")
+	expect_warning(
+		diff_drafts(old, new, format = "raw"),
+		"line 3: the block for placeholder_total has no DRAFT_CONTENT_END"
+	)
 })
 
 test_that("check_markers() handles several one-line blocks on the same line", {

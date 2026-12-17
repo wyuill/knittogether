@@ -60,11 +60,20 @@
 	# Step 1. Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
 	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
 	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
-	txt <- gsub(paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", paste(lines, collapse = "\n"), perl = TRUE)
+	txt <- gsub(
+		paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](\\{[^}\n]*\\})?"),
+		"\\1",
+		paste(lines, collapse = "\n"),
+		perl = TRUE
+	)
 
 	# Step 2. Whole words only, so placeholder_plot isn't found inside placeholder_plot_2
 	token_matches <- gregexpr(placeholder_pattern, txt, perl = TRUE)
-	tokens <- data.frame(pos = .match_positions(token_matches), token = regmatches(txt, token_matches)[[1]], stringsAsFactors = FALSE)
+	tokens <- data.frame(
+		pos = .match_positions(token_matches),
+		token = regmatches(txt, token_matches)[[1]],
+		stringsAsFactors = FALSE
+	)
 	tokens$len <- nchar(tokens$token)
 	markers <- .pair_markers(txt, draft_mode_prefix, draft_mode_suffix, tokens$pos)
 	blocks <- markers$blocks
@@ -75,22 +84,33 @@
 	blocks$first_token <- vapply(seq_len(nrow(blocks)), function(b) which(token_block == b)[1], integer(1))
 	blocks$marker <- ifelse(is.na(blocks$first_token), "", tokens$token[blocks$first_token])
 	blocks$complete <- !is.na(blocks$end)
-	blocks$problem <- vapply(seq_len(nrow(blocks)), function(b) {
-		paste(
-			c(
-				if (!blocks$complete[b]) "start-without-end",
-				if (blocks$nested[b]) "nested-start",
-				if (is.na(blocks$first_token[b])) "no-placeholder"
-			),
-			collapse = "; "
-		)
-	}, character(1))
+	blocks$problem <- vapply(
+		seq_len(nrow(blocks)),
+		function(b) {
+			paste(
+				c(
+					if (!blocks$complete[b]) "start-without-end",
+					if (blocks$nested[b]) "nested-start",
+					if (is.na(blocks$first_token[b])) "no-placeholder"
+				),
+				collapse = "; "
+			)
+		},
+		character(1)
+	)
 
 	# Step 4. Markers that belong to no complete block are removed on their own: end markers with no start, the start
 	# of a block with no end, and any second start inside such a block. A second start inside a complete block goes
 	# with the rest of the block.
 	loose_starts <- c(blocks$start[!blocks$complete], markers$nested$pos[!blocks$complete[markers$nested$block]])
-	reduced <- .reduce_text(txt, blocks, markers$stray_ends, loose_starts, nchar(draft_mode_prefix), nchar(draft_mode_suffix))
+	reduced <- .reduce_text(
+		txt,
+		blocks,
+		markers$stray_ends,
+		loose_starts,
+		nchar(draft_mode_prefix),
+		nchar(draft_mode_suffix)
+	)
 	spans <- reduced$spans
 	# Where something now sits in the shrunk copy. A complete block has become its placeholder, so its text either
 	# side is read from around that. Anything else has moved back by however much was removed before it.
@@ -146,7 +166,9 @@
 	}
 
 	rows <- c(
-		lapply(seq_len(nrow(tokens)), function(k) occurrence_row(tokens$token[k], tokens$pos[k], tokens$len[k], token_block[k])),
+		lapply(seq_len(nrow(tokens)), function(k) {
+			occurrence_row(tokens$token[k], tokens$pos[k], tokens$len[k], token_block[k])
+		}),
 		# Blocks with no placeholder, and end markers with no start, get rows of their own so the report can show them
 		lapply(which(is.na(blocks$first_token)), function(b) occurrence_row(NA_character_, blocks$start[b], 0L, b)),
 		lapply(markers$stray_ends, function(pos) {
@@ -402,7 +424,11 @@
 		if (is.null(base_dir) && !.is_absolute_path(image)) {
 			return(list(hash = NA_character_, note = "image not checked"))
 		}
-		candidates <- if (.is_absolute_path(image)) image else file.path(base_dir, c(image, file.path("media", basename(image))))
+		candidates <- if (.is_absolute_path(image)) {
+			image
+		} else {
+			file.path(base_dir, c(image, file.path("media", basename(image))))
+		}
 		found <- candidates[file.exists(candidates)]
 		if (!length(found)) {
 			return(list(hash = NA_character_, note = paste0("image file not found: ", image)))
@@ -411,7 +437,9 @@
 	}
 
 	lines <- .split_lines(raw)
-	is_table <- sum(grepl("^\\s*[|+]", lines)) >= 2L
+	# Pipe and grid tables have rows starting | or +. Simple and multiline tables, which Pandoc writes for most tables
+	# from Word, have rules of dashes instead, as long as the page is wide, so they change with the page width.
+	is_table <- sum(grepl("^\\s*[|+]", lines)) >= 2L || any(grepl("^\\s*-{3,}( +-{3,})*\\s*$", lines))
 	if (is_table) {
 		words <- strsplit(gsub("[|+=:-]", " ", raw), "\\s+")[[1]]
 		words <- sort(words[nzchar(words)])
@@ -460,22 +488,42 @@
 		return(character())
 	}
 
-	msgs <- vapply(seq_len(nrow(broken)), function(i) {
-		block <- broken[i, ]
-		problems <- problems_of[[i]]
-		what <- if (is.na(block$token)) "a draft block" else paste0("the block for ", block$token)
-		# Each message says what clearing would do to the writer's text, which is why it matters
-		parts <- vapply(problems, function(problem) {
-			switch(problem,
-				"start-without-end" = paste0(what, " has no ", draft_mode_suffix, ", so it and everything after it can't be cleared"),
-				"nested-start" = paste0("a second ", draft_mode_prefix, " inside ", what, ", so the two blocks would be cleared as one"),
-				"no-placeholder" = "a draft block with no placeholder (its marker was deleted), so its content can't be refilled",
-				"end-without-start" = paste0(draft_mode_suffix, " with no ", draft_mode_prefix, " before it"),
-				problem
+	msgs <- vapply(
+		seq_len(nrow(broken)),
+		function(i) {
+			block <- broken[i, ]
+			problems <- problems_of[[i]]
+			what <- if (is.na(block$token)) "a draft block" else paste0("the block for ", block$token)
+			# Each message says what clearing would do to the writer's text, which is why it matters
+			parts <- vapply(
+				problems,
+				function(problem) {
+					switch(
+						problem,
+						"start-without-end" = paste0(
+							what,
+							" has no ",
+							draft_mode_suffix,
+							", so it and everything after it can't be cleared"
+						),
+						"nested-start" = paste0(
+							"a second ",
+							draft_mode_prefix,
+							" inside ",
+							what,
+							", so the two blocks would be cleared as one"
+						),
+						"no-placeholder" = "a draft block with no placeholder (its marker was deleted), so its content can't be refilled",
+						"end-without-start" = paste0(draft_mode_suffix, " with no ", draft_mode_prefix, " before it"),
+						problem
+					)
+				},
+				character(1)
 			)
-		}, character(1))
-		paste0("line ", block$line, ": ", paste(parts, collapse = "; "))
-	}, character(1))
+			paste0("line ", block$line, ": ", paste(parts, collapse = "; "))
+		},
+		character(1)
+	)
 
 	# cli reads braces as code, and the markers are the user's own text
 	msgs <- gsub("}", "}}", gsub("{", "{{", msgs, fixed = TRUE), fixed = TRUE)

@@ -184,8 +184,12 @@ validation_report <- function(
 	} else {
 		c("v" = "checked, no problems.")
 	}
-	# paste0() drops a NULL, so with no output folder there is nothing to point to
-	summary[] <- paste0("{nrow(report)} placeholder{?s} ", summary, if (!is.null(output_dir)) " See {.file {output_dir}}.")
+	# Rows with no id are broken draft blocks with no placeholder, and end markers with no start, so they're counted
+	# apart. paste0() drops a NULL, so with no output folder there is nothing to point to.
+	n_placeholders <- sum(!is.na(report$id))
+	n_broken <- sum(is.na(report$id))
+	checked <- paste0("{n_placeholders} placeholder{?s}", if (n_broken) " and {n_broken} broken draft block{?s}", " ")
+	summary[] <- paste0(checked, summary, if (!is.null(output_dir)) " See {.file {output_dir}}.")
 	cli::cli_inform(summary)
 
 	invisible(report)
@@ -282,7 +286,11 @@ validation_report <- function(
 		}
 		log <- log[log$stage == "code" & nzchar(log$code_hash) & !is.na(log$id), , drop = FALSE]
 		if (nrow(log)) {
-			log <- log[log$time == max(log$time), , drop = FALSE]
+			# Compared as times, not text: the text ends in the UTC offset, so around a change of clocks a later run
+			# can sort first
+			times <- as.POSIXct(log$time, format = "%Y-%m-%dT%H:%M:%OS%z", tz = "UTC")
+			latest <- if (all(is.na(times))) log$time == max(log$time) else times %in% max(times, na.rm = TRUE)
+			log <- log[latest, , drop = FALSE]
 			log <- log[!duplicated(log$id), , drop = FALSE]
 			last_hashes <- log$code_hash
 			names(last_hashes) <- log$id
@@ -310,13 +318,12 @@ validation_report <- function(
 	run <- function(x, y) {
 		n <- min(length(x), length(y), k)
 		i <- 0L
-		while (i < n && identical(x[i + 1L], y[i + 1L])) i <- i + 1L
+		while (i < n && identical(x[i + 1L], y[i + 1L])) {
+			i <- i + 1L
+		}
 		i
 	}
-	list(
-		before = run(rev(.words(before_a)), rev(.words(before_b))),
-		after = run(.words(after_a), .words(after_b))
-	)
+	list(before = run(rev(.words(before_a)), rev(.words(before_b))), after = run(.words(after_a), .words(after_b)))
 }
 
 #' Pair the occurrences of one placeholder in two stages, keeping their order (internal)
@@ -463,7 +470,11 @@ validation_report <- function(
 		for (id in unique(found$id[with_token])) {
 			now <- with_token[found$id[with_token] == id]
 			earlier <- which(rows$id == id)
-			context_now <- data.frame(before = found$context_before[now], after = found$context_after[now], stringsAsFactors = FALSE)
+			context_now <- data.frame(
+				before = found$context_before[now],
+				after = found$context_after[now],
+				stringsAsFactors = FALSE
+			)
 			pairs <- .align(rows[earlier, c("before", "after"), drop = FALSE], context_now)
 			for (j in seq_along(now)) {
 				r <- if (is.na(pairs[j])) new_row(id) else earlier[pairs[j]]
@@ -506,7 +517,11 @@ validation_report <- function(
 	# The context shown is from the earliest stage, which is what the writer was sent; context_now is only filled in
 	# when the returned file differs, so an unchanged row stays quiet
 	first_stage <- Find(occ$has, all_stages)
-	context_then <- if (is.null(first_stage)) c(NA, NA) else c(occ$get(first_stage, "context_before"), occ$get(first_stage, "context_after"))
+	context_then <- if (is.null(first_stage)) {
+		c(NA, NA)
+	} else {
+		c(occ$get(first_stage, "context_before"), occ$get(first_stage, "context_after"))
+	}
 	context_now <- if (occ$has("returned")) {
 		c(occ$get("returned", "context_before"), occ$get("returned", "context_after"))
 	} else {
@@ -519,7 +534,9 @@ validation_report <- function(
 	image <- occ$get("rendered", "image")
 	caption <- occ$get("rendered", "caption")
 	value <- if (is.na(image)) {
-		substr(occ$get("rendered", "output_text"), 1L, 120L)
+		# A table's rules (----, ====, +---+) would fill the space shown and tell the reader nothing
+		text <- trimws(gsub("\\s+", " ", gsub("[-=+:|]{3,}", " ", occ$get("rendered", "output_text"))))
+		substr(text, 1L, 120L)
 	} else {
 		paste0("[image] ", if (is.na(caption)) basename(image) else caption)
 	}
@@ -540,14 +557,24 @@ validation_report <- function(
 		cleaned_status = status[["cleaned"]],
 		filled_status = status[["filled"]],
 		rendered_status = status[["rendered"]],
-		overall = if (any(status == "problem")) "problem" else if (any(status == "warn")) "warn" else "ok",
+		overall = if (any(status == "problem")) {
+			"problem"
+		} else if (any(status == "warn")) {
+			"warn"
+		} else {
+			"ok"
+		},
 		value = value,
 		output_changed = if (comparable) !identical(fingerprint_now, fingerprint_then) else NA,
 		fingerprint = as.character(fingerprint_now),
 		location = location,
 		context_before = context_then[1],
 		context_after = context_then[2],
-		context_now = if (!identical(context_now, context_then)) paste(context_now[1], "\u25ae", context_now[2]) else NA_character_,
+		context_now = if (!identical(context_now, context_then)) {
+			paste(context_now[1], "\u25ae", context_now[2])
+		} else {
+			NA_character_
+		},
 		notes = paste(paste0(names(note), ": ", note)[nzchar(note)], collapse = "; "),
 		stringsAsFactors = FALSE
 	)
@@ -577,11 +604,14 @@ validation_report <- function(
 	}
 	if (!occ$has("returned")) {
 		if (occ$has("previous")) {
-			return(.status("problem", sprintf(
-				"missing: it was between \"%s\" and \"%s\"",
-				occ$get("previous", "context_before"),
-				occ$get("previous", "context_after")
-			)))
+			return(.status(
+				"problem",
+				sprintf(
+					"missing: it was between \"%s\" and \"%s\"",
+					occ$get("previous", "context_before"),
+					occ$get("previous", "context_after")
+				)
+			))
 		}
 		if (!in_doc) {
 			return(.status("problem", "content defined but the placeholder isn't in the document"))
@@ -591,13 +621,20 @@ validation_report <- function(
 
 	warns <- character()
 	block_problem <- occ$get("returned", "problem")
-	if (identical(occ$get("returned", "tracked"), "deleted")) warns <- c(warns, "a tracked change deletes it")
+	if (identical(occ$get("returned", "tracked"), "deleted")) {
+		warns <- c(warns, "a tracked change deletes it")
+	}
 	# clean_markdown() keeps the first placeholder in a block, so a marker that isn't first may not be the one kept
-	if (isFALSE(occ$get("returned", "marker_first"))) warns <- c(warns, "the marker isn't at the start of its block")
+	if (isFALSE(occ$get("returned", "marker_first"))) {
+		warns <- c(warns, "the marker isn't at the start of its block")
+	}
 	if (occ$has("previous")) {
 		warns <- c(warns, .changes_since_previous(occ, context$previous_kind))
 	} else if (context$stage_run("previous")) {
-		warns <- c(warns, if (occ$id %in% context$ids_in_previous) "an extra copy of this placeholder" else "new placeholder")
+		warns <- c(
+			warns,
+			if (occ$id %in% context$ids_in_previous) "an extra copy of this placeholder" else "new placeholder"
+		)
 	}
 
 	if (nzchar(block_problem)) {
@@ -632,11 +669,14 @@ validation_report <- function(
 		return(warns)
 	}
 	swapped <- occ$swapped_with(now)
-	c(warns, if (length(swapped)) {
-		paste0("output now matches what ", swapped, " showed: swapped?")
-	} else {
-		"output changed in Word (replaced or edited)"
-	})
+	c(
+		warns,
+		if (length(swapped)) {
+			paste0("output now matches what ", swapped, " showed: swapped?")
+		} else {
+			"output changed in Word (replaced or edited)"
+		}
+	)
 }
 
 #' Cleaned: is the placeholder back to bare, ready to fill? (internal)
@@ -686,7 +726,7 @@ validation_report <- function(
 #' @noRd
 .status_rendered <- function(occ, context) {
 	if (!context$stage_run("rendered")) {
-		return(.status("not_run", context$rendered_note %||% ""))
+		return(.status("not_run", context$rendered_note))
 	}
 	if (!occ$has("rendered")) {
 		return(if (occ$has("filled")) .status("problem", "not in the rendered document") else .status("not_run"))
@@ -702,7 +742,8 @@ validation_report <- function(
 	if (grepl("(^|\\s)Error( in |:)", text)) {
 		return(.status("problem", "the output contains an R error"))
 	}
-	changed <- identical(context$previous_kind, "rendered") && occ$has("previous") &&
+	changed <- identical(context$previous_kind, "rendered") &&
+		occ$has("previous") &&
 		.fp_changed(occ$get("rendered", "fingerprint"), occ$get("previous", "fingerprint"))
 	if (changed) {
 		return(.status("warn", "output changed since the last round"))
@@ -722,7 +763,11 @@ validation_report <- function(
 	}
 	rows <- lapply(seq_len(nrow(orphans)), function(i) {
 		o <- orphans[i, ]
-		what <- if (identical(o$problem, "end-without-start")) "end marker with no start" else "draft block with no placeholder"
+		what <- if (identical(o$problem, "end-without-start")) {
+			"end marker with no start"
+		} else {
+			"draft block with no placeholder"
+		}
 		r <- .empty_report()[NA_integer_, ]
 		r$placeholder <- paste0("(", what, ", line ", o$line, ")")
 		r$code_status <- "not_run"
@@ -734,8 +779,14 @@ validation_report <- function(
 		r$context_before <- o$context_before
 		r$context_after <- o$context_after
 		r$notes <- paste0(
-			stage, ": ", what,
-			if (identical(what, "draft block with no placeholder")) ": its marker was deleted, so it can't be refilled" else ""
+			stage,
+			": ",
+			what,
+			if (identical(what, "draft block with no placeholder")) {
+				": its marker was deleted, so it can't be refilled"
+			} else {
+				""
+			}
 		)
 		r
 	})
@@ -775,25 +826,28 @@ validation_report <- function(
 .write_report_csv <- function(report, path) {
 	time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3%z")
 	stage_cols <- c("code", .report_stages)
-	long <- do.call(rbind, lapply(stage_cols, function(s) {
-		data.frame(
-			time = rep(time, nrow(report)),
-			placeholder = report$placeholder,
-			id = report$id,
-			occurrence = report$occurrence,
-			stage = rep(s, nrow(report)),
-			status = report[[paste0(s, "_status")]],
-			description = report$description,
-			value = report$value,
-			location = report$location,
-			context_before = report$context_before,
-			context_after = report$context_after,
-			fingerprint = report$fingerprint,
-			code_hash = if (s == "code") report$code_hash else rep(NA_character_, nrow(report)),
-			notes = report$notes,
-			stringsAsFactors = FALSE
-		)
-	}))
+	long <- do.call(
+		rbind,
+		lapply(stage_cols, function(s) {
+			data.frame(
+				time = rep(time, nrow(report)),
+				placeholder = report$placeholder,
+				id = report$id,
+				occurrence = report$occurrence,
+				stage = rep(s, nrow(report)),
+				status = report[[paste0(s, "_status")]],
+				description = report$description,
+				value = report$value,
+				location = report$location,
+				context_before = report$context_before,
+				context_after = report$context_after,
+				fingerprint = report$fingerprint,
+				code_hash = if (s == "code") report$code_hash else rep(NA_character_, nrow(report)),
+				notes = report$notes,
+				stringsAsFactors = FALSE
+			)
+		})
+	)
 	long <- long[order(match(long$placeholder, report$placeholder), match(long$stage, stage_cols)), , drop = FALSE]
 
 	if (file.exists(path)) {
@@ -828,8 +882,16 @@ validation_report <- function(
 	stage_names <- c(code = "Code", returned = "Returned", cleaned = "Cleaned", filled = "Filled", rendered = "Rendered")
 
 	shown <- report[, c(
-		"placeholder", "description", paste0(names(stage_names), "_status"), "value", "location",
-		"context_before", "context_after", "context_now", "notes", "code"
+		"placeholder",
+		"description",
+		paste0(names(stage_names), "_status"),
+		"value",
+		"location",
+		"context_before",
+		"context_after",
+		"context_now",
+		"notes",
+		"code"
 	)]
 	shown$context <- ifelse(
 		is.na(shown$context_before) & is.na(shown$context_after),
@@ -839,8 +901,15 @@ validation_report <- function(
 	shown$context_before <- NULL
 	shown$context_after <- NULL
 	shown <- shown[, c(
-		"placeholder", "description", paste0(names(stage_names), "_status"), "value", "location", "context",
-		"context_now", "notes", "code"
+		"placeholder",
+		"description",
+		paste0(names(stage_names), "_status"),
+		"value",
+		"location",
+		"context",
+		"context_now",
+		"notes",
+		"code"
 	)]
 
 	status_col <- function(name) {
@@ -863,7 +932,11 @@ validation_report <- function(
 			context = reactable::colDef(name = "Context", minWidth = 220),
 			context_now = reactable::colDef(name = "Context now", minWidth = 220),
 			notes = reactable::colDef(name = "Notes", minWidth = 260),
-			code = reactable::colDef(name = "Code", minWidth = 200, style = list(fontFamily = "monospace", whiteSpace = "pre-wrap"))
+			code = reactable::colDef(
+				name = "Code",
+				minWidth = 200,
+				style = list(fontFamily = "monospace", whiteSpace = "pre-wrap")
+			)
 		),
 		status_cols
 	)

@@ -66,9 +66,15 @@ start_report <- function(bin) {
 	file.copy(fixture_png("plot_a.png"), "plot.png")
 	writeLines(
 		c(
-			"# Results", "",
-			"In total placeholder_total people. Again placeholder_total. And placeholder_total at the end.", "",
-			"## Plot", "", "placeholder_plot", "", "Text after the plot."
+			"# Results",
+			"",
+			"In total placeholder_total people. Again placeholder_total. And placeholder_total at the end.",
+			"",
+			"## Plot",
+			"",
+			"placeholder_plot",
+			"",
+			"Text after the plot."
 		),
 		"draft.md"
 	)
@@ -117,7 +123,10 @@ test_that("the report finds a deleted placeholder, a moved plot and a replaced i
 	convert_markdown(file.path(r1, "05_rendered.docx"), markdown_file = "edit.md", media_base_dir = "edit")
 	txt <- paste(readLines("edit.md"), collapse = "\n")
 	txt <- sub("Again DRAFT_CONTENT_START placeholder_total 42\nDRAFT_CONTENT_END\\. ", "", txt)
-	plot_block <- regmatches(txt, regexpr("(?s)DRAFT_CONTENT_START placeholder_plot.*?DRAFT_CONTENT_END", txt, perl = TRUE))
+	plot_block <- regmatches(
+		txt,
+		regexpr("(?s)DRAFT_CONTENT_START placeholder_plot.*?DRAFT_CONTENT_END", txt, perl = TRUE)
+	)
 	txt <- sub(plot_block, "", txt, fixed = TRUE)
 	txt <- sub("Text after the plot.", paste0("Text after the plot.\n\n", plot_block), txt, fixed = TRUE)
 	writeLines(txt, "edit.md")
@@ -147,11 +156,20 @@ test_that("a deleted marker stops the next round before anything is lost", {
 	to_docx("report.md", file.path(r1, "05_rendered.docx"), bin)
 
 	convert_markdown(file.path(r1, "05_rendered.docx"), markdown_file = "edit.md", media_base_dir = "edit")
-	txt <- sub("DRAFT_CONTENT_START placeholder_total 42", "DRAFT_CONTENT_START 42", paste(readLines("edit.md"), collapse = "\n"), fixed = TRUE)
+	txt <- sub(
+		"DRAFT_CONTENT_START placeholder_total 42",
+		"DRAFT_CONTENT_START 42",
+		paste(readLines("edit.md"), collapse = "\n"),
+		fixed = TRUE
+	)
 	writeLines(txt, "edit.md")
 	to_docx("edit.md", "returned.docx", bin)
 
-	expect_error(run_round("returned.docx", "report_20261217_110000"), "a draft block with no placeholder", class = "knittogether_error")
+	expect_error(
+		run_round("returned.docx", "report_20261217_110000"),
+		"a draft block with no placeholder",
+		class = "knittogether_error"
+	)
 	# clean_markdown() stopped after the conversion: the round keeps the writer's file and its Markdown, and nothing
 	# was cleared or filled
 	r2 <- file.path("_rounds", "report_20261217_110000")
@@ -163,13 +181,21 @@ test_that("a PowerPoint round is checked the same way", {
 	bin <- pandoc_bin()
 	tmp <- withr::local_tempdir()
 	withr::local_dir(tmp)
-	writeLines(c("## First slide", "", "The total was placeholder_total.", "", "## Second slide", "", "Mean placeholder_mean."), "draft.md")
+	writeLines(
+		c("## First slide", "", "The total was placeholder_total.", "", "## Second slide", "", "Mean placeholder_mean."),
+		"draft.md"
+	)
 	status <- system2(bin, c("draft.md", "-o", "draft.pptx"))
 	expect_identical(status, 0L)
 	content <- placeholder_map(scalars = list(total = 42, mean = 3.5))
 
-	suppressMessages(run_workflow(input_file = "draft.pptx", markdown_file = "slides.md", media_base_dir = ".",
-		code_content = content, round_name = "slides_20261217_100000"))
+	suppressMessages(run_workflow(
+		input_file = "draft.pptx",
+		markdown_file = "slides.md",
+		media_base_dir = ".",
+		code_content = content,
+		round_name = "slides_20261217_100000"
+	))
 	r1 <- file.path("_rounds", "slides_20261217_100000")
 	expect_identical(system2(bin, c("slides.md", "-o", shQuote(file.path(r1, "05_rendered.pptx")))), 0L)
 
@@ -188,9 +214,137 @@ test_that("a round with the bundled example document checks every placeholder in
 	ids <- c("invisible", "mtcarsplot", "nmtcars", "visible")
 	content <- do.call(placeholder_map, list(scalars = stats::setNames(as.list(seq_along(ids)), ids)))
 
-	suppressMessages(run_workflow(input_file = example, markdown_file = "example.md", media_base_dir = ".",
-		code_content = content, round_name = "example_20261217_100000"))
+	suppressMessages(run_workflow(
+		input_file = example,
+		markdown_file = "example.md",
+		media_base_dir = ".",
+		code_content = content,
+		round_name = "example_20261217_100000"
+	))
 	report <- utils::read.csv(file.path("_rounds", "example_20261217_100000", "report.csv"), stringsAsFactors = FALSE)
 	expect_setequal(unique(report$id), ids)
 	expect_true(all(report$status[report$stage %in% c("code", "returned", "cleaned", "filled")] == "ok"))
+})
+
+# The whole workflow as it's used: inline R in a heading and a table cell, asis text, a plot and a table from chunks,
+# filled into a .qmd and rendered to Word by Quarto. The rendered document goes back to the writer for two rounds:
+# one unchanged, one with edits and changed code. Slow, so skipped on CRAN.
+test_that("three rounds with real R output, rendered by Quarto, are filled and checked correctly", {
+	skip_on_cran()
+	skip_if_not_installed("quarto")
+	skip_if(is.null(.quarto_bin()), "Quarto not installed")
+	.local_quarto_path()
+	bin <- pandoc_bin()
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+
+	writeLines(
+		c(
+			"# Cars: placeholder_ncars",
+			"",
+			"The mean is placeholder_mean miles per gallon.",
+			"",
+			"| Measure | Value |",
+			"|---|---|",
+			"| Cars | placeholder_ncars |",
+			"| Note | placeholder_note |",
+			"",
+			"placeholder_plot",
+			"",
+			"placeholder_table",
+			"",
+			"The end."
+		),
+		"draft.md"
+	)
+	to_docx("draft.md", "draft.docx", bin)
+	writeLines(c("---", "format: docx", "---", "", "{{< include report.qmd >}}"), "doc.qmd")
+	content <- function(digits) {
+		placeholder_map(
+			specs = list(
+				define_content("ncars", "inline", nrow(mtcars)),
+				define_content("mean", "inline", round(mean(mtcars$mpg), !!digits)),
+				define_content("note", "asis", "**bold note**"),
+				define_content(
+					"plot",
+					"chunk",
+					plot(mtcars$wt, mtcars$mpg),
+					chunk_options = list(echo = FALSE, fig.cap = "Weight")
+				),
+				define_content("table", "chunk", knitr::kable(head(mtcars[, 1:3], 3)), chunk_options = list(echo = FALSE))
+			)
+		)
+	}
+	round <- function(input, name, digits = 1) {
+		suppressMessages(run_workflow(
+			input_file = input,
+			markdown_file = "report.md",
+			output_file_ext = "qmd",
+			code_content = content(digits),
+			round_name = name,
+			render = "doc.qmd"
+		))
+		csv <- utils::read.csv(file.path("_rounds", name, "report.csv"), stringsAsFactors = FALSE)
+		csv[csv$time == max(csv$time), ]
+	}
+	not_ok <- function(report) {
+		bad <- report[report$status != "ok", ]
+		stats::setNames(bad$status, paste(bad$placeholder, bad$stage))
+	}
+
+	# Round 1: every placeholder is filled, and the inline values in the heading and table cells stay on their line
+	r1 <- round("draft.docx", "r1")
+	expect_length(not_ok(r1), 0L)
+	expect_setequal(
+		list.files(file.path("_rounds", "r1")),
+		c(
+			"01_returned.docx",
+			"02_converted.md",
+			"03_cleaned.md",
+			"04_filled.qmd",
+			"05_rendered.docx",
+			"05_rendered.md",
+			"05_rendered_media",
+			"report.csv"
+		)
+	)
+	filled <- readLines("report.qmd")
+	expect_match(filled[1], "^# Cars: DRAFT_CONTENT_START .* DRAFT_CONTENT_END$")
+	expect_true(any(grepl("Note .*DRAFT_CONTENT_START .*\\*\\*bold note\\*\\* DRAFT_CONTENT_END$", filled)))
+	code_rows <- r1[r1$stage == "code", ]
+	expect_identical(code_rows$placeholder, c("ncars #1", "ncars #2", "mean", "note", "plot", "table"))
+	# The rendered output of each, as the report shows it: R ran, the plot is shown by its caption, and the table by its
+	# cells without its rules
+	expect_identical(code_rows$value[1:5], c("32", "32", "20.1", "**bold note**", "[image] Weight"))
+	expect_match(code_rows$value[6], "^mpg cyl disp Mazda RX4 21.0 6 160")
+
+	# Round 2: the writer sends the rendered document back unchanged, and everything is still ok
+	r2 <- round(file.path("_rounds", "r1", "05_rendered.docx"), "r2")
+	expect_length(not_ok(r2), 0L)
+
+	# Round 3: the writer rewords a sentence and deletes the table row holding the note, and the code for the mean
+	# changes. Only those are reported, and nothing is filled twice.
+	convert_markdown(file.path("_rounds", "r2", "05_rendered.docx"), markdown_file = "edit.md", media_base_dir = "edit")
+	txt <- paste(readLines("edit.md"), collapse = "\n")
+	txt <- sub("The mean is", "On average, the fuel economy is", txt, fixed = TRUE)
+	txt <- sub("(?s)\\n  Note .*?DRAFT_CONTENT_END\\n", "\n", txt, perl = TRUE)
+	writeLines(txt, "edit.md")
+	expect_identical(system2(bin, c("edit.md", "--resource-path=edit", "-o", "back.docx")), 0L)
+	r3 <- round("back.docx", "r3", digits = 2)
+	expect_identical(
+		not_ok(r3),
+		c(
+			"mean code" = "warn",
+			"mean rendered" = "warn",
+			"note returned" = "problem",
+			"note cleaned" = "not_run",
+			"note filled" = "not_run",
+			"note rendered" = "not_run"
+		)
+	)
+	expect_match(r3$notes[r3$id == "note"][1], "missing: it was between \"Note\"", fixed = TRUE)
+	filled <- readLines("report.qmd")
+	expect_identical(sum(grepl("DRAFT_CONTENT_START", filled)), 5L)
+	expect_identical(sum(grepl("DRAFT_CONTENT_END", filled)), 5L)
+	expect_true(any(grepl("^On average, the fuel economy is DRAFT_CONTENT_START", filled)))
 })

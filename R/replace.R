@@ -83,7 +83,10 @@ define_content <- function(
 		# Inline code is wrapped in backticks, so a backtick inside it (as in df$`my column`) would end it early
 		if (grepl("`", one_line, fixed = TRUE)) {
 			cli::cli_abort(
-				c("The inline content for {.val {placeholder_id}} contains a backtick, which would end the inline code.", advice),
+				c(
+					"The inline content for {.val {placeholder_id}} contains a backtick, which would end the inline code.",
+					advice
+				),
 				class = "knittogether_error"
 			)
 		}
@@ -142,15 +145,15 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	bad_ids <- scalar_ids[!.is_valid_id(scalar_ids)]
 	if (length(bad_ids)) {
 		cli::cli_abort(
-			c(
-				"The names of {.arg scalars} must be letters, numbers and underscores.",
-				"x" = "Can't use {.val {bad_ids}}."
-			),
+			c("The names of {.arg scalars} must be letters, numbers and underscores.", "x" = "Can't use {.val {bad_ids}}."),
 			class = "knittogether_error"
 		)
 	}
 	if (!all(vapply(specs, inherits, logical(1), "content_spec"))) {
-		cli::cli_abort("Every element of {.arg specs} must be made with {.fn define_content}.", class = "knittogether_error")
+		cli::cli_abort(
+			"Every element of {.arg specs} must be made with {.fn define_content}.",
+			class = "knittogether_error"
+		)
 	}
 
 	# define_content() has already checked each ID is a single valid string. An ID given twice would leave it unclear
@@ -280,10 +283,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	fname <- paste0("child_", gsub("[^A-Za-z0-9_.-]", "_", id), ".qmd")
 	path <- file.path(dir_out, fname)
 
-	if (file.exists(path) && !overwrite) {
-		cli::cli_abort("{.file {path}} already exists and {.code overwrite = FALSE}.", class = "knittogether_error")
-	}
-
+	check_overwrite(path, overwrite)
 	child_text <- .format_chunk_expr(expr, id, chunk_options)
 
 	writeLines(child_text, path, useBytes = TRUE)
@@ -298,9 +298,10 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @param marker The marker, such as `[placeholder_plot]{custom-style="PlaceholderMarker"}`, or `""` for none.
 #' @param output_mode `"inline"`, `"chunk"` or `"asis"`.
 #' @param draft_markers `c(start, end)` to wrap the content in a draft block, or `NULL` for none.
+#' @param alone Whether the placeholder was alone on its line. Decides how an asis draft block is laid out.
 #' @keywords internal
 #' @noRd
-.wrap_replacement <- function(body, marker, output_mode, draft_markers = NULL) {
+.wrap_replacement <- function(body, marker, output_mode, draft_markers = NULL, alone = TRUE) {
 	if (is.null(draft_markers)) {
 		if (!nzchar(marker)) {
 			return(body)
@@ -311,10 +312,33 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		return(paste(body, marker, sep = sep))
 	}
 	# In a draft block the marker comes first, because clean_markdown() keeps the first placeholder in a block. Inline
-	# values go on one line, so a placeholder in a heading or table cell doesn't break it. Markdown treats a line break
-	# in a paragraph as a space, so in a paragraph both forms look the same in Word.
-	sep <- if (identical(output_mode, "inline")) " " else "\n"
+	# values go on one line, so a placeholder in a heading or table cell doesn't break it. So does asis text whose
+	# placeholder shares its line with other text. Asis text whose placeholder is alone on its line, such as an include
+	# shortcode, gets lines of its own, as a chunk does. Markdown treats a line break in a paragraph as a space, so in a
+	# paragraph both forms look the same in Word.
+	one_line <- identical(output_mode, "inline") || (identical(output_mode, "asis") && !alone)
+	sep <- if (one_line) " " else "\n"
 	paste(c(draft_markers[1], if (nzchar(marker)) marker, body, draft_markers[2]), collapse = sep)
+}
+
+#' Is each match the only thing on its line, apart from white space? (internal)
+#'
+#' @param text The whole text, lines joined by `\n`.
+#' @param matches One element of `gregexpr()` on `text`: the start of each match, with a `match.length` attribute.
+#' @return A logical vector, one element per match.
+#' @keywords internal
+#' @noRd
+.alone_on_line <- function(text, matches) {
+	ends <- matches + attr(matches, "match.length") - 1L
+	vapply(
+		seq_along(matches),
+		function(i) {
+			before <- substr(text, 1L, matches[i] - 1L)
+			after <- substr(text, ends[i] + 1L, nchar(text))
+			grepl("(^|\n)[ \t]*$", before) && grepl("^[ \t]*(\n|$)", after)
+		},
+		logical(1)
+	)
 }
 
 #' The text to put in place of each occurrence of one placeholder (internal)
@@ -348,7 +372,10 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		# Inline code must stay on one line, or it breaks the heading, table row or paragraph it sits in
 		inline = rep(sprintf("`r %s`", .flatten_expr(expr)), n_matches),
 		# A string is the text itself; anything else is code the user wants shown as text, not run
-		asis = rep(if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L), n_matches),
+		asis = rep(
+			if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L),
+			n_matches
+		),
 		chunk = if (isTRUE(content$chunk_options[["as_child"]])) {
 			# Every copy includes the same child file, so it's written once
 			options <- content$chunk_options
@@ -382,7 +409,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' ```
 #'
 #' An inline value's block goes on one line, `DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`, so it doesn't
-#' break the heading or table cell it sits in.
+#' break the heading or table cell it sits in. So does asis text whose placeholder shares its line with other text.
+#' Asis text whose placeholder is alone on its line is laid out like a chunk.
 #'
 #' When the document comes back from Word, the markers let [clean_markdown()] turn the content back into its
 #' placeholder, ready to fill again. `vignette("knittogether")` explains this round trip.
@@ -393,7 +421,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'
 #' A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
 #' into its placeholder, so you'll get a warning naming its line, as [check_markers()] would. The file is still
-#' filled. A block with no marker isn't counted, because it's kept unchanged (see `draft_mode`). In a round with Word, `clean_markdown(clear_draft = TRUE)` stops on broken blocks before this point.
+#' filled. A block with no marker isn't counted, because it's kept unchanged (see `draft_mode`). In a round with Word,
+#' `clean_markdown(clear_draft = TRUE)` stops on broken blocks before this point.
 #'
 #' Placeholders are found anywhere in the file, including inside code chunks and inline code.
 #'
@@ -519,11 +548,17 @@ replace_placeholders <- function(
 	# clean_markdown(clear_draft = TRUE) does, except that a block with no marker is kept: there's no telling which
 	# placeholder it came from.
 	lines <- readLines(markdown_file, warn = FALSE)
-	# A broken block can't be cleared, so the marker inside it is filled again and the new block nests in the old one.
-	# clean_markdown(clear_draft = TRUE) stops on these. Here the file is still filled, as there's nothing to lose
-	# that isn't already in the input, but the user is told where to look.
+	# A broken block can't be cleared, so it's left as it is: the marker inside it isn't filled (see below).
+	# clean_markdown(clear_draft = TRUE) stops on these. Here the rest of the file is still filled, as nothing is
+	# lost, but the user is told where to look.
 	# A block with no marker is kept as it is (see below), so it's not a problem here
-	problems <- .draft_problems(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix, ignore = "no-placeholder")
+	problems <- .draft_problems(
+		lines,
+		placeholder_prefix,
+		draft_mode_prefix,
+		draft_mode_suffix,
+		ignore = "no-placeholder"
+	)
 	if (length(problems)) {
 		cli::cli_warn(
 			c(
@@ -555,7 +590,10 @@ replace_placeholders <- function(
 	for (id in ids) {
 		content <- code_content[[id]]
 		placeholder <- paste0(placeholder_prefix, id)
-		matches <- gregexpr(.placeholder_pattern(placeholder, exact = TRUE), text, perl = TRUE)
+		# A marker, [placeholder_x]{custom-style="..."}, is never filled. Markers left in the text belong to broken
+		# draft blocks, and filling one would nest a new block inside the old marker.
+		not_marker <- paste0("(?!(?<=\\[)", .regex_escape(placeholder), "\\]\\{custom-style=)")
+		matches <- gregexpr(paste0(not_marker, .placeholder_pattern(placeholder, exact = TRUE)), text, perl = TRUE)
 		n_matches <- sum(matches[[1]] > 0)
 		if (!n_matches) {
 			next
@@ -583,13 +621,11 @@ replace_placeholders <- function(
 		# style is what lets it be hidden in Word or shown.
 		style <- if (identical(marker_mode, "show")) placeholder_style_visible else placeholder_style_hidden
 		marker <- if (identical(marker_mode, "off")) "" else sprintf("[%s]{custom-style=\"%s\"}", placeholder, style)
-		replacements <- vapply(
-			filled$bodies,
+		replacements <- mapply(
 			.wrap_replacement,
-			character(1),
-			marker = marker,
-			output_mode = filled$mode,
-			draft_markers = draft_markers,
+			filled$bodies,
+			alone = .alone_on_line(text, matches[[1]]),
+			MoreArgs = list(marker = marker, output_mode = filled$mode, draft_markers = draft_markers),
 			USE.NAMES = FALSE
 		)
 

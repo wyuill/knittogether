@@ -23,7 +23,8 @@ run_workflow(
 
 \item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
 example \code{report_20261217_103000}. A folder with this name that already has files is refreshed, as for a
-round run again, with a warning if it held a different returned file.}
+round run again, with a warning if it held a different returned file. The report compares a named round with
+the round that started before it, named or not.}
 
 \item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
 \code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}. If

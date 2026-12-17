@@ -1,23 +1,19 @@
-test_that("markdown is split into folders with correct content (qmd = none)", {
+test_that("markdown is split into a folder per section, in the working folder or in output_dir (qmd = none)", {
 	tmp_dir <- withr::local_tempdir()
 	withr::local_dir(tmp_dir)
 	tmp_md <- withr::local_tempfile(fileext = ".md")
-
 	writeLines(c("# Heading 1", "", "Text1", "", "## subheading 1", "", "Text2", "", "# Heading 2", "", "Text3"), tmp_md)
+	expected <- list(c("# Heading 1", "", "Text1", "", "## subheading 1", "", "Text2", ""), c("# Heading 2", "", "Text3"))
 
-	out <- split_markdown(tmp_md, qmd = "none", landing = "none")
-
-	expect_length(out, 2)
-
-	expect_true(dir.exists("heading-1"))
-	expect_true(dir.exists("heading-2"))
-
-	md1 <- readLines("heading-1/output.md")
-	md2 <- readLines("heading-2/output.md")
-
-	expect_equal(md1, c("# Heading 1", "", "Text1", "", "## subheading 1", "", "Text2", ""))
-
-	expect_equal(md2, c("# Heading 2", "", "Text3"))
+	for (output_dir in list(NULL, "out")) {
+		out <- split_markdown(tmp_md, output_dir = output_dir, qmd = "none", landing = "none")
+		folder <- output_dir %||% "."
+		expect_identical(
+			normalizePath(out, winslash = "/"),
+			normalizePath(file.path(folder, c("heading-1", "heading-2"), "output.md"), winslash = "/")
+		)
+		expect_identical(lapply(out, readLines), expected)
+	}
 })
 
 test_that("qmd files are created with correct yaml and include", {
@@ -29,47 +25,43 @@ test_that("qmd files are created with correct yaml and include", {
 
 	split_markdown(tmp_md, qmd = "separate", landing = "none")
 
-	expect_true(file.exists("heading-1/index.qmd"))
-	expect_true(file.exists("heading-1/output.md"))
-
-	qmd1 <- readLines("heading-1/index.qmd")
-
-	expect_equal(qmd1, c("---", "title: \"Heading 1\"", "order: 1", "---", "", "{{< include output.md >}}"))
-
-	md1 <- readLines("heading-1/output.md")
-	expect_false(any(grepl("^# ", md1)))
+	expect_identical(
+		readLines("heading-1/index.qmd"),
+		c("---", "title: \"Heading 1\"", "order: 1", "---", "", "{{< include output.md >}}")
+	)
+	# The heading is the page title, so it's not repeated in the text
+	expect_identical(readLines("heading-1/output.md"), c("Text1", ""))
 })
 
-test_that("include paths are rewritten when qmd != none", {
+test_that("relative include paths are rewritten for each page's folder, and paths from the root are not", {
 	tmp_dir <- withr::local_tempdir()
 	withr::local_dir(tmp_dir)
-	tmp_md <- "report.md"
+	writeLines(c("# Heading 1", "{{< include includes/example.qmd >}}", "{{< include /from/root.qmd >}}"), "report.md")
 
-	writeLines(c("# Heading 1", "{{< include includes/example.qmd >}}"), tmp_md)
+	split_markdown("report.md", qmd = "separate", landing = "none")
+	expect_identical(
+		readLines("heading-1/output.md"),
+		c("{{< include ../includes/example.qmd >}}", "{{< include /from/root.qmd >}}")
+	)
 
-	split_markdown(tmp_md, qmd = "separate", landing = "none")
-
-	md <- readLines("heading-1/output.md")
-
-	expect_true(any(grepl("\\{\\{< include ../includes/example.qmd >\\}\\}", md)))
+	# One level further down with a single parent output_dir
+	split_markdown("report.md", output_dir = "pages", qmd = "separate", landing = "none")
+	expect_identical(
+		readLines("pages/heading-1/output.md"),
+		c("{{< include ../../includes/example.qmd >}}", "{{< include /from/root.qmd >}}")
+	)
 })
 
 test_that("markdown is embedded directly in index.qmd when qmd = embed", {
 	tmp_dir <- withr::local_tempdir()
 	withr::local_dir(tmp_dir)
 	tmp_md <- withr::local_tempfile(fileext = ".md")
-
 	writeLines(c("# Heading 1", "Text1"), tmp_md)
 
-	out <- split_markdown(tmp_md, qmd = "embed", landing = "none")
+	split_markdown(tmp_md, qmd = "embed", landing = "none")
 
-	expect_true(file.exists("heading-1/index.qmd"))
 	expect_false(file.exists("heading-1/output.md"))
-
-	qmd <- readLines("heading-1/index.qmd")
-
-	expect_true(any(grepl("Text1", qmd)))
-	expect_false(any(grepl("^# Heading", qmd)))
+	expect_identical(readLines("heading-1/index.qmd"), c("---", "title: \"Heading 1\"", "order: 1", "---", "", "Text1"))
 })
 
 test_that("error is thrown when no split headers are found", {
@@ -84,16 +76,6 @@ test_that("error is thrown when no split headers are found", {
 
 
 # Edge cases ----
-test_that("a single output_dir gives each section its own subfolder", {
-	tmp <- withr::local_tempdir()
-	md <- file.path(tmp, "doc.md")
-	writeLines(c("# Alpha", "", "a text", "# Beta", "", "b text"), md)
-	paths <- split_markdown(md, output_dir = file.path(tmp, "out"), qmd = "none", landing = "none")
-	expect_identical(readLines(file.path(tmp, "out", "alpha", "output.md")), c("# Alpha", "", "a text"))
-	expect_identical(readLines(file.path(tmp, "out", "beta", "output.md")), c("# Beta", "", "b text"))
-	expect_length(paths, 2L)
-})
-
 test_that("repeated headings get distinct folders", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
@@ -107,6 +89,8 @@ test_that("repeated headings get distinct folders", {
 test_that("a numbered folder name doesn't clash with a heading that already has it", {
 	expect_identical(.unique_slugs(c("Methods", "Methods", "Methods 2")), c("methods", "methods-2", "methods-2-2"))
 	expect_identical(.unique_slugs(c("Methods 2", "Methods", "Methods")), c("methods-2", "methods", "methods-3"))
+	# Accented letters are kept as plain letters rather than dropped
+	expect_identical(.unique_slugs(c("Résumé", "Über uns", "Ærø")), c("resume", "uber-uns", "aero"))
 })
 
 test_that("with landing = \"none\", content before the first split point is kept in a file, not dropped", {
@@ -137,17 +121,10 @@ test_that("a '# comment' inside a code chunk is not a split point", {
 	)
 	paths <- split_markdown("doc.md", qmd = "none", landing = "none")
 	expect_length(paths, 2)
-	expect_true(any(grepl("# a comment", readLines(paths[1]), fixed = TRUE)))
-})
-
-test_that("include paths account for a single parent output_dir", {
-	tmp <- withr::local_tempdir()
-	withr::local_dir(tmp)
-	writeLines(c("# Heading 1", "{{< include includes/example.qmd >}}", "{{< include /from/root.qmd >}}"), "doc.md")
-	split_markdown("doc.md", output_dir = "pages", qmd = "separate", landing = "none")
-	md <- readLines(file.path("pages", "heading-1", "output.md"))
-	expect_true(any(md == "{{< include ../../includes/example.qmd >}}"))
-	expect_true(any(md == "{{< include /from/root.qmd >}}"))
+	expect_identical(
+		readLines(paths[1]),
+		c("# Real section", "", "```{r}", "# a comment, not a heading", "x <- 1", "```", "")
+	)
 })
 
 # Landing page ----
@@ -392,6 +369,33 @@ test_that("repeated headings get -1, -2 identifiers, and explicit ids are used a
 	expect_identical(a$line, c(1L, 2L, 3L, 4L, 5L, 6L))
 })
 
+test_that("heading identifiers match the ones Pandoc itself makes", {
+	# Links between pages point at these, so they must agree with what Pandoc writes when the pages are rendered
+	skip_if_no_pandoc()
+	lines <- c(
+		"# Sub heading: details & more",
+		"# 2. Results (2024)",
+		"# Café Naïve",
+		"# 123",
+		"# !!!",
+		"# Already-hyphen_under.dot",
+		"# _under first",
+		"# A  double  space",
+		"# A - B",
+		"# *Emph* and [link](http://x)",
+		"# Summary",
+		"# Summary",
+		"# Summary-1",
+		"# Other {#custom .x}"
+	)
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(enc2utf8(lines), md, useBytes = TRUE)
+	html <- system2(pandoc_bin(), c("-f", "markdown", "-t", "html", shQuote(md)), stdout = TRUE)
+	Encoding(html) <- "UTF-8"
+	headings <- grep("^<h1", html, value = TRUE)
+	expect_identical(.document_anchors(lines)$id, sub('.*\\bid="([^"]*)".*', "\\1", headings))
+})
+
 # Setup ----
 test_that("an .R setup file is sourced at the top of every page", {
 	tmp <- withr::local_tempdir()
@@ -452,6 +456,19 @@ test_that("a renamed heading removes the old page's generated files", {
 	expect_false(dir.exists(file.path(out, "old-name")))
 	expect_true(file.exists(file.path(out, "new-name", "index.qmd")))
 	expect_identical(readLines(file.path(out, ".knittogether-split")), c("new-name", "kept"))
+})
+
+test_that("with output_dir = NULL, a renamed heading's old page is removed from the working directory", {
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+	writeLines(c("# Summary", "s", "# Old name", "x"), "doc.md")
+	split_markdown("doc.md", qmd = "separate")
+	expect_true(dir.exists("old-name"))
+
+	writeLines(c("# Summary", "s", "# New name", "x"), "doc.md")
+	expect_message(split_markdown("doc.md", qmd = "separate"), "no longer a page")
+	expect_false(dir.exists("old-name"))
+	expect_identical(readLines(".knittogether-split"), "new-name")
 })
 
 test_that("an old page folder holding other files is kept, with a warning", {

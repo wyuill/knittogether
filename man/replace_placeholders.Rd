@@ -94,7 +94,8 @@ DRAFT_CONTENT_END
 }\if{html}{\out{</div>}}
 
 An inline value's block goes on one line, \verb{DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END}, so it doesn't
-break the heading or table cell it sits in.
+break the heading or table cell it sits in. So does asis text whose placeholder shares its line with other text.
+Asis text whose placeholder is alone on its line is laid out like a chunk.
 
 When the document comes back from Word, the markers let \code{\link[=clean_markdown]{clean_markdown()}} turn the content back into its
 placeholder, ready to fill again. \code{vignette("knittogether")} explains this round trip.
@@ -105,7 +106,8 @@ is still filled, so fix the document and run again.
 
 A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
 into its placeholder, so you'll get a warning naming its line, as \code{\link[=check_markers]{check_markers()}} would. The file is still
-filled. A block with no marker isn't counted, because it's kept unchanged (see \code{draft_mode}). In a round with Word, \code{clean_markdown(clear_draft = TRUE)} stops on broken blocks before this point.
+filled. A block with no marker isn't counted, because it's kept unchanged (see \code{draft_mode}). In a round with Word,
+\code{clean_markdown(clear_draft = TRUE)} stops on broken blocks before this point.
 
 Placeholders are found anywhere in the file, including inside code chunks and inline code.
 }

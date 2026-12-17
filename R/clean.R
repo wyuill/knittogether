@@ -148,7 +148,11 @@ clean_markdown <- function(
 		# inside or outside them
 		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", placeholder_pattern, ")\u27E7?\\1(?![\\^~*])")
 		wrapped_span <- paste0(
-			"(?<![\\^~*])(", formatting, ")(\\[\\s*", placeholder_pattern, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])"
+			"(?<![\\^~*])(",
+			formatting,
+			")(\\[\\s*",
+			placeholder_pattern,
+			"\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])"
 		)
 		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
 		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
@@ -232,8 +236,13 @@ clean_markdown <- function(
 		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
 		# The marker is the first placeholder in a block, because replace_placeholders() writes it first
 		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
-		if (length(placeholder)) placeholder else if (keep_unmarked) block else ""
+		if (length(placeholder)) {
+			placeholder
+		} else if (keep_unmarked) {
+			block
+		} else {
+			""
+		}
 	})
 	.split_lines(txt)
 }
-

@@ -162,7 +162,7 @@ accessibility_scan <- function(lines, output = NULL) {
 	fail_alt <- !in_figure & .is_generic_text(.attr_value(tags, "alt"))
 	bad <- fail_caption | fail_alt
 	issue <- ifelse(fail_caption[bad], "missing-or-generic-caption", "missing-or-generic-alt")
-	.problem_rows("image-html", line_at(locs[bad, 1]), issue, tags[bad])
+	.problem_rows("image-html", line_at(locs[bad, 1]), issue, tags[bad], src = .attr_value(tags[bad], "src"))
 }
 
 #' Markdown tables without a descriptive caption (internal)

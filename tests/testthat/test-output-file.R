@@ -1,23 +1,14 @@
-test_that("clean_markdown() writes to output_file and leaves the input unchanged", {
+test_that("clean_markdown() writes to output_file, leaving the input, and won't replace it with overwrite = FALSE", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "in.md")
 	output <- file.path(tmp, "out.md")
-	writeLines(c("Text [placeholder_a]{custom-style=\"PlaceholderMarker\"} end"), input)
-	before <- readLines(input)
+	writeLines("Text [placeholder_a]{custom-style=\"PlaceholderMarker\"} end", input)
 
-	clean_markdown(input, clear_placeholder_styling = TRUE, output_file = output)
-
-	expect_identical(readLines(input), before)
+	clean_markdown(input, output_file = output)
+	expect_identical(readLines(input), "Text [placeholder_a]{custom-style=\"PlaceholderMarker\"} end")
 	expect_identical(readLines(output), "Text placeholder_a end")
-})
 
-test_that("clean_markdown() with overwrite = FALSE refuses to write over an existing file", {
-	tmp <- withr::local_tempdir()
-	input <- file.path(tmp, "in.md")
-	output <- file.path(tmp, "out.md")
-	writeLines("a", input)
 	writeLines("keep me", output)
-
 	expect_error(
 		clean_markdown(input, output_file = output, overwrite = FALSE),
 		"overwrite = FALSE",
@@ -26,44 +17,28 @@ test_that("clean_markdown() with overwrite = FALSE refuses to write over an exis
 	expect_identical(readLines(output), "keep me")
 })
 
-test_that("replace_placeholders() writes to output_file and leaves the input unchanged", {
+test_that("replace_placeholders() writes to output_file, leaving the input, and won't replace it if told not to", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "in.md")
 	output <- file.path(tmp, "filled.md")
 	writeLines("Total: placeholder_total", input)
-	before <- readLines(input)
-
-	replace_placeholders(
-		input,
-		code_content = list(total = "42"),
-		draft_mode = FALSE,
-		marker_mode = "off",
-		output_file = output
-	)
-
-	expect_identical(readLines(input), before)
-	expect_identical(readLines(output), "Total: 42")
-})
-
-test_that("replace_placeholders() with overwrite = FALSE refuses to write over an existing output", {
-	tmp <- withr::local_tempdir()
-	input <- file.path(tmp, "in.md")
-	output <- file.path(tmp, "filled.md")
-	writeLines("Total: placeholder_total", input)
-	writeLines("keep me", output)
-
-	expect_error(
+	fill <- function(overwrite = TRUE) {
 		replace_placeholders(
 			input,
 			code_content = list(total = "42"),
 			draft_mode = FALSE,
 			marker_mode = "off",
 			output_file = output,
-			overwrite = FALSE
-		),
-		"overwrite = FALSE",
-		class = "knittogether_error"
-	)
+			overwrite = overwrite
+		)
+	}
+
+	fill()
+	expect_identical(readLines(input), "Total: placeholder_total")
+	expect_identical(readLines(output), "Total: 42")
+
+	writeLines("keep me", output)
+	expect_error(fill(overwrite = FALSE), "overwrite = FALSE", class = "knittogether_error")
 	expect_identical(readLines(output), "keep me")
 })
 

@@ -29,10 +29,10 @@
 #' When Quarto renders the site, each page runs in its own R session. So filled code chunks need their data loaded
 #' on every page. Give `setup` a file that does this, and it's added to the top of each page.
 #'
-#' When `output_dir` is one folder, `split_markdown()` lists the page folders it made in a file called
-#' `.knittogether-split` inside it. If a later run no longer makes one of them, because a heading was renamed or
-#' removed, the files `split_markdown()` wrote there are deleted. Otherwise the old page would stay in the site's
-#' navigation. Any other files in that folder are left alone, with a warning.
+#' When `output_dir` is one folder, or `NULL` for the working directory, `split_markdown()` lists the page folders it
+#' made in a file called `.knittogether-split` inside it. If a later run no longer makes one of them, because a
+#' heading was renamed or removed, the files `split_markdown()` wrote there are deleted. Otherwise the old page would
+#' stay in the site's navigation. Any other files in that folder are left alone, with a warning.
 #'
 #' @param markdown_file
 #'   Path to the Markdown file to split.
@@ -198,9 +198,10 @@ split_markdown <- function(
 
 	# A renamed or removed heading leaves its old folder behind, still listed in the site's navigation. The manifest
 	# records the folders made, so the next run can remove ones it no longer makes. It's only kept for one output
-	# folder holding all the pages: with a folder per page given by the user, there's no one place to look.
-	if (!is.null(output_dir) && length(output_dir) == 1) {
-		.update_split_manifest(output_dir, slugs)
+	# folder holding all the pages (NULL is the working directory): with a folder per page given by the user, there's
+	# no one place to look.
+	if (length(output_dir) <= 1) {
+		.update_split_manifest(output_dir %||% ".", slugs)
 	}
 
 	c(preamble_path, page_files)
@@ -357,7 +358,8 @@ split_markdown <- function(
 #' @keywords internal
 #' @noRd
 .unique_slugs <- function(x) {
-	slugs <- gsub("[^a-z0-9]+", "-", tolower(x))
+	# Accented letters become plain ones first, so "Résumé" gives "resume" rather than "r-sum"
+	slugs <- gsub("[^a-z0-9]+", "-", tolower(stringi::stri_trans_general(x, "Latin-ASCII")))
 	slugs <- gsub("(^-|-$)", "", slugs)
 	slugs[!nzchar(slugs)] <- "section"
 	# Two sections with the same heading would otherwise write into the same folder. A numbered name is checked against

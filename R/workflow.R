@@ -55,7 +55,8 @@
 #' @param round_name
 #'    Name for this round's folder. Defaults to `NULL`, which names it after `markdown_file` and the time, for
 #'    example `report_20261217_103000`. A folder with this name that already has files is refreshed, as for a
-#'    round run again, with a warning if it held a different returned file.
+#'    round run again, with a warning if it held a different returned file. The report compares a named round with
+#'    the round that started before it, named or not.
 #' @param render
 #'    Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
 #'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`. If
@@ -110,32 +111,35 @@ run_workflow <- function(
 		)
 	}
 
+	# These lists are read with [[ ]], never $: $ matches a partial name, so replace_args$output_file would return
+	# output_file_ext when only that was given
 	convert_args <- .args_for(convert_markdown, dots)
 	clean_args <- .args_for(clean_markdown, dots)
 	replace_args <- .args_for(replace_placeholders, dots)
 	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to, so a broken block stops the run
 	# before anything is filled around it
-	clean_args$clear_draft <- clean_args$clear_draft %||% TRUE
+	clean_args$clear_draft <- clean_args[["clear_draft"]] %||% TRUE
 	# Checked now rather than at step 3, so a mistake here stops the run before any file is written
-	if (!is.null(replace_args$code_content)) {
-		.check_code_content(replace_args$code_content)
+	if (!is.null(replace_args[["code_content"]])) {
+		.check_code_content(replace_args[["code_content"]])
 	}
 
 	# A folder as input means "the newest Word file in this folder", so the writer can save each version alongside
-	input <- convert_args$input_file
+	input <- convert_args[["input_file"]]
 	if (!is.null(input) && dir.exists(input)) {
 		convert_args$input_file <- latest_word_file(input, base_name = base_name)
 	}
 
 	# The file each step writes, which is the file the next step reads
 	markdown <- .arg_or_default(convert_args, "markdown_file", convert_markdown)
-	cleaned <- clean_args$output_file %||% markdown
-	filled <- .filled_path(cleaned, replace_args$output_file, replace_args$output_file_ext %||% "md")
+	cleaned <- clean_args[["output_file"]] %||% markdown
+	filled <- .filled_path(cleaned, replace_args[["output_file"]], replace_args[["output_file_ext"]] %||% "md")
 
 	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
 	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
 	# files the run will write exist yet, then let the steps update them.
-	if (isFALSE(dots$overwrite)) {
+	keep_files <- isFALSE(dots[["overwrite"]])
+	if (keep_files) {
 		lapply(unique(c(markdown, cleaned, filled)), check_overwrite, overwrite = FALSE)
 		convert_args$overwrite <- clean_args$overwrite <- replace_args$overwrite <- TRUE
 	}
@@ -143,13 +147,13 @@ run_workflow <- function(
 	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
 	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
 	round <- if (!is.null(rounds_dir)) {
-		.start_round(rounds_dir, round_name, markdown, convert_args$input_file, overwrite = !isFALSE(dots$overwrite))
+		.start_round(rounds_dir, round_name, markdown, convert_args[["input_file"]], overwrite = !keep_files)
 	}
 
 	# Step 1: convert writes markdown, which the later steps then read
 	convert_args$markdown_file <- markdown
 	do.call(convert_markdown, convert_args)
-	.save_stage(convert_args$input_file, round, "returned")
+	.save_stage(convert_args[["input_file"]], round, "returned")
 	.save_stage(markdown, round, "converted")
 	.save_media(.arg_or_default(convert_args, "media_base_dir", convert_markdown), round)
 

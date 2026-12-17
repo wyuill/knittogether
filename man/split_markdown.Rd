@@ -86,10 +86,10 @@ alone and listed in a message.
 When Quarto renders the site, each page runs in its own R session. So filled code chunks need their data loaded
 on every page. Give \code{setup} a file that does this, and it's added to the top of each page.
 
-When \code{output_dir} is one folder, \code{split_markdown()} lists the page folders it made in a file called
-\code{.knittogether-split} inside it. If a later run no longer makes one of them, because a heading was renamed or
-removed, the files \code{split_markdown()} wrote there are deleted. Otherwise the old page would stay in the site's
-navigation. Any other files in that folder are left alone, with a warning.
+When \code{output_dir} is one folder, or \code{NULL} for the working directory, \code{split_markdown()} lists the page folders it
+made in a file called \code{.knittogether-split} inside it. If a later run no longer makes one of them, because a
+heading was renamed or removed, the files \code{split_markdown()} wrote there are deleted. Otherwise the old page would
+stay in the site's navigation. Any other files in that folder are left alone, with a warning.
 }
 \examples{
 \dontrun{

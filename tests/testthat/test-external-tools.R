@@ -1,4 +1,3 @@
-
 test_that(".pandoc_version_at() reads the version of a real pandoc", {
 	v <- .pandoc_version_at(pandoc_bin())
 	expect_s3_class(v, "numeric_version")

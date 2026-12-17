@@ -46,12 +46,12 @@ test_that("a Word report is filled, split and rendered as a multi-page website",
 
 	# Fill it, then split it into the site. The source is named with a leading underscore so Quarto doesn't render it
 	# as a page of its own.
-	run_workflow(
+	suppressMessages(run_workflow(
 		input_file = "draft.docx",
 		markdown_file = "_report.md",
 		media_base_dir = ".",
 		code_content = list(total = "42")
-	)
+	))
 	writeLines("referred <- 42", "setup.R")
 	split_markdown("_report.md", output_dir = "report", qmd = "separate", setup = "setup.R")
 	writeLines(

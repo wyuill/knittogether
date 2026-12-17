@@ -80,17 +80,16 @@ NULL
 		round <- timestamped_path(file.path(parent, stem))
 	} else {
 		if (!is.character(round_name) || length(round_name) != 1L || !nzchar(round_name) || grepl("[/\\\\]", round_name)) {
-			cli::cli_abort(
-				"{.arg round_name} must be a single folder name, without slashes.",
-				class = "knittogether_error"
-			)
+			cli::cli_abort("{.arg round_name} must be a single folder name, without slashes.", class = "knittogether_error")
 		}
 		round <- file.path(parent, round_name)
 		if (dir.exists(round) && length(list.files(round, all.files = TRUE, no.. = TRUE))) {
 			if (!isTRUE(overwrite)) {
 				refuse(round, "already has files in it")
 			}
-			if (!.same_returned(round, returned_file)) {
+			# Only a folder that holds a returned file holds a round. Other files, such as your own notes, are left alone
+			# by .clear_round(), so there's nothing to warn about.
+			if (length(.kept_returned(round)) && !.same_returned(round, returned_file)) {
 				cli::cli_warn(
 					c(
 						"!" = "The round folder {.file {round}} holds a round for a different returned file. Its stages are replaced.",
@@ -126,11 +125,18 @@ NULL
 #' @return `FALSE` if either file is missing.
 #' @noRd
 .same_returned <- function(round, returned_file) {
-	kept <- list.files(round, pattern = paste0("^", .round_files$returned, "\\."), full.names = TRUE)
+	kept <- .kept_returned(round)
 	if (length(kept) != 1L || is.null(returned_file) || !file.exists(returned_file)) {
 		return(FALSE)
 	}
 	identical(rlang::hash_file(kept), rlang::hash_file(returned_file))
+}
+
+#' The copy of the writer's file kept in a round folder, `01_returned.docx` or `.pptx` (internal)
+#' @return Its path, or `character()` if the folder has none.
+#' @noRd
+.kept_returned <- function(round) {
+	list.files(round, pattern = paste0("^", .round_files$returned, "\\."), full.names = TRUE)
 }
 
 #' Timed round folders: their name, the Markdown file they're for (`stem`) and a sortable time (`key`) (internal)
@@ -145,10 +151,36 @@ NULL
 		stem = vapply(m, function(x) if (length(x)) x[2] else NA_character_, character(1)),
 		key = vapply(
 			m,
-			function(x) if (length(x)) paste0(x[3], "_", sprintf("%06d", if (nzchar(x[5])) as.integer(x[5]) else 1L)) else NA_character_,
+			function(x) {
+				if (length(x)) paste0(x[3], "_", sprintf("%06d", if (nzchar(x[5])) as.integer(x[5]) else 1L)) else NA_character_
+			},
 			character(1)
 		),
 		stringsAsFactors = FALSE
+	)
+}
+
+#' When each round started, in seconds, for ordering rounds named by time and by the user together (internal)
+#'
+#' A timed round's time is in its name, and a counter added in the same second puts it a little later. A round named
+#' by the user started when its copy of the writer's file was made: `file.copy()` doesn't keep the original's time.
+#'
+#' @param parent The folder holding the rounds.
+#' @param rounds The result of `.parse_round_names()`.
+#' @return A numeric vector, `NA` for a named round with no copy of the writer's file.
+#' @noRd
+.round_start <- function(parent, rounds) {
+	vapply(
+		seq_len(nrow(rounds)),
+		function(i) {
+			if (!is.na(rounds$key[i])) {
+				time <- as.numeric(as.POSIXct(substr(rounds$key[i], 1L, 15L), format = "%Y%m%d_%H%M%S"))
+				return(time + as.integer(substring(rounds$key[i], 17L)) * 1e-6)
+			}
+			returned <- .kept_returned(file.path(parent, rounds$name[i]))
+			if (length(returned)) as.numeric(file.mtime(returned[[1]])) else NA_real_
+		},
+		numeric(1)
 	)
 }
 
@@ -250,28 +282,39 @@ NULL
 
 #' Find the round before this one (internal)
 #'
-#' The previous round is the folder beside `round`, for the same Markdown file, with the latest time before this
-#' one. A round the user named themselves counts as the newest, and the one before it is the latest timed round in
-#' the folder, whichever Markdown file that was for. A folder holding the same returned file as `round` is part of
-#' the same round, not the one before, so it's skipped: comparing with it would compare the writer's file with
-#' output they were never sent.
+#' For a timed round, the previous round is the folder beside it, for the same Markdown file, with the latest time
+#' before this one.
+#'
+#' A round named with `round_name` has no time in its name, so the time it started is when its copy of the writer's
+#' file was made. Its previous round is the one beside it that started last before that, timed or named, whichever
+#' Markdown file it was for. A named round with no copy of the writer's file yet counts as the newest. Without this,
+#' a run of named rounds would never be compared with each other.
+#'
+#' A folder holding the same returned file as `round` is part of the same round, not the one before, so it's
+#' skipped: comparing with it would compare the writer's file with output they were never sent.
 #'
 #' @return The path to the previous round folder, or `NULL` if there isn't one.
 #' @noRd
 .previous_round <- function(round) {
-	siblings <- setdiff(basename(list.dirs(dirname(round), full.names = TRUE, recursive = FALSE)), basename(round))
+	parent <- dirname(round)
+	siblings <- setdiff(basename(list.dirs(parent, full.names = TRUE, recursive = FALSE)), basename(round))
 	if (!length(siblings)) {
 		return(NULL)
 	}
 	others <- .parse_round_names(siblings)
-	others <- others[!is.na(others$key), , drop = FALSE]
-
 	this <- .parse_round_names(basename(round))
 	if (!is.na(this$key)) {
-		others <- others[others$stem == this$stem & others$key < this$key, , drop = FALSE]
+		# Timed: only earlier timed rounds of the same document
+		others <- others[!is.na(others$key) & others$stem == this$stem & others$key < this$key, , drop = FALSE]
+		order_by <- order(others$key, decreasing = TRUE)
+	} else {
+		others$start <- .round_start(parent, others)
+		this_start <- .round_start(parent, this)
+		others <- others[!is.na(others$start) & others$start < (if (is.na(this_start)) Inf else this_start), , drop = FALSE]
+		order_by <- order(others$start, decreasing = TRUE)
 	}
-	returned <- list.files(round, pattern = paste0("^", .round_files$returned, "\\."), full.names = TRUE)
-	for (name in others$name[order(others$key, decreasing = TRUE)]) {
+	returned <- .kept_returned(round)
+	for (name in others$name[order_by]) {
 		candidate <- file.path(dirname(round), name)
 		if (length(returned) != 1L || !.same_returned(candidate, returned)) {
 			return(candidate)

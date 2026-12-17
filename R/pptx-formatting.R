@@ -263,7 +263,12 @@ pptx_col_end <- function() {
 #' @noRd
 .compose_attr_with_bg <- function(attr_inner, bg_path, overwrite = TRUE) {
 	bg_pattern <- "background-image\\s*=\\s*(['\"]).*?\\1"
-	bg_attr <- paste0("background-image='", bg_path, "'")
+	# Single quotes, unless the path has one in it (as in "Team's slides/blue.png"), which would end the value early
+	bg_attr <- if (grepl("'", bg_path, fixed = TRUE)) {
+		paste0("background-image=\"", gsub("([\"\\\\])", "\\\\\\1", bg_path), "\"")
+	} else {
+		paste0("background-image='", bg_path, "'")
+	}
 	if (grepl(bg_pattern, attr_inner, perl = TRUE)) {
 		return(if (overwrite) sub(bg_pattern, bg_attr, attr_inner, perl = TRUE) else attr_inner)
 	}
@@ -379,12 +384,12 @@ add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwr
 		cli::cli_abort("{.arg text} must be a single string.", class = "knittogether_error")
 	}
 
-	if (missing(bg_dir)) {
-		cli::cli_abort("You must supply {.arg bg_dir}.", class = "knittogether_error")
+	if (missing(bg) || !is.character(bg) || length(bg) != 1L) {
+		cli::cli_abort("{.arg bg} must be a single string, for example {.val blue}.", class = "knittogether_error")
 	}
 
-	if (!is.character(bg) || length(bg) != 1L) {
-		cli::cli_abort("{.arg bg} must be a single string, for example {.val blue}.", class = "knittogether_error")
+	if (missing(bg_dir)) {
+		cli::cli_abort("You must supply {.arg bg_dir}.", class = "knittogether_error")
 	}
 
 	bg_path <- .find_background(bg_dir, bg)

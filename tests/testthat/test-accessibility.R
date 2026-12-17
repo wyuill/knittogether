@@ -28,14 +28,14 @@ test_that("HTML image: inside figure with figcaption is OK; otherwise needs desc
 
 	df <- accessibility_scan(html)
 
-	expect_true(all(df$kind == "image-html"))
-	expect_true(any(grepl("img1.jpg", df$snippet)))
-	expect_true(any(grepl("img2.jpg", df$snippet)))
-	expect_true(any(grepl("img5.jpg", df$snippet)))
-	expect_true(any(grepl("img6.jpg", df$snippet)))
-
-	expect_false(any(grepl("img3.jpg", df$snippet)))
-	expect_false(any(grepl("img4.jpg", df$snippet)))
+	# img3 has descriptive alt text and img4 a descriptive caption, so neither is reported
+	expect_identical(df$kind, rep("image-html", 4))
+	expect_identical(df$line, c(2L, 3L, 6L, 7L))
+	expect_identical(df$src, c("img1.jpg", "img2.jpg", "img5.jpg", "img6.jpg"))
+	expect_identical(
+		df$issue,
+		c("missing-or-generic-alt", "missing-or-generic-alt", "missing-or-generic-caption", "missing-or-generic-caption")
+	)
 })
 
 testthat::test_that("Markdown table: missing or generic caption fails; descriptive caption passes", {

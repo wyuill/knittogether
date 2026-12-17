@@ -18,9 +18,15 @@ test_that("an identifier that only starts like a placeholder isn't matched insid
 
 test_that("an intact chunk block and an inline block are read with their marker and output", {
 	lines <- c(
-		"Total: DRAFT_CONTENT_START", marker("total"), "32", "DRAFT_CONTENT_END.",
+		"Total: DRAFT_CONTENT_START",
+		marker("total"),
+		"32",
+		"DRAFT_CONTENT_END.",
 		"",
-		"DRAFT_CONTENT_START", marker("plot"), "![Weight against mpg](media/image1.png){width=5in}", "DRAFT_CONTENT_END",
+		"DRAFT_CONTENT_START",
+		marker("plot"),
+		"![Weight against mpg](media/image1.png){width=5in}",
+		"DRAFT_CONTENT_END",
 		"",
 		paste("One line: DRAFT_CONTENT_START", marker("n"), "7 DRAFT_CONTENT_END")
 	)
@@ -45,8 +51,13 @@ test_that("each broken-block case from check_markers() is reported", {
 	expect_identical(no_end$problem, "start-without-end")
 
 	nested <- .parse_stage(c(
-		"DRAFT_CONTENT_START", marker("a"), "1",
-		"DRAFT_CONTENT_START", marker("b"), "2", "DRAFT_CONTENT_END"
+		"DRAFT_CONTENT_START",
+		marker("a"),
+		"1",
+		"DRAFT_CONTENT_START",
+		marker("b"),
+		"2",
+		"DRAFT_CONTENT_END"
 	))
 	# The second start is swallowed into the first block, and only its first placeholder is the marker
 	expect_identical(nested$token, c("placeholder_a", "placeholder_b"))
@@ -93,7 +104,10 @@ test_that("slide titles in converted PowerPoint give the heading path", {
 test_that("context is the text either side, the same whether the placeholder is bare or in a block", {
 	bare <- .parse_stage(c("The average was", "placeholder_mpg miles", "per gallon."))
 	filled <- .parse_stage(c(
-		"The average was DRAFT_CONTENT_START", marker("mpg"), "21.1", "DRAFT_CONTENT_END miles",
+		"The average was DRAFT_CONTENT_START",
+		marker("mpg"),
+		"21.1",
+		"DRAFT_CONTENT_END miles",
 		"per gallon."
 	))
 	expect_identical(bare$context_before, "The average was")
@@ -104,7 +118,12 @@ test_that("context is the text either side, the same whether the placeholder is 
 
 test_that("a neighbouring block's output doesn't change the context", {
 	one <- .parse_stage(c("Before DRAFT_CONTENT_START", marker("a"), "1", "DRAFT_CONTENT_END then placeholder_b after."))
-	two <- .parse_stage(c("Before DRAFT_CONTENT_START", marker("a"), "a much longer output", "DRAFT_CONTENT_END then placeholder_b after."))
+	two <- .parse_stage(c(
+		"Before DRAFT_CONTENT_START",
+		marker("a"),
+		"a much longer output",
+		"DRAFT_CONTENT_END then placeholder_b after."
+	))
 	expect_identical(one$context_before[2], two$context_before[2])
 	expect_identical(one$context_before[2], "Before placeholder_a then")
 })
@@ -139,12 +158,18 @@ test_that("the image picked up is the one inside the block", {
 	res <- .parse_stage(c(
 		"![outside](media/outside.png)",
 		"",
-		"DRAFT_CONTENT_START", marker("plot"), "![inside](<media/with space.png>)", "DRAFT_CONTENT_END"
+		"DRAFT_CONTENT_START",
+		marker("plot"),
+		"![inside](<media/with space.png>)",
+		"DRAFT_CONTENT_END"
 	))
 	expect_identical(res$image, "media/with space.png")
 	res <- .parse_stage(c(
 		"![outside](media/outside.png) placeholder_bare",
-		"DRAFT_CONTENT_START", marker("plot"), "![inside](media/inside.png)", "DRAFT_CONTENT_END"
+		"DRAFT_CONTENT_START",
+		marker("plot"),
+		"![inside](media/inside.png)",
+		"DRAFT_CONTENT_END"
 	))
 	expect_identical(res$image, c(NA, "media/inside.png"))
 })

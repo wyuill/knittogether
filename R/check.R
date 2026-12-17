@@ -61,7 +61,7 @@ check_markers <- function(
 	blocks <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
 	block_issues <- strsplit(blocks$problem, "; ", fixed = TRUE)
 	issues <- data.frame(
-		line = rep(blocks$line, lengths(block_issues)),
+		line = as.integer(rep(blocks$line, lengths(block_issues))),
 		issue = as.character(unlist(block_issues)),
 		stringsAsFactors = FALSE
 	)
@@ -167,10 +167,6 @@ diff_drafts <- function(
 	alone <- trimws(lines[hits]) == placeholder
 	hits <- hits[!alone]
 
-	where <- ifelse(
-		.is_heading_line(lines)[hits],
-		"heading",
-		ifelse(grepl("^\\s*[|+]", lines[hits]), "table", "text")
-	)
+	where <- ifelse(.is_heading_line(lines)[hits], "heading", ifelse(grepl("^\\s*[|+]", lines[hits]), "table", "text"))
 	data.frame(line = hits, where = where, snippet = substr(lines[hits], 1, 120), stringsAsFactors = FALSE)
 }

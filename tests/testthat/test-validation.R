@@ -12,7 +12,9 @@ make_round <- function(parent, name, returned = doc(block("total", "42")), rende
 	writeLines(returned, file.path(round, "02_converted.md"))
 	writeLines(doc("placeholder_total"), file.path(round, "03_cleaned.md"))
 	writeLines(doc(block("total", "`r n`")), file.path(round, "04_filled.md"))
-	if (!is.null(rendered)) writeLines(rendered, file.path(round, "05_rendered.md"))
+	if (!is.null(rendered)) {
+		writeLines(rendered, file.path(round, "05_rendered.md"))
+	}
 	round
 }
 content <- placeholder_map(scalars = list(total = 42))
@@ -20,13 +22,30 @@ content <- placeholder_map(scalars = list(total = 42))
 test_that("the CSV has one row per placeholder and stage, with the expected columns", {
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "report_20261217_100000")
-	expect_message(report <- validation_report(content, round_dir = round, html_file = NULL), "1 placeholder checked, no problems")
+	expect_message(
+		report <- validation_report(content, round_dir = round, html_file = NULL),
+		"1 placeholder checked, no problems"
+	)
 
 	csv <- utils::read.csv(file.path(round, "report.csv"), stringsAsFactors = FALSE)
 	expect_identical(
 		names(csv),
-		c("time", "placeholder", "id", "occurrence", "stage", "status", "description", "value", "location",
-			"context_before", "context_after", "fingerprint", "code_hash", "notes")
+		c(
+			"time",
+			"placeholder",
+			"id",
+			"occurrence",
+			"stage",
+			"status",
+			"description",
+			"value",
+			"location",
+			"context_before",
+			"context_after",
+			"fingerprint",
+			"code_hash",
+			"notes"
+		)
 	)
 	expect_identical(csv$stage, c("code", "returned", "cleaned", "filled", "rendered"))
 	expect_identical(csv$status, rep("ok", 5))
@@ -34,12 +53,28 @@ test_that("the CSV has one row per placeholder and stage, with the expected colu
 	expect_identical(report$placeholder, "total")
 })
 
+test_that("the summary counts broken draft blocks apart from placeholders", {
+	dir <- withr::local_tempdir()
+	returned <- c(
+		doc(block("total", "42")),
+		"",
+		"DRAFT_CONTENT_START",
+		"A block whose marker was deleted",
+		"DRAFT_CONTENT_END"
+	)
+	round <- make_round(dir, "report_20261217_100000", returned = returned)
+	expect_message(
+		validation_report(content, round_dir = round, html_file = NULL),
+		"1 placeholder and 1 broken draft block checked: 1 with problems"
+	)
+})
+
 test_that("each run is added to the CSV, so it keeps a history", {
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "report_20261217_100000")
-	validation_report(content, round_dir = round, html_file = NULL)
+	suppressMessages(validation_report(content, round_dir = round, html_file = NULL))
 	Sys.sleep(0.01)
-	validation_report(placeholder_map(scalars = list(total = 43)), round_dir = round, html_file = NULL)
+	suppressMessages(validation_report(placeholder_map(scalars = list(total = 43)), round_dir = round, html_file = NULL))
 
 	csv <- utils::read.csv(file.path(round, "report.csv"), stringsAsFactors = FALSE)
 	expect_identical(length(unique(csv$time)), 2L)
@@ -53,7 +88,7 @@ test_that("an existing CSV with other columns is moved aside", {
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "r")
 	utils::write.csv(data.frame(bad_col = "x"), file.path(round, "report.csv"), row.names = FALSE)
-	expect_warning(validation_report(content, round_dir = round, html_file = NULL), "different columns")
+	expect_warning(suppressMessages(validation_report(content, round_dir = round, html_file = NULL)), "different columns")
 	expect_true(file.exists(file.path(round, "report.csv.bak")))
 	expect_identical(names(utils::read.csv(file.path(round, "report.csv")))[1], "time")
 })
@@ -62,7 +97,7 @@ test_that("the previous round is found next to the round, and used to tell what 
 	dir <- withr::local_tempdir()
 	make_round(dir, "report_20261217_100000")
 	round2 <- make_round(dir, "report_20261217_110000", returned = doc("nothing"), rendered = NULL)
-	report <- validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL)
+	report <- suppressMessages(validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL))
 	expect_identical(report$returned_status, "problem")
 	expect_match(report$notes, "missing: it was between \"Results The total was\"", fixed = TRUE)
 	expect_identical(report$rendered_status, "not_run")
@@ -72,7 +107,7 @@ test_that("the previous round's filled Markdown is used when it has no rendered 
 	dir <- withr::local_tempdir()
 	make_round(dir, "report_20261217_100000", rendered = NULL)
 	round2 <- make_round(dir, "report_20261217_110000", returned = doc(block("total", "changed in Word")))
-	report <- validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL)
+	report <- suppressMessages(validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL))
 	# Placement is still checked, but outputs can't be compared with code
 	expect_identical(report$returned_status, "ok")
 })
@@ -83,7 +118,7 @@ test_that("stage files can be given without a round folder, and nothing is writt
 	filled <- file.path(dir, "filled.md")
 	writeLines(c(doc("placeholder_total"), "And placeholder_mystery."), cleaned)
 	writeLines(c(doc(block("total", "`r n`")), "And placeholder_mystery."), filled)
-	report <- validation_report(content, cleaned = cleaned, filled = filled)
+	report <- suppressMessages(validation_report(content, cleaned = cleaned, filled = filled))
 	expect_identical(report$id, c("total", "mystery"))
 	expect_identical(report$filled_status, c("ok", "problem"))
 	expect_identical(report$returned_status, c("not_run", "not_run"))
@@ -92,7 +127,11 @@ test_that("stage files can be given without a round folder, and nothing is writt
 
 test_that("a missing stage file or round folder is an error", {
 	expect_error(validation_report(content, filled = "nope.md"), "File not found", class = "knittogether_error")
-	expect_error(validation_report(content, round_dir = "no_such_round"), "Round folder not found", class = "knittogether_error")
+	expect_error(
+		validation_report(content, round_dir = "no_such_round"),
+		"Round folder not found",
+		class = "knittogether_error"
+	)
 	expect_error(validation_report(list(1)), "named list", class = "knittogether_error")
 })
 
@@ -105,14 +144,23 @@ test_that("the report table is stable", {
 		returned = c(doc(block("total", "42")), "", "Unknown placeholder_mystery here."),
 		rendered = doc(block("total", "43"))
 	)
-	report <- validation_report(
+	report <- suppressMessages(validation_report(
 		placeholder_map(scalars = list(total = 42, unused = 1)),
 		round_dir = round2,
 		csv_file = NULL,
 		html_file = NULL
-	)
-	shown <- report[, c("placeholder", "code_status", "returned_status", "cleaned_status", "filled_status",
-		"rendered_status", "value", "location", "notes")]
+	))
+	shown <- report[, c(
+		"placeholder",
+		"code_status",
+		"returned_status",
+		"cleaned_status",
+		"filled_status",
+		"rendered_status",
+		"value",
+		"location",
+		"notes"
+	)]
 	expect_snapshot(print(shown, right = FALSE))
 })
 
@@ -122,7 +170,7 @@ test_that("the HTML report is written as a table", {
 	skip_if_not_installed("htmlwidgets")
 	dir <- withr::local_tempdir()
 	round <- make_round(dir, "r")
-	validation_report(content, round_dir = round)
+	suppressMessages(validation_report(content, round_dir = round))
 
 	html <- file.path(round, "report.html")
 	expect_true(file.exists(html))
@@ -139,7 +187,7 @@ test_that("a rendered .docx in the round folder is converted for the report", {
 	writeLines(doc(block("total", "42")), md)
 	run_pandoc(c(shQuote(md), "-o", shQuote(file.path(round, "05_rendered.docx"))))
 
-	report <- validation_report(content, round_dir = round, csv_file = NULL, html_file = NULL)
+	report <- suppressMessages(validation_report(content, round_dir = round, csv_file = NULL, html_file = NULL))
 	expect_true(file.exists(file.path(round, "05_rendered.md")))
 	expect_identical(report$rendered_status, "ok")
 	expect_identical(report$value, "42")
@@ -163,7 +211,8 @@ test_that("replace_placeholders(validation_path = ) reports what was filled", {
 	writeLines(c("Total: placeholder_total", "", "Unknown: placeholder_mystery"), md)
 	map <- placeholder_map(scalars = list(total = 42, unused = 1))
 
-	replace_placeholders(md, code_content = map, validation_path = file.path(dir, "validation"), html_file = NULL)
+	validation <- file.path(dir, "validation")
+	suppressMessages(replace_placeholders(md, code_content = map, validation_path = validation, html_file = NULL))
 
 	csv <- utils::read.csv(file.path(dir, "validation", "report.csv"), stringsAsFactors = FALSE)
 	status <- function(id, s) csv$status[csv$id %in% id & csv$stage == s]
@@ -177,13 +226,13 @@ test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL",
 	dir <- withr::local_tempdir()
 	md <- file.path(dir, "doc.md")
 	writeLines("Total: placeholder_total", md)
-	expect_no_error(replace_placeholders(
+	expect_no_error(suppressMessages(replace_placeholders(
 		md,
 		code_content = placeholder_map(scalars = list(total = 42)),
 		validation_path = file.path(dir, "validation"),
 		log_file = NULL,
 		html_file = NULL
-	))
+	)))
 	expect_false(file.exists(file.path(dir, "validation", "report.csv")))
 })
 
@@ -195,24 +244,24 @@ test_that("run_workflow() makes the report in the round folder", {
 		},
 		.package = "knittogether"
 	)
-	run_workflow(
+	suppressMessages(run_workflow(
 		input_file = file.path(dir, "draft.docx"),
 		markdown_file = file.path(dir, "work.md"),
 		code_content = content,
 		round_name = "r1"
-	)
+	))
 	csv <- utils::read.csv(file.path(dir, "_rounds", "r1", "report.csv"), stringsAsFactors = FALSE)
 	expect_identical(csv$status[csv$stage == "filled"], "ok")
 	# The tests set the knittogether.report option to "csv", so no HTML is made
 	expect_false(file.exists(file.path(dir, "_rounds", "r1", "report.html")))
 
-	run_workflow(
+	suppressMessages(run_workflow(
 		input_file = file.path(dir, "draft.docx"),
 		markdown_file = file.path(dir, "work.md"),
 		code_content = content,
 		round_name = "r2",
 		report = "none"
-	)
+	))
 	expect_false(file.exists(file.path(dir, "_rounds", "r2", "report.csv")))
 })
 
@@ -222,9 +271,13 @@ test_that("a filled file given as previous isn't compared for output", {
 	returned <- file.path(dir, "returned.md")
 	writeLines(doc(block("total", "`r nrow(mtcars)`")), filled)
 	writeLines(doc(block("total", "32")), returned)
-	report <- suppressMessages(
-		validation_report(content, returned = returned, previous = filled, csv_file = NULL, html_file = NULL)
-	)
+	report <- suppressMessages(validation_report(
+		content,
+		returned = returned,
+		previous = filled,
+		csv_file = NULL,
+		html_file = NULL
+	))
 	expect_identical(report$returned_status, "ok")
 })
 

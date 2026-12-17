@@ -66,7 +66,21 @@ test_that("a grid table reflowed by Pandoc gives the same fingerprint", {
 	)
 	changed <- sub("21 ", "22 ", wide)
 	expect_identical(.fingerprint(paste(narrow, collapse = "\n"))$hash, .fingerprint(paste(wide, collapse = "\n"))$hash)
-	expect_false(identical(.fingerprint(paste(wide, collapse = "\n"))$hash, .fingerprint(paste(changed, collapse = "\n"))$hash))
+	expect_false(identical(
+		.fingerprint(paste(wide, collapse = "\n"))$hash,
+		.fingerprint(paste(changed, collapse = "\n"))$hash
+	))
+})
+
+test_that("a simple table written at another page width gives the same fingerprint", {
+	# Pandoc writes most tables from Word this way, with rules as long as the page is wide
+	at_width <- function(n) {
+		rule <- strrep("-", n)
+		c(rule, "  Car        mpg", paste(strrep("-", n %/% 2), strrep("-", n %/% 2)), "  Mazda      21.0", rule)
+	}
+	fp <- function(x) .fingerprint(paste(x, collapse = "\n"))$hash
+	expect_identical(fp(at_width(40)), fp(at_width(60)))
+	expect_false(identical(fp(at_width(40)), fp(sub("21.0", "22.8", at_width(40), fixed = TRUE))))
 })
 
 test_that(".parse_stage() fingerprints images in blocks, using base_dir", {
@@ -74,9 +88,15 @@ test_that(".parse_stage() fingerprints images in blocks, using base_dir", {
 	dir.create(file.path(dir, "media"))
 	file.copy(fixture("plot_a.png"), file.path(dir, "media", "image1.png"))
 	lines <- c(
-		"DRAFT_CONTENT_START", "[placeholder_plot]{custom-style=\"PlaceholderMarker\"}", "![A plot](media/image1.png)", "DRAFT_CONTENT_END",
+		"DRAFT_CONTENT_START",
+		"[placeholder_plot]{custom-style=\"PlaceholderMarker\"}",
+		"![A plot](media/image1.png)",
+		"DRAFT_CONTENT_END",
 		"",
-		"DRAFT_CONTENT_START", "[placeholder_n]{custom-style=\"PlaceholderMarker\"}", "32", "DRAFT_CONTENT_END",
+		"DRAFT_CONTENT_START",
+		"[placeholder_n]{custom-style=\"PlaceholderMarker\"}",
+		"32",
+		"DRAFT_CONTENT_END",
 		"",
 		"A bare placeholder_x."
 	)

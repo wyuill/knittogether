@@ -6,7 +6,9 @@
 	resolved <- .resolve_pandoc("default")
 
 	if (resolved$ver < pandoc_min_version) {
-		pandoc_latest <- tryCatch(suppressWarnings(pandoc::pandoc_version("latest")), error = function(e) numeric_version("0"))
+		pandoc_latest <- tryCatch(suppressWarnings(pandoc::pandoc_version("latest")), error = function(e) {
+			numeric_version("0")
+		})
 		if (pandoc_latest < pandoc_min_version) {
 			cli::cli_inform(
 				c(

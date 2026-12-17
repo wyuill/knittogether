@@ -28,7 +28,6 @@ make_pptx_from_md <- function(md_text, target_pptx) {
 }
 
 
-
 # Errors (no Pandoc needed) ----
 
 test_that("convert errors when input file does not exist", {
@@ -54,19 +53,17 @@ test_that("convert errors for unsupported extension", {
 
 # Word ----
 
-test_that("convert returns an invisible named list and writes the markdown", {
+test_that("convert writes the markdown and returns where it put the files", {
 	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "shape.docx")
 	output <- file.path(tmp, "shape.md")
 	make_docx_from_md("Hello **world**", input)
 
-	result <- expect_invisible(convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL))
+	result <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
 
-	expect_named(result, c("markdown_file", "media_dir"))
-	expect_identical(result$markdown_file, output)
-	expect_null(result$media_dir)
-	expect_match(paste(readLines(output), collapse = " "), "Hello **world**", fixed = TRUE)
+	expect_identical(result, list(markdown_file = output, media_dir = NULL))
+	expect_identical(readLines(output), "Hello **world**")
 })
 
 test_that("convert works when the file names contain spaces", {
@@ -78,7 +75,7 @@ test_that("convert works when the file names contain spaces", {
 	make_docx_from_md("Hello **world**", input)
 
 	convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
-	expect_match(paste(readLines(output), collapse = " "), "Hello")
+	expect_identical(readLines(output), "Hello **world**")
 })
 
 test_that("media extraction works with a DOCX containing embedded images", {
@@ -91,8 +88,12 @@ test_that("media extraction works with a DOCX containing embedded images", {
 	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = tmp)
 
 	media_dir <- file.path(tmp, "media")
-	expect_true(length(list.files(media_dir, recursive = TRUE)) >= 1)
 	expect_equal(normalizePath(res$media_dir, mustWork = FALSE), normalizePath(media_dir, mustWork = FALSE))
+	# The one image is extracted, and the Markdown points to it
+	image <- list.files(media_dir, recursive = TRUE)
+	expect_length(image, 1L)
+	expect_match(image, "\\.png$")
+	expect_match(paste(readLines(output), collapse = "\n"), paste0("media/", image), fixed = TRUE)
 })
 
 test_that("pandoc_args reach pandoc", {
@@ -104,7 +105,9 @@ test_that("pandoc_args reach pandoc", {
 
 	wrapped <- file.path(tmp, "wrapped.md")
 	convert_markdown(input_file = input, markdown_file = wrapped)
+	# Pandoc wraps at 72 characters by default
 	expect_gt(length(readLines(wrapped)), 1)
+	expect_true(all(nchar(readLines(wrapped)) <= 72))
 
 	unwrapped <- file.path(tmp, "unwrapped.md")
 	convert_markdown(input_file = input, markdown_file = unwrapped, pandoc_args = "--wrap=none")

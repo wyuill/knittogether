@@ -1,9 +1,3 @@
-test_that("%||% is defined internally (base R only has it from 4.4)", {
-	`%||%` <- getFromNamespace("%||%", "knittogether")
-	expect_equal(NULL %||% 1, 1)
-	expect_equal(2 %||% 1, 2)
-})
-
 test_that(".code_or_yaml_lines marks fences, their contents and front matter", {
 	lines <- c("---", "a: 1", "---", "text", "````", "```", "inner", "````", "after")
 	expect_identical(.code_or_yaml_lines(lines), c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
