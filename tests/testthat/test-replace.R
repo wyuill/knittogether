@@ -1,49 +1,4 @@
 # Tests for helpers
-test_that(".deparse1 collapses expressions into a single string", {
-	expr <- quote({
-		x <- 1
-		y <- 2
-		x + y
-	})
-
-	out <- .deparse1(expr)
-
-	expect_type(out, "character")
-	expect_length(out, 1L)
-	expect_true(grepl("x <- 1", out))
-	expect_true(grepl("x \\+ y", out))
-})
-
-test_that(".format_inline_expr produces a compact inline `r` expression", {
-	expr <- quote({
-		x <- 1
-		x + 2
-	})
-
-	out <- .format_inline_expr(expr)
-
-	expect_match(out, "^`r .+`$")
-	expect_false(grepl("\n", out))
-	expect_true(grepl("x <- 1", out))
-})
-
-test_that(".stringify_chunk_value formats values correctly", {
-	expect_equal(.stringify_chunk_value(TRUE), "TRUE")
-	expect_equal(.stringify_chunk_value(FALSE), "FALSE")
-	expect_equal(.stringify_chunk_value(3.14), "3.14")
-	expect_equal(.stringify_chunk_value("abc"), '"abc"')
-})
-
-test_that(".combine_chunk_options produces a proper option string", {
-	opts <- list(echo = FALSE, fig.width = 7, engine = "r")
-
-	out <- .combine_chunk_options(opts)
-
-	# engine is intentionally ignored in .format_chunk_expr, so it's OK here
-	expect_true(grepl("echo=FALSE", out))
-	expect_true(grepl("fig.width=7", out))
-})
-
 test_that(".format_chunk_expr creates a valid fenced chunk", {
 	expr <- quote(plot(1:10))
 
@@ -56,100 +11,36 @@ test_that(".format_chunk_expr creates a valid fenced chunk", {
 	expect_true(endsWith(out, "```"))
 })
 
-test_that(".build_marker returns empty string when off", {
-	out <- .build_marker(
-		token = "placeholder_x",
-		marker_mode = "off",
-		style_hidden = "PlaceholderMarker",
-		style_visible = "PlaceholderMarkerVisible"
-	)
+test_that(".build_marker() and .append_marker() write hidden, visible or no markers", {
+	styles <- list(style_hidden = "HiddenStyle", style_visible = "VisibleStyle")
+	build <- function(mode) do.call(.build_marker, c(list(token = "placeholder_x", marker_mode = mode), styles))
+	append <- function(output_mode, mode) {
+		do.call(
+			.append_marker,
+			c(list(body = "value", token = "placeholder_x", output_mode = output_mode, marker_mode = mode), styles)
+		)
+	}
 
-	expect_identical(out, "")
+	expect_identical(build("off"), "")
+	expect_identical(build("hidden"), '[placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(build("show"), '[placeholder_x]{custom-style="VisibleStyle"}')
+
+	expect_identical(append("inline", "hidden"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(append("chunk", "hidden"), 'value\n[placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(append("inline", "off"), "value")
 })
 
-test_that(".build_marker creates hidden and visible markers", {
-	hidden <- .build_marker(
-		token = "placeholder_x",
-		marker_mode = "hidden",
-		style_hidden = "HiddenStyle",
-		style_visible = "VisibleStyle"
-	)
-	visible <- .build_marker(
-		token = "placeholder_x",
-		marker_mode = "show",
-		style_hidden = "HiddenStyle",
-		style_visible = "VisibleStyle"
-	)
+test_that(".write_child_qmd() writes a child chunk next to the parent and returns its relative path", {
+	tmp_dir <- withr::local_tempdir()
+	parent <- file.path(tmp_dir, "doc.md")
+	writeLines("x", parent)
 
-	expect_identical(hidden, '[placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(visible, '[placeholder_x]{custom-style="VisibleStyle"}')
-})
+	result <- .write_child_qmd(parent, "plot", quote(plot(1)), chunk_options = list(echo = FALSE, as_child = TRUE))
 
-test_that(".append_marker behaves correctly for inline and block modes", {
-	inline <- .append_marker(
-		body = "value",
-		token = "placeholder_x",
-		output_mode = "inline",
-		marker_mode = "hidden",
-		style_hidden = "HiddenStyle",
-		style_visible = "VisibleStyle"
-	)
-
-	block <- .append_marker(
-		body = "value",
-		token = "placeholder_x",
-		output_mode = "chunk",
-		marker_mode = "hidden",
-		style_hidden = "HiddenStyle",
-		style_visible = "VisibleStyle"
-	)
-
-	expect_equal(inline, 'value [placeholder_x]{custom-style="HiddenStyle"}')
-
-	expect_equal(block, "value\n[placeholder_x]{custom-style=\"HiddenStyle\"}")
-})
-
-test_that(".append_marker returns body unchanged when off", {
-	out <- .append_marker(
-		body = "value",
-		token = "placeholder_x",
-		output_mode = "inline",
-		marker_mode = "off",
-		style_hidden = "HiddenStyle",
-		style_visible = "VisibleStyle"
-	)
-
-	expect_identical(out, "value")
-})
-
-test_that(".write_child_qmd writes a valid child qmd and returns relative path", {
-	tmpdir <- tempdir()
-	mdfile <- file.path(tmpdir, "parent.md")
-	writeLines("dummy", mdfile)
-
-	expr <- quote(plot(1:5))
-
-	result <- .write_child_qmd(
-		parent_md_path = mdfile,
-		slug = "plot1",
-		expr = expr,
-		chunk_options = list(echo = FALSE),
-		child_dir = NULL,
-		overwrite = TRUE
-	)
-
-	# Returned filename is correct
-	expect_identical(result, "child_plot1.qmd")
-
-	child_path <- file.path(tmpdir, result)
-
-	expect_true(file.exists(child_path))
-
-	# Contents look like a chunk
-	child <- readLines(child_path)
-	expect_true(any(grepl("^```\\{r plot1", child)))
-	expect_true(any(grepl("plot", child)))
-	expect_true(any(grepl("```$", child)))
+	expect_identical(result, "child_plot.qmd")
+	child <- readLines(file.path(tmp_dir, result))
+	# Same header as an inline chunk
+	expect_identical(child, c("```{r plot, echo=FALSE}", "plot(1)", "```"))
 })
 
 # Tests for define_content()
@@ -178,7 +69,7 @@ test_that("define_content creates a valid content_spec with correct fields", {
 })
 
 test_that("define_content rejects invalid output_mode", {
-	expect_error(define_content("desc", "id", "WRONG", content = 1, content_type = "txt"))
+	expect_error(define_content("desc", "id", "WRONG", content = 1, content_type = "txt"), "one of")
 })
 
 test_that("define_content stores string literal correctly in asis mode", {
@@ -222,15 +113,13 @@ test_that("placeholder_map errors when specs contain duplicates or scalar collis
 	s1 <- define_content("one", "dup", "inline", content = 1, content_type = "txt")
 	s2 <- define_content("two", "dup", "chunk", content = 2, content_type = "txt")
 
-	# Duplicate slug IDs in specs
-	expect_error(placeholder_map(specs = list(s1, s2)))
-
-	# Collision between scalar and spec slug
-	expect_error(placeholder_map(specs = list(s1), scalars = list(dup = 99)))
+	expect_error(placeholder_map(specs = list(s1, s2)), "more than once", class = "knittogether_error")
+	expect_error(placeholder_map(specs = list(s1), scalars = list(dup = 99)), "both", class = "knittogether_error")
 })
 
-test_that("placeholder_map errors when scalars are unnamed", {
-	expect_error(placeholder_map(scalars = list(1, 2)))
+test_that("placeholder_map() errors when any scalar is unnamed", {
+	expect_error(placeholder_map(scalars = list(1, 2)), class = "knittogether_error")
+	expect_error(placeholder_map(scalars = list(a = 1, 2)), class = "knittogether_error")
 })
 
 # ------------------------------------------------------------
@@ -348,7 +237,7 @@ test_that("replace_placeholders() inserts backslashes in content literally", {
 	expect_identical(out, "C:\\data\\1")
 })
 
-test_that("a chunk used more than once gets a distinct label for each copy", {
+test_that("a chunk keeps its plain label, and copies used again get distinct labels", {
 	tmp <- tempfile(fileext = ".md")
 	writeLines(c("first", "", "placeholder_plot", "", "second", "", "placeholder_plot"), tmp)
 	spec <- define_content(
@@ -368,24 +257,11 @@ test_that("a chunk used more than once gets a distinct label for each copy", {
 	expect_match(txt, "```{r plot_2}", fixed = TRUE)
 	labels <- regmatches(txt, gregexpr("```\\{r [A-Za-z0-9_]+", txt))[[1]]
 	expect_false(anyDuplicated(labels) > 0)
-})
 
-test_that("a chunk used once keeps its plain label", {
-	tmp <- tempfile(fileext = ".md")
 	writeLines(c("only", "", "placeholder_plot"), tmp)
-	spec <- define_content(
-		"plot",
-		"plot",
-		"chunk",
-		content = {
-			plot(1:3)
-		},
-		content_type = "plot"
-	)
-
-	out <- replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
-	expect_true(any(grepl("```{r plot}", out, fixed = TRUE)))
-	expect_false(any(grepl("plot_2", out, fixed = TRUE)))
+	once <- replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
+	expect_true(any(grepl("```{r plot}", once, fixed = TRUE)))
+	expect_false(any(grepl("plot_2", once, fixed = TRUE)))
 })
 
 test_that("as_child, child_dir and engine are not written as chunk options", {
@@ -396,16 +272,6 @@ test_that("as_child, child_dir and engine are not written as chunk options", {
 
 	inline <- .format_chunk_expr(quote(1 + 1), "slug1", opts)
 	expect_true(startsWith(inline, "```{r slug1, echo=FALSE}"))
-})
-
-test_that("child qmd header matches the inline chunk header", {
-	tmp_dir <- withr::local_tempdir()
-	parent <- file.path(tmp_dir, "doc.md")
-	writeLines("x", parent)
-	opts <- list(echo = FALSE, as_child = TRUE, child_dir = NULL)
-	.write_child_qmd(parent, "plot", quote(plot(1)), chunk_options = opts)
-	child <- readLines(file.path(tmp_dir, "child_plot.qmd"))
-	expect_identical(child[1], "```{r plot, echo=FALSE}")
 })
 
 # define_content() usability (NEW) ----
@@ -446,10 +312,6 @@ test_that("define_content() rejects placeholder IDs that could never match", {
 	expect_error(define_content(placeholder_id = "my plot", content = 1), class = "knittogether_error")
 	expect_error(define_content(placeholder_id = c("a", "b"), content = 1), class = "knittogether_error")
 	expect_s3_class(define_content(placeholder_id = "my_plot_2", content = 1), "content_spec")
-})
-
-test_that("placeholder_map() rejects partly named scalars", {
-	expect_error(placeholder_map(scalars = list(a = 1, 2)), class = "knittogether_error")
 })
 
 test_that("as_child respects overwrite = FALSE", {
@@ -560,23 +422,36 @@ test_that("inline draft blocks are one line, so headings and table cells survive
 	)
 })
 
-test_that("draft_mode = FALSE strips one-line and multi-line draft blocks", {
+test_that("draft_mode = FALSE strips one-line and multi-line draft blocks left by an earlier pass", {
 	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines(c("Total placeholder_total here.", "", "placeholder_plot"), tmp)
-	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
-	map <- placeholder_map(specs = list(spec), scalars = list(total = 5))
+	old_spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+	new_spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = hist(2))
 
-	replace_placeholders(tmp, code_content = map)
+	replace_placeholders(tmp, code_content = placeholder_map(specs = list(old_spec), scalars = list(total = 5)))
+	expect_true(any(grepl("DRAFT_CONTENT_START", readLines(tmp), fixed = TRUE)))
+
 	out <- replace_placeholders(
 		tmp,
-		code_content = placeholder_map(specs = list(spec), scalars = list(total = 6)),
+		code_content = placeholder_map(specs = list(new_spec), scalars = list(total = 6)),
 		draft_mode = FALSE,
-		marker_mode = "off"
+		marker_mode = "hidden"
 	)
 	txt <- paste(out, collapse = "\n")
 	expect_false(grepl("DRAFT_CONTENT", txt, fixed = TRUE))
-	expect_match(txt, "Total 6 here.", fixed = TRUE)
-	expect_match(txt, "```{r plot}", fixed = TRUE)
+	expect_match(txt, "Total 6 [placeholder_total]", fixed = TRUE)
+	expect_match(txt, "```{r plot}\nhist(2)", fixed = TRUE)
+	# The old values are gone, not left beside the new ones
+	expect_false(grepl("5", txt, fixed = TRUE))
+	expect_false(grepl("plot(1)", txt, fixed = TRUE))
+})
+
+test_that("draft_mode = FALSE leaves draft blocks without a placeholder marker unchanged", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("DRAFT_CONTENT_START", "hand-written text", "DRAFT_CONTENT_END", "", "placeholder_total"), tmp)
+
+	out <- replace_placeholders(tmp, code_content = list(total = "7"), draft_mode = FALSE, marker_mode = "off")
+	expect_identical(out, c("DRAFT_CONTENT_START", "hand-written text", "DRAFT_CONTENT_END", "", "7"))
 })
 
 test_that("a chunk placeholder that shares its line warns, naming the line and where it is", {

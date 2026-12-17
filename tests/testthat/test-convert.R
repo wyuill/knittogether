@@ -1,160 +1,161 @@
-# Helper: create a DOCX from Markdown using pandoc
+# Helpers ----
+
+# Create a DOCX from Markdown using pandoc
 make_docx_from_md <- function(md_text, target_docx) {
 	md_file <- tempfile(fileext = ".md")
 	writeLines(md_text, md_file)
-	pandoc::pandoc_run(paste0(md_file, " -f markdown -t docx -o ", target_docx))
+	pandoc::pandoc_run(c(shQuote(md_file), "-f", "markdown", "-t", "docx", "-o", shQuote(target_docx)))
 	target_docx
 }
 
-# Helper: create a DOCX containing an embedded image
+# Create a DOCX containing an embedded image
 make_docx_with_image <- function(target_docx) {
 	img <- tempfile(fileext = ".png")
-
-	# Create a real PNG image
 	png(img, width = 200, height = 200)
 	plot(1, main = "Test image")
 	dev.off()
 
-	# Use proper Markdown image embedding syntax
 	md <- c("# Document with image", "", "Here is an embedded image:", "", sprintf("![](%s)", img))
-
 	make_docx_from_md(md, target_docx)
 }
 
-testthat::skip_if_not_installed("withr")
-testthat::skip_if_not(pandoc::pandoc_available())
+# Create a PPTX from Markdown using pandoc
+make_pptx_from_md <- function(md_text, target_pptx) {
+	md_file <- tempfile(fileext = ".md")
+	writeLines(md_text, md_file)
+	pandoc::pandoc_run(c(shQuote(md_file), "-f", "markdown", "-t", "pptx", "-o", shQuote(target_pptx)))
+	target_pptx
+}
 
-test_that("convert creates a markdown file from docx", {
-	tmp <- withr::local_tempdir()
+skip_if_no_pandoc <- function() {
+	testthat::skip_if_not(pandoc::pandoc_available(), "Pandoc not available")
+}
 
-	input <- file.path(tmp, "simple.docx")
-	output <- file.path(tmp, "simple.md")
-
-	make_docx_from_md("Hello **world**", input)
-
-	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL, pandoc_version = "default")
-
-	expect_true(file.exists(output))
-	expect_null(res$media_dir)
-	expect_equal(res$markdown_file, output)
-})
-
-testthat::skip_if_not_installed("withr")
-testthat::skip_if_not(pandoc::pandoc_available())
-
-test_that("media extraction works with a DOCX containing embedded images", {
-	tmp <- withr::local_tempdir()
-
-	input <- file.path(tmp, "with_media.docx")
-	output <- file.path(tmp, "with_media.md")
-	media_base <- file.path(tmp, "")
-
-	make_docx_with_image(input)
-
-	res <- convert_markdown(
-		input_file = input,
-		markdown_file = output,
-		media_base_dir = media_base,
-		pandoc_version = "default"
+skip_if_pandoc_too_old <- function() {
+	skip_if_no_pandoc()
+	testthat::skip_if(
+		pandoc::pandoc_version() < .pandoc_min_version(),
+		"Pandoc < 3.8.3 does not support reliable PPTX conversion"
 	)
+}
 
-	media_dir <- file.path(media_base, "media")
-
-	expect_true(dir.exists(media_dir))
-	expect_true(length(list.files(media_dir, recursive = TRUE)) >= 1)
-
-	expect_equal(res$markdown_file, output)
-	expect_equal(normalizePath(res$media_dir, mustWork = FALSE), normalizePath(media_dir, mustWork = FALSE))
-})
-
-testthat::skip_if_not_installed("withr")
-testthat::skip_if_not(pandoc::pandoc_available())
-
-test_that("media extraction is disabled with NULL", {
-	tmp <- withr::local_tempdir()
-
-	input <- file.path(tmp, "no_media.docx")
-	output <- file.path(tmp, "no_media.md")
-
-	make_docx_from_md("Just text, no media here.", input)
-
-	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL, pandoc_version = "default")
-
-	expect_true(file.exists(output))
-	expect_null(res$media_dir)
-})
-
-testthat::skip_if_not_installed("withr")
-testthat::skip_if_not(pandoc::pandoc_available())
-
-test_that("pandoc_args are passed safely", {
-	tmp <- withr::local_tempdir()
-
-	input <- file.path(tmp, "args.docx")
-	output <- file.path(tmp, "args.md")
-
-	make_docx_from_md("Some *emphasis* text.", input)
-
-	res <- convert_markdown(
-		input_file = input,
-		markdown_file = output,
-		pandoc_args = "--citeproc",
-		pandoc_version = "default"
-	)
-
-	expect_true(file.exists(res$markdown_file))
-})
-
-testthat::skip_if_not_installed("withr")
-testthat::skip_if_not(pandoc::pandoc_available())
+# Errors (no Pandoc needed) ----
 
 test_that("convert errors when input file does not exist", {
 	tmp <- withr::local_tempdir()
-	missing <- file.path(tmp, "missing.docx")
-	out <- file.path(tmp, "out.md")
-
-	expect_error(convert_markdown(input_file = missing, markdown_file = out), "File not found")
+	expect_error(
+		convert_markdown(input_file = file.path(tmp, "missing.docx"), markdown_file = file.path(tmp, "out.md")),
+		"File not found",
+		class = "knittogether_error"
+	)
 })
 
 test_that("convert errors for unsupported extension", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "not_supported.txt")
-	out <- file.path(tmp, "out.md")
 	writeLines("hello", input)
 
-	expect_error(convert_markdown(input_file = input, markdown_file = out), "must be a .docx or .pptx")
+	expect_error(
+		convert_markdown(input_file = input, markdown_file = file.path(tmp, "out.md")),
+		"must be a .docx or .pptx",
+		class = "knittogether_error"
+	)
 })
 
-test_that("function returns invisible named list with expected fields", {
-	tmp <- withr::local_tempdir()
+# Word ----
 
+test_that("convert returns an invisible named list and writes the markdown", {
+	skip_if_no_pandoc()
+	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "shape.docx")
 	output <- file.path(tmp, "shape.md")
+	make_docx_from_md("Hello **world**", input)
 
-	make_docx_from_md("Ok.", input)
+	result <- expect_invisible(convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL))
 
-	result <- expect_invisible(convert_markdown(
-		input_file = input,
-		markdown_file = output,
-		media_base_dir = NULL,
-		pandoc_version = "default"
-	))
-
-	expect_type(result, "list")
 	expect_named(result, c("markdown_file", "media_dir"))
 	expect_identical(result$markdown_file, output)
 	expect_null(result$media_dir)
+	expect_match(paste(readLines(output), collapse = " "), "Hello **world**", fixed = TRUE)
 })
 
 test_that("convert works when the file names contain spaces", {
+	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	dir.create(file.path(tmp, "my drafts"))
 	input <- file.path(tmp, "my drafts", "Draft report v2.docx")
 	output <- file.path(tmp, "my drafts", "draft report.md")
-
-	make_docx_from_md("Hello **world**", shQuote(input))
+	make_docx_from_md("Hello **world**", input)
 
 	convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
-	expect_true(file.exists(output))
 	expect_match(paste(readLines(output), collapse = " "), "Hello")
+})
+
+test_that("media extraction works with a DOCX containing embedded images", {
+	skip_if_no_pandoc()
+	tmp <- withr::local_tempdir()
+	input <- file.path(tmp, "with_media.docx")
+	output <- file.path(tmp, "with_media.md")
+	make_docx_with_image(input)
+
+	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = tmp)
+
+	media_dir <- file.path(tmp, "media")
+	expect_true(length(list.files(media_dir, recursive = TRUE)) >= 1)
+	expect_equal(normalizePath(res$media_dir, mustWork = FALSE), normalizePath(media_dir, mustWork = FALSE))
+})
+
+test_that("pandoc_args reach pandoc", {
+	skip_if_no_pandoc()
+	tmp <- withr::local_tempdir()
+	input <- file.path(tmp, "args.docx")
+	long <- paste(rep("word", 40), collapse = " ")
+	make_docx_from_md(long, input)
+
+	wrapped <- file.path(tmp, "wrapped.md")
+	convert_markdown(input_file = input, markdown_file = wrapped)
+	expect_gt(length(readLines(wrapped)), 1)
+
+	unwrapped <- file.path(tmp, "unwrapped.md")
+	convert_markdown(input_file = input, markdown_file = unwrapped, pandoc_args = "--wrap=none")
+	expect_identical(readLines(unwrapped), long)
+})
+
+# PowerPoint ----
+
+test_that("convert creates a markdown file from pptx", {
+	skip_if_pandoc_too_old()
+	tmp <- withr::local_tempdir()
+	input <- file.path(tmp, "simple.pptx")
+	output <- file.path(tmp, "simple_from_pptx.md")
+	make_pptx_from_md("Hello **slides**", input)
+
+	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
+
+	expect_match(paste(readLines(output), collapse = " "), "slides")
+	expect_null(res$media_dir)
+})
+
+test_that("media extraction works with a PPTX containing embedded images", {
+	skip_if_pandoc_too_old()
+	tmp <- withr::local_tempdir()
+
+	img <- file.path(tmp, "image.png")
+	png(img, width = 200, height = 200)
+	plot(1, main = "Test image")
+	dev.off()
+
+	writeLines(
+		c("# Slide with image", "", "Here is an embedded image:", "", "![alt text](image.png)"),
+		file.path(tmp, "slide.md")
+	)
+	withr::with_dir(tmp, pandoc::pandoc_run(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx")))
+
+	res <- convert_markdown(
+		input_file = file.path(tmp, "with_media.pptx"),
+		markdown_file = file.path(tmp, "with_media_from_pptx.md"),
+		media_base_dir = tmp
+	)
+
+	expect_true(length(list.files(res$media_dir, recursive = TRUE)) >= 1)
 })

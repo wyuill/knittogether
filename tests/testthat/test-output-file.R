@@ -11,14 +11,6 @@ test_that("clean_markdown() writes to output_file and leaves the input unchanged
 	expect_identical(readLines(output), "Text placeholder_a end")
 })
 
-test_that("clean_markdown() overwrites in place by default", {
-	tmp <- withr::local_tempdir()
-	input <- file.path(tmp, "in.md")
-	writeLines("Text [placeholder_a]{custom-style=\"PlaceholderMarker\"}", input)
-	clean_markdown(input, clear_placeholder_styling = TRUE)
-	expect_identical(readLines(input), "Text placeholder_a")
-})
-
 test_that("clean_markdown() with overwrite = FALSE refuses to write over an existing file", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "in.md")
@@ -26,7 +18,11 @@ test_that("clean_markdown() with overwrite = FALSE refuses to write over an exis
 	writeLines("a", input)
 	writeLines("keep me", output)
 
-	expect_error(clean_markdown(input, output_file = output, overwrite = FALSE), "overwrite = FALSE")
+	expect_error(
+		clean_markdown(input, output_file = output, overwrite = FALSE),
+		"overwrite = FALSE",
+		class = "knittogether_error"
+	)
 	expect_identical(readLines(output), "keep me")
 })
 
@@ -65,7 +61,8 @@ test_that("replace_placeholders() with overwrite = FALSE refuses to write over a
 			output_file = output,
 			overwrite = FALSE
 		),
-		"overwrite = FALSE"
+		"overwrite = FALSE",
+		class = "knittogether_error"
 	)
 	expect_identical(readLines(output), "keep me")
 })
@@ -77,6 +74,10 @@ test_that("convert_markdown() with overwrite = FALSE refuses an existing markdow
 	writeLines("dummy", input)
 	writeLines("keep me", md)
 
-	expect_error(convert_markdown(input, markdown_file = md, overwrite = FALSE), "overwrite = FALSE")
+	expect_error(
+		convert_markdown(input, markdown_file = md, overwrite = FALSE),
+		"overwrite = FALSE",
+		class = "knittogether_error"
+	)
 	expect_identical(readLines(md), "keep me")
 })

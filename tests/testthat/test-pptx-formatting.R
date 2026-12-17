@@ -17,18 +17,15 @@ test_that("insert_slide_break() returns text unchanged when below limit", {
 	expect_equal(insert_slide_break(txt, limit = 50), txt)
 })
 
-test_that("insert_slide_break() inserts break at sentence boundary", {
+test_that("insert_slide_break() breaks at a sentence that fits, otherwise at a word", {
 	txt <- "This is sentence one. This is sentence two."
-	out <- insert_slide_break(txt, limit = 22, break_fun = function() "---")
-	expect_true(grepl("\\n\\n---\\n\\n", out))
-	expect_match(out, "one\\.")
-})
-
-test_that("insert_slide_break() handles break at limit", {
-	txt <- "This is sentence one. This is sentence two."
-	out <- insert_slide_break(txt, limit = 20, break_fun = function() "---")
-	expect_true(grepl("\\n\\n---\\n\\n", out))
-	expect_match(out, "one\\.")
+	split_at <- function(limit) {
+		trimws(strsplit(insert_slide_break(txt, limit = limit, break_fun = function() "---"), "\n\n---\n\n")[[1]])
+	}
+	# The first sentence (21 characters) fits within 22
+	expect_identical(split_at(22), c("This is sentence one.", "This is sentence two."))
+	# It doesn't fit within 20, so the break falls back to the last word that does
+	expect_identical(split_at(20), c("This is sentence", "one. This is sentence two."))
 })
 
 test_that("insert_slide_break() prefers non-slide headers (###) over sentence/paragraph/word breaks", {
@@ -116,24 +113,16 @@ test_that("pptx_col_* return NULL outside PowerPoint (no output)", {
 
 # .compose_attr_with_bg -------------------------------------------------------
 
-test_that(".compose_attr_with_bg() inserts bg into empty attribute", {
-	out <- .compose_attr_with_bg("", "path/bg.png")
-	expect_equal(out, "background-image='path/bg.png'")
-})
-
-test_that(".compose_attr_with_bg() appends bg to existing attributes", {
-	out <- .compose_attr_with_bg("size=large", "img/bg.png")
-	expect_equal(out, "size=large background-image='img/bg.png'")
-})
-
-test_that(".compose_attr_with_bg() overwrites existing background-image", {
-	out <- .compose_attr_with_bg("background-image='old.png' size=large", "new.png", overwrite = TRUE)
-	expect_match(out, "background-image='new.png'")
-})
-
-test_that(".compose_attr_with_bg() preserves existing bg when overwrite=FALSE", {
-	out <- .compose_attr_with_bg("background-image='old.png'", "new.png", overwrite = FALSE)
-	expect_equal(out, "background-image='old.png'")
+test_that(".compose_attr_with_bg() adds, appends, replaces or keeps the background", {
+	expect_equal(.compose_attr_with_bg("", "path/bg.png"), "background-image='path/bg.png'")
+	expect_equal(.compose_attr_with_bg("size=large", "img/bg.png"), "size=large background-image='img/bg.png'")
+	replaced <- .compose_attr_with_bg("background-image='old.png' size=large", "new.png", overwrite = TRUE)
+	expect_match(replaced, "background-image='new.png'")
+	expect_no_match(replaced, "old.png", fixed = TRUE)
+	expect_equal(
+		.compose_attr_with_bg("background-image='old.png'", "new.png", overwrite = FALSE),
+		"background-image='old.png'"
+	)
 })
 
 # pptx_section_slide ----------------------------------------------------------
@@ -158,7 +147,11 @@ test_that("pptx_section_slide() errors when no match", {
 
 	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx", is_html = function() FALSE)
 
-	expect_error(pptx_section_slide(1, "Title", bg = "blue", bg_dir = dir), "No matching background")
+	expect_error(
+		pptx_section_slide(1, "Title", bg = "blue", bg_dir = dir),
+		"No matching background",
+		class = "knittogether_error"
+	)
 })
 
 test_that("pptx_section_slide() emits plain header for HTML when include_html=TRUE", {
@@ -169,7 +162,7 @@ test_that("pptx_section_slide() emits plain header for HTML when include_html=TR
 
 test_that("pptx_section_slide() emits nothing for HTML when include_html=FALSE", {
 	local_mocked_bindings(.pandoc_to = function(fmt) FALSE, is_html = function() TRUE)
-	expect_invisible(pptx_section_slide(1, "Hidden", include_html = FALSE, bg_dir = tempdir()))
+	expect_null(expect_invisible(pptx_section_slide(1, "Hidden", include_html = FALSE, bg_dir = tempdir())))
 })
 
 # add_pptx_backgrounds_to_headers --------------------------------------------
@@ -205,83 +198,9 @@ test_that("add_pptx_backgrounds_to_headers() errors when bg name not found", {
 	txt <- "# Title"
 	expect_error(
 		add_pptx_backgrounds_to_headers(text = txt, levels = 1, bg = "blue", bg_dir = dir),
-		"No matching background"
+		"No matching background",
+		class = "knittogether_error"
 	)
-})
-
-# pptx ----
-
-## helpers ----
-skip_if_pandoc_too_old <- function() {
-	testthat::skip_if_not(pandoc::pandoc_available())
-	testthat::skip_if(
-		pandoc::pandoc_version() < numeric_version("3.8.3"),
-		message = "Pandoc < 3.8.3 does not support reliable PPTX conversion"
-	)
-}
-
-# Create a PPTX from Markdown using pandoc (returns path to created PPTX)
-make_pptx_from_md <- function(md_text, target_pptx) {
-	md_file <- tempfile(fileext = ".md")
-	writeLines(md_text, md_file)
-	pandoc::pandoc_run(paste0(shQuote(md_file), " -f markdown -t pptx -o ", shQuote(target_pptx)))
-	target_pptx
-}
-
-test_that("convert creates a markdown file from pptx", {
-	skip_if_pandoc_too_old()
-
-	tmp <- withr::local_tempdir()
-
-	input <- file.path(tmp, "simple.pptx")
-	output <- file.path(tmp, "simple_from_pptx.md")
-
-	make_pptx_from_md("Hello **slides**", input)
-
-	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL, pandoc_version = "default")
-
-	expect_true(file.exists(output))
-	expect_null(res$media_dir)
-	expect_equal(res$markdown_file, output)
-})
-
-test_that("media extraction works with a PPTX containing embedded images", {
-	skip_if(
-		pandoc::pandoc_version() < numeric_version("3.8.3"),
-		"Pandoc < 3.8.3 does not fully support PPTX media extraction"
-	)
-
-	tmp <- withr::local_tempdir()
-
-	input <- file.path(tmp, "with_media.pptx")
-	output <- file.path(tmp, "with_media_from_pptx.md")
-	media_base <- tmp
-
-	img <- file.path(tmp, "image.png")
-	png(img, width = 200, height = 200)
-	plot(1, main = "Test image")
-	dev.off()
-
-	md <- file.path(tmp, "slide.md")
-	writeLines(c("# Slide with image", "", "Here is an embedded image:", "", "![alt text](image.png)"), md)
-
-	withr::with_dir(tmp, {
-		pandoc::pandoc_run(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx"))
-	})
-
-	res <- convert_markdown(
-		input_file = input,
-		markdown_file = output,
-		media_base_dir = media_base,
-		pandoc_version = "default"
-	)
-
-	expect_true(file.exists(output))
-	expect_false(is.null(res$media_dir))
-	expect_true(dir.exists(res$media_dir))
-	extracted <- list.files(res$media_dir, recursive = TRUE)
-	expect_true(length(extracted) >= 1)
-	expect_equal(res$markdown_file, output)
 })
 
 # Headings inside code ----

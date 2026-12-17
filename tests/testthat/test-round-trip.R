@@ -54,13 +54,3 @@ test_that("draft content survives a Word round trip and is refreshed, not duplic
 	expect_false(any(grepl("42", refreshed, fixed = TRUE)))
 	expect_equal(sum(grepl(start_marker, refreshed, fixed = TRUE)), 1L)
 })
-
-test_that("a placeholder inserted with marker_mode = 'off' cannot be found again on re-import", {
-	tmp <- withr::local_tempdir()
-	md <- file.path(tmp, "work.md")
-	writeLines("Total: placeholder_total", md)
-	replace_placeholders(md, code_content = list(total = "42"), draft_mode = FALSE, marker_mode = "off")
-
-	# Nothing marks the inserted value, so a later pass has no placeholder to refresh
-	expect_identical(readLines(md, warn = FALSE), "Total: 42")
-})

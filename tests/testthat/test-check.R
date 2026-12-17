@@ -58,12 +58,6 @@ test_that("check_markers() errors on a missing file", {
 	expect_error(check_markers("no_such_file.md"), class = "knittogether_error")
 })
 
-test_that("clean_markdown(clear_draft = TRUE) warns about a block with no end marker", {
-	md <- write_md(c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"))
-	expect_warning(clean_markdown(md, clear_draft = TRUE), "no")
-	expect_equal(readLines(md), c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"))
-})
-
 test_that("diff_drafts() ignores draft blocks and shows the writer's changes", {
 	skip_if_not_installed("diffobj")
 	old <- write_md(c(

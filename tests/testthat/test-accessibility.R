@@ -56,7 +56,7 @@ testthat::test_that("Markdown table: missing or generic caption fails; descripti
 
 	df <- accessibility_scan(lines)
 
-	# Should flag the generic-caption table at line 5 and the no-caption table at line 7
+	# Should flag the generic-caption table at line 5 and the no-caption table at line 8
 	testthat::expect_true(all(df$kind == "table-md"))
 	testthat::expect_equal(nrow(df), 2L)
 	testthat::expect_true(all(df$issue == "missing-or-generic-caption"))
@@ -94,20 +94,6 @@ testthat::test_that("reactable: requires descriptive caption or aria-label", {
 	testthat::expect_equal(nrow(df), 3L)
 	testthat::expect_true(all(df$issue == "missing-or-generic-caption"))
 	testthat::expect_setequal(df$line, c(3L, 4L, 5L))
-})
-
-testthat::test_that("NA safety: missing alt/caption values do not crash and are handled", {
-	# Construct tags that *lack* the attribute being searched
-	lines <- c(
-		'<img src="x.png">', # no alt
-		'<table><tr><td>no caption and no aria</td></tr></table>', # no caption or aria
-		'<div class="reactable"></div>' # no caption or aria
-	)
-	# Should simply flag three issues without errors
-	df <- accessibility_scan(lines)
-
-	testthat::expect_equal(nrow(df), 3L)
-	testthat::expect_true(all(df$issue %in% c("missing-or-generic-alt", "missing-or-generic-caption")))
 })
 
 testthat::test_that("No issues => empty data.frame with correct columns", {

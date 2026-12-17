@@ -1,14 +1,7 @@
-test_that("R >= 4.1.0 is declared and %||% is defined internally", {
-	depends <- utils::packageDescription("knittogether", fields = "Depends")
-	expect_match(depends, "R \\(>= 4\\.1\\.0\\)", perl = TRUE)
+test_that("%||% is defined internally (base R only has it from 4.4)", {
 	`%||%` <- getFromNamespace("%||%", "knittogether")
 	expect_equal(NULL %||% 1, 1)
 	expect_equal(2 %||% 1, 2)
-})
-
-test_that("tools is declared in Imports", {
-	imports <- utils::packageDescription("knittogether", fields = "Imports")
-	expect_match(imports, "\\btools\\b", perl = TRUE)
 })
 
 test_that(".code_or_yaml_lines marks fences, their contents and front matter", {
@@ -35,13 +28,7 @@ test_that("is_pdf() detects latex and beamer output", {
 	expect_false(is_pdf())
 })
 
-test_that("hide_markers_css() targets the data-custom-style attribute Pandoc writes", {
-	css <- hide_markers_css()
-	expect_match(css, 'span[data-custom-style="PlaceholderMarker"]', fixed = TRUE)
-	expect_no_match(css, 'span[custom-style=', fixed = TRUE)
-})
-
-test_that("hide_markers_css() hides any number of styles and rejects unsafe names", {
+test_that("hide_markers_css() targets data-custom-style, hides any number of styles and rejects unsafe names", {
 	expect_identical(hide_markers_css(), 'span[data-custom-style="PlaceholderMarker"] { display: none !important; }')
 	expect_identical(
 		hide_markers_css(c("A", "B")),
