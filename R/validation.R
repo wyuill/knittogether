@@ -509,36 +509,10 @@ validation_report <- function(
 	status <- vapply(statuses, `[[`, "", "status")
 	note <- vapply(statuses, `[[`, "", "note")
 
-	# Where the placeholder is: the heading from the latest stage that has one, since the writer may have moved it
-	latest <- function(col) {
-		for (stage in rev(all_stages)) {
-			value <- occ$get(stage, col)
-			if (!is.na(value) && !identical(value, "")) {
-				return(value)
-			}
-		}
-		NA_character_
-	}
-	# The context to show is from the earliest stage, which is what the writer was sent
-	first <- function(col) {
-		for (stage in all_stages) {
-			if (occ$has(stage)) {
-				return(occ$get(stage, col))
-			}
-		}
-		NA_character_
-	}
-	value <- NA_character_
-	if (occ$has("rendered")) {
-		image <- occ$get("rendered", "image")
-		caption <- occ$get("rendered", "caption")
-		value <- if (is.na(image)) {
-			substr(occ$get("rendered", "output_text"), 1L, 120L)
-		} else {
-			paste0("[image] ", if (!is.na(caption)) caption else basename(image))
-		}
-	}
-	context_then <- c(first("context_before"), first("context_after"))
+	# The context shown is from the earliest stage, which is what the writer was sent; context_now is only filled in
+	# when the returned file differs, so an unchanged row stays quiet
+	first_stage <- Find(occ$has, all_stages)
+	context_then <- if (is.null(first_stage)) c(NA, NA) else c(occ$get(first_stage, "context_before"), occ$get(first_stage, "context_after"))
 	context_now <- if (occ$has("returned")) {
 		c(occ$get("returned", "context_before"), occ$get("returned", "context_after"))
 	} else {
@@ -547,30 +521,62 @@ validation_report <- function(
 	fingerprint_now <- occ$get("rendered", "fingerprint")
 	fingerprint_then <- occ$get("previous", "fingerprint")
 	comparable <- identical(context$previous_kind, "rendered") && !is.na(fingerprint_now) && !is.na(fingerprint_then)
+	# [1] gives NA for a placeholder with no content defined
+	code_row <- code[code$id == id, , drop = FALSE]
 
 	data.frame(
 		placeholder = id,
 		id = id,
 		occurrence = NA_integer_,
-		description = if (defined) code$description[code$id == id] else NA_character_,
-		code = if (defined) substr(code$code[code$id == id], 1L, 400L) else NA_character_,
-		code_hash = if (defined) code$code_hash[code$id == id] else NA_character_,
+		description = code_row$description[1],
+		code = substr(code_row$code[1], 1L, 400L),
+		code_hash = code_row$code_hash[1],
 		code_status = status[["code"]],
 		returned_status = status[["returned"]],
 		cleaned_status = status[["cleaned"]],
 		filled_status = status[["filled"]],
 		rendered_status = status[["rendered"]],
 		overall = if (any(status == "problem")) "problem" else if (any(status == "warn")) "warn" else "ok",
-		value = value,
+		value = .rendered_value(occ),
 		output_changed = if (comparable) !identical(fingerprint_now, fingerprint_then) else NA,
-		fingerprint = if (!is.na(fingerprint_now)) fingerprint_now else NA_character_,
-		location = latest("heading"),
+		fingerprint = as.character(fingerprint_now),
+		location = .latest_heading(occ, all_stages),
 		context_before = context_then[1],
 		context_after = context_then[2],
 		context_now = if (!identical(context_now, context_then)) paste(context_now[1], "\u25ae", context_now[2]) else NA_character_,
 		notes = paste(paste0(names(note), ": ", note)[nzchar(note)], collapse = "; "),
 		stringsAsFactors = FALSE
 	)
+}
+
+#' The placeholder's output in the rendered document, short enough for a table cell (internal)
+#'
+#' A plot's text is its image path, which tells the reader nothing, so its caption is shown instead.
+#' @noRd
+.rendered_value <- function(occ) {
+	if (!occ$has("rendered")) {
+		return(NA_character_)
+	}
+	image <- occ$get("rendered", "image")
+	if (is.na(image)) {
+		return(substr(occ$get("rendered", "output_text"), 1L, 120L))
+	}
+	caption <- occ$get("rendered", "caption")
+	paste0("[image] ", if (!is.na(caption)) caption else basename(image))
+}
+
+#' The heading the placeholder sits under, from the latest stage that has one (internal)
+#'
+#' The latest stage, because the writer may have moved the placeholder to another section.
+#' @noRd
+.latest_heading <- function(occ, stages) {
+	for (stage in rev(stages)) {
+		heading <- occ$get(stage, "heading")
+		if (!is.na(heading) && nzchar(heading)) {
+			return(heading)
+		}
+	}
+	NA_character_
 }
 
 # Helpers: the status of each stage ----
