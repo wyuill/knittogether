@@ -70,7 +70,7 @@ complains about executable code in a \code{.md} file.}
 to keep earlier versions.}
 }
 \value{
-The filled Markdown, invisibly, as a character string.
+The filled Markdown, invisibly, as a character vector with one element per line.
 }
 \description{
 Swaps each placeholder (\code{placeholder_prefix} followed by an ID) in a Markdown file for the content given in \code{code_content}.

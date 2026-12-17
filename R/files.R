@@ -20,7 +20,7 @@
 #' }
 latest_word_file <- function(dir = ".", base_name = NULL, ext = c("docx", "pptx")) {
 	if (!dir.exists(dir)) {
-		stop("Folder not found: ", dir, call. = FALSE)
+		cli::cli_abort("Folder not found: {.file {dir}}", class = "knittogether_error")
 	}
 
 	pattern <- paste0("\\.(", paste(tolower(ext), collapse = "|"), ")$")
@@ -33,12 +33,9 @@ latest_word_file <- function(dir = ".", base_name = NULL, ext = c("docx", "pptx"
 	}
 
 	if (length(files) == 0L) {
-		stop(
-			"No ", paste(ext, collapse = " or "), " file found in ", dir,
-			if (!is.null(base_name)) paste0(" starting with '", base_name, "'"),
-			".",
-			call. = FALSE
-		)
+		exts <- paste(ext, collapse = " or ")
+		starting <- if (!is.null(base_name)) paste0(" starting with '", base_name, "'") else ""
+		cli::cli_abort("No {exts} file found in {.file {dir}}{starting}.", class = "knittogether_error")
 	}
 
 	mtimes <- file.info(files)$mtime
@@ -88,10 +85,12 @@ timestamped_path <- function(path, time = Sys.time(), format = "%Y%m%d_%H%M%S") 
 #' @noRd
 check_overwrite <- function(path, overwrite) {
 	if (!isTRUE(overwrite) && file.exists(path)) {
-		stop(
-			"`", path, "` already exists and `overwrite = FALSE`. Use `timestamped_path()` for a new name, ",
-			"or set `overwrite = TRUE`.",
-			call. = FALSE
+		cli::cli_abort(
+			c(
+				"{.file {path}} already exists and overwrite = FALSE.",
+				"i" = "Use {.fn timestamped_path} for a new name, or set {.code overwrite = TRUE}."
+			),
+			class = "knittogether_error"
 		)
 	}
 	invisible(path)

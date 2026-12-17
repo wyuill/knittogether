@@ -58,6 +58,17 @@ define_content <- function(
 ) {
 	output_mode <- match.arg(output_mode)
 
+	# Placeholders are matched as `<prefix>[A-Za-z0-9_]+`, so any other character could never be found
+	if (!is.character(placeholder_id) || length(placeholder_id) != 1L || !grepl("^[A-Za-z0-9_]+$", placeholder_id)) {
+		cli::cli_abort(
+			c(
+				"{.arg placeholder_id} must be a single string of letters, numbers and underscores.",
+				"x" = "Got {.val {placeholder_id}}."
+			),
+			class = "knittogether_error"
+		)
+	}
+
 	# enexpr() (rather than substitute()) so `content` can be passed through a function or injected with `!!`,
 	# for example inside lapply().
 	structure(
@@ -99,8 +110,8 @@ define_content <- function(
 #' @export
 placeholder_map <- function(specs = list(), scalars = list()) {
 	# Validate scalars are named
-	if (length(scalars) > 0 && is.null(names(scalars))) {
-		stop("`scalars` must be a *named* list.")
+	if (length(scalars) > 0 && (is.null(names(scalars)) || any(!nzchar(names(scalars))))) {
+		cli::cli_abort("Every element of {.arg scalars} must be named.", class = "knittogether_error")
 	}
 
 	# Specs: extract slugs
@@ -109,21 +120,30 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	if (length(specs) > 0) {
 		for (obj in specs) {
 			if (!inherits(obj, "content_spec")) {
-				stop("All elements in `specs` must be content_spec objects.")
+				cli::cli_abort(
+					"Every element of {.arg specs} must be made with {.fn define_content}.",
+					class = "knittogether_error"
+				)
 			}
 
 			slug <- obj$placeholder_id
 
 			if (!is.character(slug) || length(slug) != 1L) {
-				stop("`placeholder_id` must be a single-character string.")
+				cli::cli_abort("{.arg placeholder_id} must be a single string.", class = "knittogether_error")
 			}
 
 			if (slug %in% names(scalars)) {
-				stop("Slug collision: '", slug, "' appears in both specs and scalars.")
+				cli::cli_abort(
+					"Placeholder ID {.val {slug}} appears in both {.arg specs} and {.arg scalars}.",
+					class = "knittogether_error"
+				)
 			}
 
 			if (slug %in% names(spec_entries)) {
-				stop("Duplicate slug in specs: '", slug, "'. Each placeholder_id must be unique.")
+				cli::cli_abort(
+					"Placeholder ID {.val {slug}} appears more than once in {.arg specs}. Each ID must be unique.",
+					class = "knittogether_error"
+				)
 			}
 
 			spec_entries[[slug]] <- obj
@@ -267,7 +287,10 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	path <- file.path(dir_out, fname)
 
 	if (file.exists(path) && !overwrite) {
-		stop("Child qmd already exists and overwrite=FALSE: ", path, call. = FALSE)
+		cli::cli_abort(
+			"{.file {path}} already exists and {.code overwrite = FALSE}.",
+			class = "knittogether_error"
+		)
 	}
 
 	child_text <- c(paste0("```", .chunk_header(slug, chunk_options)), .chunk_body(expr), "```")
@@ -464,7 +487,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' )
 #' }
 #'
-#' @return The filled Markdown, invisibly, as a character string.
+#' @return The filled Markdown, invisibly, as a character vector with one element per line.
 #' @seealso [define_content()], [placeholder_map()], [clean_markdown()]
 #' @family workflow
 #' @export
@@ -488,10 +511,13 @@ replace_placeholders <- function(
 	marker_mode <- match.arg(marker_mode)
 
 	if (!file.exists(markdown_file)) {
-		stop("Markdown file does not exist: ", markdown_file, call. = FALSE)
+		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
 	}
 	if (!is.list(code_content) || is.null(names(code_content))) {
-		stop("`code_content` must be a *named* list.", call. = FALSE)
+		cli::cli_abort(
+			"{.arg code_content} must be a named list, as made by {.fn placeholder_map}.",
+			class = "knittogether_error"
+		)
 	}
 
 	text <- paste(readLines(markdown_file, warn = FALSE), collapse = "\n")
@@ -550,7 +576,7 @@ replace_placeholders <- function(
 				body <- .format_inline_expr(val$content_expr)
 			} else if (mode == "chunk") {
 				as_child <- isTRUE(val$chunk_options$as_child)
-				child_dir <- val$chunk_options$child_dir %||% NULL
+				child_dir <- val$chunk_options$child_dir
 
 				if (as_child) {
 					include_path <- .write_child_qmd(
@@ -559,7 +585,7 @@ replace_placeholders <- function(
 						expr = val$content_expr,
 						chunk_options = val$chunk_options,
 						child_dir = child_dir,
-						overwrite = TRUE
+						overwrite = overwrite
 					)
 					body <- paste0("{{< include ", include_path, " >}}")
 				} else {
@@ -572,14 +598,17 @@ replace_placeholders <- function(
 					body <- .deparse1(val$content_expr)
 				}
 			} else {
-				stop("Unknown `output_mode`: ", mode, call. = FALSE)
+				cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
 			}
 		} else if (is.atomic(val) && length(val) == 1L) {
 			body <- as.character(val)
 			mode <- "inline"
 			kind <- "scalar"
 		} else {
-			stop("Invalid value for slug '", slug, "'. Expected scalar or content_spec().", call. = FALSE)
+			cli::cli_abort(
+				"The content for {.val {slug}} must be a single value or made with {.fn define_content}.",
+				class = "knittogether_error"
+			)
 		}
 
 		# Apply markers and draft mode
@@ -654,10 +683,8 @@ replace_placeholders <- function(
 	if (!is.null(validation_path)) {
 		generate_quality_check(
 			code_content = code_content,
-			markdown_file = markdown_file,
-			placeholder_prefix = placeholder_prefix,
 			validation_path = validation_path,
-			log_file = file.path(validation_path, log_file),
+			log_file = log_file,
 			html_file = html_file
 		)
 	}

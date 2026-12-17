@@ -8,10 +8,6 @@
 #'
 #' @param code_content
 #'    A named list of content specifications and scalars, typically from `placeholder_map()`.
-#' @param markdown_file
-#'    Path to the markdown file used to extract nearby context for placeholders.
-#' @param placeholder_prefix
-#'    Text every placeholder starts with, used exactly as given. Defaults to `"placeholder_"`.
 #' @param validation_path
 #'    Directory where outputs are saved (CSV, HTML). Defaults to `"validation"`.
 #' @param log_file
@@ -26,8 +22,6 @@
 #' @noRd
 generate_quality_check <- function(
 	code_content,
-	markdown_file,
-	placeholder_prefix = "placeholder_",
 	validation_path = "validation",
 	log_file = "quality_log.csv",
 	html_file = "validation.html"
@@ -40,19 +34,10 @@ generate_quality_check <- function(
 	}
 
 	if (!is.null(log_file)) {
-		log_file_name <- basename(log_file)
-		log_file <- file.path(validation_path, log_file_name)
+		log_file <- file.path(validation_path, basename(log_file))
 	}
 	if (!is.null(html_file)) {
-		html_file_name <- basename(html_file)
-		html_file <- file.path(validation_path, html_file_name)
-	}
-
-	# Read markdown for snippet extraction (single string)
-	md_text <- if (file.exists(markdown_file)) {
-		paste(readLines(markdown_file, warn = FALSE), collapse = "\n")
-	} else {
-		""
+		html_file <- file.path(validation_path, basename(html_file))
 	}
 
 	timestamp <- format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z")
@@ -62,146 +47,106 @@ generate_quality_check <- function(
 	scalars <- code_content[id_scalars]
 	nonscalar <- code_content[!id_scalars]
 
-	# Helper to safely hash strings
 	hash_str <- function(x) rlang::hash(paste0(x, collapse = ""))
 
-	# Build rows for non-scalar content
+	empty_row <- data.frame(
+		timestamp = character(),
+		placeholder_id = character(),
+		description = character(),
+		content_type = character(),
+		output_mode = character(),
+		content_preview = character(),
+		content_full = character(),
+		code_hash = character(),
+		stringsAsFactors = FALSE
+	)
+
+	# Rows for content specs
 	rows <- lapply(nonscalar, function(s) {
-		id <- if (!is.null(s$placeholder_id)) {
-			s$placeholder_id
-		} else if (!is.null(s$id)) {
-			s$id
-		} else {
-			NA_character_
-		}
-		desc <- if (!is.null(s$description)) s$description else NA_character_
-		ctype <- if (!is.null(s$content_type)) s$content_type else NA_character_
-		omode <- if (!is.null(s$output_mode)) s$output_mode else NA_character_
-
-		content_str <- paste0(s$content_expr, collapse = "")
-
-		# Extract a snippet around the first occurrence of 'placeholder_prefix_id'
-		placeholder_key <- paste0(placeholder_prefix, id)
-		pos <- regexpr(placeholder_key, md_text, fixed = TRUE)
-
-		placeholder_snippet <- if (pos[1] > 0) {
-			before <- 300L
-			after <- 300L
-			start <- max(1L, pos[1] - before)
-			end <- min(nchar(md_text), pos[1] + attr(pos, "match.length") + after)
-			substring(md_text, start, end)
-		} else {
-			NA_character_
-		}
+		id <- s$placeholder_id %||% s$id %||% NA_character_
+		content_str <- if (is.null(s$content_expr)) NA_character_ else .deparse1(s$content_expr)
 
 		data.frame(
 			timestamp = timestamp,
 			placeholder_id = as.character(id),
-			description = as.character(desc),
-			content_type = as.character(ctype),
-			output_mode = as.character(omode),
-			content_preview = if (!is.na(content_str)) substr(content_str, 1, 400) else NA_character_,
+			description = as.character(s$description %||% NA_character_),
+			content_type = as.character(s$content_type %||% NA_character_),
+			output_mode = as.character(s$output_mode %||% NA_character_),
+			content_preview = substr(content_str, 1, 400),
 			content_full = content_str,
 			code_hash = hash_str(content_str),
-			placeholder_snippet = placeholder_snippet,
 			stringsAsFactors = FALSE
 		)
 	})
 
-	df_current <- if (length(rows)) {
-		dplyr::bind_rows(rows)
-	} else {
+	# Rows for plain values
+	scalar_rows <- lapply(names(scalars), function(name) {
+		val_chr <- as.character(scalars[[name]])
 		data.frame(
-			timestamp = character(),
-			placeholder_id = character(),
-			description = character(),
-			content_type = character(),
-			output_mode = character(),
-			content_preview = character(),
-			content_full = character(),
-			code_hash = character(),
-			placeholder_snippet = character(),
+			timestamp = timestamp,
+			placeholder_id = name,
+			description = NA_character_,
+			content_type = NA_character_,
+			output_mode = NA_character_,
+			content_preview = substr(val_chr, 1, 400),
+			content_full = val_chr,
+			code_hash = hash_str(val_chr),
 			stringsAsFactors = FALSE
 		)
-	}
+	})
 
-	# Add scalars as rows too
-	if (length(scalars) > 0) {
-		scalar_rows <- lapply(names(scalars), function(name) {
-			val_chr <- if (!is.null(scalars[[name]])) as.character(scalars[[name]]) else NA_character_
-			data.frame(
-				timestamp = timestamp,
-				placeholder_id = as.character(name),
-				description = NA_character_,
-				content_type = NA_character_,
-				output_mode = NA_character_,
-				content_preview = if (!is.na(val_chr)) substr(val_chr, 1, 400) else NA_character_,
-				content_full = val_chr,
-				code_hash = hash_str(val_chr),
-				placeholder_snippet = NA_character_,
-				stringsAsFactors = FALSE
-			)
-		})
-		df_current <- dplyr::bind_rows(df_current, dplyr::bind_rows(scalar_rows))
-	}
+	df_current <- do.call(rbind, c(list(empty_row), unname(rows), scalar_rows))
 
-	# Load existing CSV (if any) and compute last-known hash per placeholder
+	# Last-known hash per placeholder from the existing log, if any
+	df_prev <- data.frame(placeholder_id = character(), code_hash.prev = character(), stringsAsFactors = FALSE)
 	if (!is.null(log_file) && file.exists(log_file)) {
 		df_log <- tryCatch(
-			utils::read.csv(log_file, stringsAsFactors = FALSE),
+			utils::read.csv(log_file, stringsAsFactors = FALSE, colClasses = "character"),
 			error = function(e) {
 				cli::cli_alert_warning("Existing log file could not be read; treating as empty log.")
 				data.frame()
 			}
 		)
 
-		# Ensure needed cols exist; if malformed, proceed as empty historical log
 		required_cols <- c("timestamp", "placeholder_id", "code_hash")
 		missing_cols <- setdiff(required_cols, names(df_log))
 
 		if (length(missing_cols)) {
+			# New rows can't be appended under a different header, so start a new log and keep the old one
+			backup <- paste0(log_file, ".bak")
+			file.rename(log_file, backup)
 			cli::cli_alert_warning(
-				paste0(
-					"Existing log file is missing required columns (",
-					paste(missing_cols, collapse = ", "),
-					"); treating as empty log."
-				)
+				"Existing log file is missing required columns ({paste(missing_cols, collapse = ', ')}). Starting a new log; the old one was moved to {.file {backup}}."
 			)
-			df_prev <- data.frame(placeholder_id = character(), code_hash.prev = character(), stringsAsFactors = FALSE)
 		} else {
-			# Keep latest row per placeholder_id by timestamp
-			df_prev <- df_log %>%
-				dplyr::arrange(dplyr::desc(.data$timestamp)) %>%
-				dplyr::distinct(.data$placeholder_id, .keep_all = TRUE) %>%
-				dplyr::rename(code_hash.prev = "code_hash") %>%
-				dplyr::select(dplyr::all_of(c("placeholder_id", "code_hash.prev")))
+			# Latest row per placeholder
+			df_log <- df_log[order(df_log$timestamp, decreasing = TRUE), , drop = FALSE]
+			df_log <- df_log[!duplicated(df_log$placeholder_id), , drop = FALSE]
+			df_prev <- data.frame(
+				placeholder_id = df_log$placeholder_id,
+				code_hash.prev = df_log$code_hash,
+				stringsAsFactors = FALSE
+			)
 		}
-	} else {
-		df_prev <- data.frame(placeholder_id = character(), code_hash.prev = character(), stringsAsFactors = FALSE)
 	}
 
-	# Join and mark changes
-	df_compare <- df_current %>%
-		dplyr::left_join(df_prev, by = "placeholder_id") %>%
-		dplyr::mutate(
-			changed_code = dplyr::case_when(
-				is.na(.data$code_hash.prev) ~ TRUE, # new placeholder
-				.data$code_hash != .data$code_hash.prev ~ TRUE, # changed
-				TRUE ~ FALSE
-			),
-			change_summary = dplyr::if_else(.data$changed_code, "code", "none")
-		) %>%
-		dplyr::select(dplyr::all_of(c(
-			"timestamp",
-			"placeholder_id",
-			"description",
-			"content_type",
-			"output_mode",
-			"content_preview",
-			"code_hash",
-			"changed_code",
-			"change_summary"
-		)))
+	# Mark new and changed content
+	prev_hash <- df_prev$code_hash.prev[match(df_current$placeholder_id, df_prev$placeholder_id)]
+	df_compare <- df_current
+	df_compare$changed_code <- is.na(prev_hash) | df_compare$code_hash != prev_hash
+	df_compare$change_summary <- ifelse(df_compare$changed_code, "code", "none")
+	df_compare <- df_compare[, c(
+		"timestamp",
+		"placeholder_id",
+		"description",
+		"content_type",
+		"output_mode",
+		"content_preview",
+		"code_hash",
+		"changed_code",
+		"change_summary"
+	)]
+	rownames(df_compare) <- NULL
 
 	# Append to CSV log (create if missing) unless log_file is NULL
 	if (!is.null(log_file)) {
@@ -212,74 +157,36 @@ generate_quality_check <- function(
 		}
 	}
 
-	# Optionally render HTML report
-	if (!is.null(html_file) && rlang::is_installed(c("quarto", "reactable", "withr", "readr", "dplyr"))) {
-		qmd_text <- r"(
-      ---
-      title: "Quality check log"
-      format:
-        html:
-           embed-resources: true
-           page-layout: full
-      execute:
-        echo: false
-        warning: false
-        message: false
-      ---
+	# Optionally render the HTML report
+	if (!is.null(html_file)) {
+		report_pkgs <- c("quarto", "reactable", "withr")
+		if (is.null(log_file)) {
+			cli::cli_alert_warning("The HTML report is made from the CSV log, so it is skipped when {.arg log_file} is NULL.")
+		} else if (!rlang::is_installed(report_pkgs)) {
+			cli::cli_alert_warning(
+				"Skipping the HTML report: it needs the {.pkg quarto}, {.pkg reactable} and {.pkg withr} packages."
+			)
+		} else {
+			template <- system.file("templates", "quality_log.qmd", package = "knittogether")
+			qmd_text <- readLines(template, warn = FALSE)
+			qmd_text <- sub("QUALITY_LOG_PLACEHOLDER", basename(log_file), qmd_text, fixed = TRUE)
+			qmd_path <- file.path(validation_path, "quality_log.qmd")
+			writeLines(qmd_text, qmd_path)
 
-      ```{r}
-      library(readr)
-      library(dplyr)
-      library(reactable)
-
-      log <- read_csv("QUALITY_LOG_PLACEHOLDER", col_types = cols(
-        timestamp = col_character(),
-        placeholder_id = col_character(),
-        description = col_character(),
-        content_type = col_character(),
-        output_mode = col_character(),
-        content_preview = col_character(),
-        code_hash = col_character(),
-        changed_code = col_logical(),
-        change_summary = col_character()
-      ))
-
-      log %>%
-        arrange(desc(timestamp)) %>%
-        reactable(
-          filterable = TRUE,
-          searchable = TRUE,
-          defaultPageSize = 25,
-          columns = list(
-            timestamp = colDef(name = "Time"),
-            placeholder_id = colDef(name = "Placeholder"),
-            description = colDef(name = "Description"),
-            content_type = colDef(name = "Type"),
-            output_mode = colDef(name = "Mode"),
-            content_preview = colDef(name = "Preview"),
-            change_summary = colDef(name = "Change")
-          ),
-          rowStyle = JS("function(rowInfo) {
-            if (rowInfo.values.change_summary !== \'none\') {
-              return { background: \'#fff7e6\' };
-            }
-            return null;
-          }")
-        )
-		)"
-		qmd_path <- file.path(validation_path, "quality_log.qmd")
-		csv_basename <- if (!is.null(log_file)) basename(log_file) else "quality_log.csv"
-		qmd_text <- sub("QUALITY_LOG_PLACEHOLDER", csv_basename, qmd_text, fixed = TRUE)
-		writeLines(qmd_text, qmd_path)
-
-		# Render within validation_path so all relative paths work
-		withr::with_dir(validation_path, {
-			quarto::quarto_render(input = basename(qmd_path), output_file = basename(html_file), quiet = TRUE)
-		})
-	} else {
-		cli::cli_alert_warning(
-			"Packages 'quarto', 'reactable', 'withr', 'readr', 'dplyr' not all installed. Skipping HTML report."
-		)
+			# Render within validation_path so all relative paths work. The Markdown has already been written, so a
+			# failed report is a warning, not an error.
+			tryCatch(
+				withr::with_dir(validation_path, {
+					quarto::quarto_render(input = basename(qmd_path), output_file = basename(html_file), quiet = TRUE)
+				}),
+				error = function(e) {
+					cli::cli_warn(c(
+						"!" = "The HTML validation report could not be rendered. The CSV log was still written.",
+						"i" = conditionMessage(e)
+					))
+				}
+			)
+		}
 	}
 
 	invisible(df_compare)

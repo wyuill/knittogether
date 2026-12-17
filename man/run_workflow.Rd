@@ -12,7 +12,7 @@ run_workflow(..., base_name = NULL)
 \item{base_name}{Optional. When \code{input_file} is a folder, only consider files whose names start with this text.}
 }
 \value{
-The filled Markdown, invisibly, as a character string.
+The filled Markdown, invisibly, as a character vector with one element per line.
 }
 \description{
 Runs \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}} in turn. Each step reads the file the

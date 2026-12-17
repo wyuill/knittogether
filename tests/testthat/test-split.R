@@ -99,7 +99,7 @@ test_that("include paths are rewritten when qmd != none and rewrite_includes = a
 
   tmp_dir <- withr::local_tempdir()
   withr::local_dir(tmp_dir)
-  tmp_md <- withr::local_tempfile(fileext = ".md")
+  tmp_md <- "report.md"
 
   writeLines(
     c(
@@ -178,7 +178,8 @@ test_that("error is thrown when no split headers are found", {
 
   expect_error(
     split_markdown(tmp_md, qmd = "none"),
-    "No split points found"
+    "No lines.*match",
+    class = "knittogether_error"
   )
 })
 
@@ -227,4 +228,42 @@ test_that(".yaml_string() escapes quotes and backslashes", {
 	expect_identical(.yaml_string("plain"), "\"plain\"")
 	expect_identical(.yaml_string('a"b'), '"a\\"b"')
 	expect_identical(.yaml_string("a\\b"), "\"a\\\\b\"")
+})
+
+test_that("a '# comment' inside a code chunk is not a split point", {
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+	writeLines(
+		c("# Real section", "", "```{r}", "# a comment, not a heading", "x <- 1", "```", "", "# Second section", "Text"),
+		"doc.md"
+	)
+	paths <- split_markdown("doc.md", qmd = "none")
+	expect_length(paths, 2)
+	expect_true(any(grepl("# a comment", readLines(paths[1]), fixed = TRUE)))
+})
+
+test_that("include paths account for a single parent output_dir", {
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+	writeLines(
+		c(
+			"# Heading 1",
+			"{{< include includes/example.qmd >}}",
+			"{{< include /from/root.qmd >}}"
+		),
+		"doc.md"
+	)
+	split_markdown("doc.md", output_dir = "pages", qmd = "separate")
+	md <- readLines(file.path("pages", "heading-1", "output.md"))
+	expect_true(any(md == "{{< include ../../includes/example.qmd >}}"))
+	expect_true(any(md == "{{< include /from/root.qmd >}}"))
+})
+
+test_that(".relative_path() walks up and down between folders", {
+	tmp <- withr::local_tempdir()
+	dir.create(file.path(tmp, "a", "b"), recursive = TRUE)
+	dir.create(file.path(tmp, "c"))
+	expect_equal(.relative_path(file.path(tmp, "a", "b"), tmp), "../..")
+	expect_equal(.relative_path(file.path(tmp, "a", "b"), file.path(tmp, "c")), "../../c")
+	expect_equal(.relative_path(tmp, tmp), ".")
 })

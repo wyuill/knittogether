@@ -1,0 +1,96 @@
+write_md <- function(lines) {
+	md <- withr::local_tempfile(fileext = ".md", .local_envir = parent.frame())
+	writeLines(lines, md)
+	md
+}
+
+test_that("check_markers() finds nothing wrong with well-formed draft blocks", {
+	md <- write_md(c(
+		"Total: DRAFT_CONTENT_START",
+		"[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
+		"`r 1 + 1`",
+		"DRAFT_CONTENT_END",
+		"",
+		"DRAFT_CONTENT_START",
+		"[placeholder_plot]{custom-style=\"PlaceholderMarker\"}",
+		"```{r plot}",
+		"plot(1:10)",
+		"```",
+		"DRAFT_CONTENT_END"
+	))
+	out <- suppressMessages(check_markers(md))
+	expect_s3_class(out, "data.frame")
+	expect_equal(nrow(out), 0)
+	expect_named(out, c("line", "issue", "snippet"))
+})
+
+test_that("check_markers() reports each kind of problem with its line", {
+	md <- write_md(c(
+		"DRAFT_CONTENT_END", # 1: end without start
+		"DRAFT_CONTENT_START", # 2: block with no placeholder
+		"text only",
+		"DRAFT_CONTENT_END",
+		"DRAFT_CONTENT_START", # 5: start, then a nested start
+		"placeholder_a",
+		"DRAFT_CONTENT_START", # 7: nested start
+		"DRAFT_CONTENT_END",
+		"DRAFT_CONTENT_START", # 9: start without end
+		"placeholder_b"
+	))
+	out <- suppressMessages(check_markers(md))
+	expect_equal(out$line, c(1, 2, 7, 9))
+	expect_equal(out$issue, c("end-without-start", "no-placeholder", "nested-start", "start-without-end"))
+})
+
+test_that("check_markers() uses the given prefix and markers", {
+	md <- write_md(c("BEGIN", "knit_total", "END", "BEGIN", "placeholder_total", "END"))
+	out <- suppressMessages(check_markers(
+		md,
+		placeholder_prefix = "knit_",
+		draft_mode_prefix = "BEGIN",
+		draft_mode_suffix = "END"
+	))
+	expect_equal(out$line, 4)
+	expect_equal(out$issue, "no-placeholder")
+})
+
+test_that("check_markers() errors on a missing file", {
+	expect_error(check_markers("no_such_file.md"), class = "knittogether_error")
+})
+
+test_that("clean_markdown(clear_draft = TRUE) warns about a block with no end marker", {
+	md <- write_md(c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"))
+	expect_warning(clean_markdown(md, clear_draft = TRUE), "no")
+	expect_equal(readLines(md), c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"))
+})
+
+test_that("diff_drafts() ignores draft blocks and shows the writer's changes", {
+	skip_if_not_installed("diffobj")
+	old <- write_md(c(
+		"The total is DRAFT_CONTENT_START",
+		"[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
+		"`r 1 + 1`",
+		"DRAFT_CONTENT_END",
+		"",
+		"An unchanged paragraph."
+	))
+	new <- write_md(c(
+		"The grand total is DRAFT_CONTENT_START",
+		"[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
+		"42",
+		"DRAFT_CONTENT_END",
+		"",
+		"An unchanged paragraph."
+	))
+
+	d <- diff_drafts(old, new, format = "raw")
+	expect_s4_class(d, "Diff")
+	txt <- paste(as.character(d), collapse = "\n")
+	expect_match(txt, "grand total is placeholder_total")
+	expect_false(grepl("42", txt, fixed = TRUE))
+	expect_false(grepl("DRAFT_CONTENT", txt, fixed = TRUE))
+
+	# With ignore_draft = FALSE the R output is compared too
+	d_all <- diff_drafts(old, new, ignore_draft = FALSE, format = "raw")
+	expect_match(paste(as.character(d_all), collapse = "\n"), "42")
+})

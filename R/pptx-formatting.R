@@ -2,17 +2,18 @@
 #' Start a new slide
 #'
 #' @description
-#' Returns `---`, which starts a new slide, when the document isn't being rendered to HTML. In HTML it returns
-#' nothing, so the same document can render to both. Use it in inline code, `` `r slide_break()` ``, or as the
-#' `break_fun` of [auto_slide_break()].
+#' Returns `---`, which starts a new slide, when the document is being rendered to PowerPoint. In every other
+#' format, including Word and HTML, it returns nothing, so the same document can render to all of them. Use it in
+#' inline code, `` `r slide_break()` ``, or as the `break_fun` of [auto_slide_break()].
 #'
-#' @return `"---"`, or `NULL` in HTML output.
+#' @return `"---"` in PowerPoint output, otherwise `NULL`.
 #' @examples
+#' # Outside a PowerPoint render this returns NULL
 #' slide_break()
 #' @family PowerPoint
 #' @export
 slide_break <- function() {
-	if (!is_html()) {
+	if (is_pptx()) {
 		"---"
 	}
 }
@@ -137,7 +138,7 @@ auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_l
 	repeat {
 		passes <- passes + 1L
 		if (passes > max_passes) {
-			stop("auto_slide_break() could not make progress splitting the text.", call. = FALSE)
+			cli::cli_abort("{.fn auto_slide_break} could not make progress splitting the text.", class = "knittogether_error")
 		}
 		# Split into existing segments
 		segments <- strsplit(text, BREAK_TOKEN, fixed = TRUE)[[1]]
@@ -167,20 +168,22 @@ auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_l
 #' @description
 #' Put `pptx_col_start()` before the first column's content, `pptx_col_break()` between the columns and
 #' `pptx_col_end()` after the second column. Each returns the Markdown for that point, so use them in inline code.
-#' In HTML output they return nothing, and the content runs down the page as normal.
+#' They only do anything in PowerPoint output. In every other format, including Word and HTML, they return
+#' nothing, and the content runs down the page as normal.
 #'
 #' @param width The column's width, as a percentage of the slide. In `pptx_col_start()` this is the first column; in
 #'   `pptx_col_break()` the second. Defaults to 50.
 #'
-#' @return The Markdown that starts, divides or ends the columns, or `NULL` in HTML output.
+#' @return In PowerPoint output, the Markdown that starts, divides or ends the columns. Otherwise `NULL`.
 #' @examples
+#' # Outside a PowerPoint render these return NULL
 #' pptx_col_start(width = 40)
 #' pptx_col_break(width = 60)
 #' pptx_col_end()
 #' @family PowerPoint
 #' @export
 pptx_col_start <- function(width = 50) {
-	if (!is_html()) {
+	if (is_pptx()) {
 		paste0(":::: columns\n::: {.column width='", width, "%'}")
 	}
 }
@@ -188,7 +191,7 @@ pptx_col_start <- function(width = 50) {
 #' @rdname pptx_col_start
 #' @export
 pptx_col_break <- function(width = 50) {
-	if (!is_html()) {
+	if (is_pptx()) {
 		paste0(":::\n::: {.column width='", width, "%'}")
 	}
 }
@@ -196,7 +199,7 @@ pptx_col_break <- function(width = 50) {
 #' @rdname pptx_col_start
 #' @export
 pptx_col_end <- function() {
-	if (!is_html()) {
+	if (is_pptx()) {
 		paste0(":::\n::::")
 	}
 }
@@ -268,15 +271,15 @@ pptx_col_end <- function() {
 #' @export
 pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE, bg_dir) {
 	if (!is.numeric(level) || length(level) != 1L) {
-		stop("`level` must be a single number.", call. = FALSE)
+		cli::cli_abort("{.arg level} must be a single number.", class = "knittogether_error")
 	}
 
 	if (!is.character(title) || length(title) != 1L) {
-		stop("`title` must be a single character string.", call. = FALSE)
+		cli::cli_abort("{.arg title} must be a single string.", class = "knittogether_error")
 	}
 
 	if (missing(bg_dir)) {
-		stop("You must supply `bg_dir`.", call. = FALSE)
+		cli::cli_abort("You must supply {.arg bg_dir}.", class = "knittogether_error")
 	}
 
 	hashes <- paste(rep("#", level), collapse = "")
@@ -290,11 +293,11 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 		hit <- match(base, keys, nomatch = 0)
 
 		if (sum(hit != 0) == 0) {
-			stop("No matching background in '", bg_dir, "'. Tried: ", paste(keys, collapse = ", "), call. = FALSE)
+			cli::cli_abort("No matching background in {.file {bg_dir}}. Tried: {.val {keys}}.", class = "knittogether_error")
 		}
 
 		if (sum(hit != 0) > 1) {
-			stop("Multiple matches found in '", bg_dir, "'. Exactly one must match.", call. = FALSE)
+			cli::cli_abort("Multiple matches found in {.file {bg_dir}}. Exactly one must match.", class = "knittogether_error")
 		}
 
 		bg_path <- files[hit != 0]
@@ -333,15 +336,15 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 #' @export
 add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwrite = TRUE) {
 	if (!is.character(text) || length(text) != 1L) {
-		stop("`text` must be a single character string.")
+		cli::cli_abort("{.arg text} must be a single string.", class = "knittogether_error")
 	}
 
 	if (missing(bg_dir)) {
-		stop("You must supply `bg_dir`.")
+		cli::cli_abort("You must supply {.arg bg_dir}.", class = "knittogether_error")
 	}
 
 	if (!is.character(bg) || length(bg) != 1L) {
-		stop("`bg` must be a single string (e.g., 'blue').")
+		cli::cli_abort("{.arg bg} must be a single string, for example {.val blue}.", class = "knittogether_error")
 	}
 
 	files <- list.files(bg_dir, full.names = TRUE)
@@ -350,11 +353,11 @@ add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwr
 	bg_match <- match(base, bg, nomatch = 0)
 
 	if (sum(bg_match != 0) == 0) {
-		stop("No matching background found in ", bg_dir, ". Tried: ", bg)
+		cli::cli_abort("No matching background in {.file {bg_dir}}. Tried: {.val {bg}}.", class = "knittogether_error")
 	}
 
 	if (sum(bg_match != 0) > 1) {
-		stop("Multiple matches found for background '", bg, "' in ", bg_dir, ".")
+		cli::cli_abort("Multiple matches found for background {.val {bg}} in {.file {bg_dir}}.", class = "knittogether_error")
 	}
 
 	bg_from_name <- files[bg_match != 0]

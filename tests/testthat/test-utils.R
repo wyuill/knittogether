@@ -1,7 +1,9 @@
-test_that("R >= 4.4.0 is declared, so %||% comes from base R", {
+test_that("R >= 4.1.0 is declared and %||% is defined internally", {
 	depends <- utils::packageDescription("knittogether", fields = "Depends")
-	expect_match(depends, "R \\(>= 4\\.4\\.0\\)", perl = TRUE)
-	expect_true(exists("%||%", envir = baseenv()))
+	expect_match(depends, "R \\(>= 4\\.1\\.0\\)", perl = TRUE)
+	`%||%` <- getFromNamespace("%||%", "knittogether")
+	expect_equal(NULL %||% 1, 1)
+	expect_equal(2 %||% 1, 2)
 })
 
 test_that("tools is declared in Imports", {

@@ -144,3 +144,16 @@ test_that("function returns invisible named list with expected fields", {
 	expect_identical(result$markdown_file, output)
 	expect_null(result$media_dir)
 })
+
+test_that("convert works when the file names contain spaces", {
+	tmp <- withr::local_tempdir()
+	dir.create(file.path(tmp, "my drafts"))
+	input <- file.path(tmp, "my drafts", "Draft report v2.docx")
+	output <- file.path(tmp, "my drafts", "draft report.md")
+
+	make_docx_from_md("Hello **world**", shQuote(input))
+
+	convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
+	expect_true(file.exists(output))
+	expect_match(paste(readLines(output), collapse = " "), "Hello")
+})

@@ -17,9 +17,9 @@
 #' @return A data frame with one row per problem and columns `kind`, `line`, `src`, `issue` and `snippet`.
 #' @examples
 #' accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs.png)"))
+#' @family checking
 #' @export
 accessibility_scan <- function(lines, output = NULL) {
-	requireNamespace("stringi", quietly = TRUE)
 
 	# ---- Normalize input -------------------------------------------------------
 	if (!is.character(lines)) {

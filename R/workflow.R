@@ -25,7 +25,7 @@
 #' )
 #' }
 #'
-#' @return The filled Markdown, invisibly, as a character string.
+#' @return The filled Markdown, invisibly, as a character vector with one element per line.
 #' @family workflow
 #' @export
 run_workflow <- function(..., base_name = NULL) {
@@ -40,15 +40,16 @@ run_workflow <- function(..., base_name = NULL) {
 	))
 	arg_names <- names(dots)
 	if (length(dots) && (is.null(arg_names) || any(!nzchar(arg_names)))) {
-		stop("All arguments to `run_workflow()` must be named.", call. = FALSE)
+		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error")
 	}
 	unknown <- setdiff(arg_names, known)
 	if (length(unknown)) {
-		stop(
-			"Unrecognised argument(s) to `run_workflow()`: ",
-			paste0("`", unknown, "`", collapse = ", "),
-			". Check the spelling against `convert_markdown()`, `clean_markdown()` and `replace_placeholders()`.",
-			call. = FALSE
+		cli::cli_abort(
+			c(
+				"Unrecognised argument{?s} to {.fn run_workflow}: {.arg {unknown}}.",
+				"i" = "Check the spelling against {.fn convert_markdown}, {.fn clean_markdown} and {.fn replace_placeholders}."
+			),
+			class = "knittogether_error"
 		)
 	}
 

@@ -17,13 +17,13 @@ hide_markers_css <- function() {
 #' @rdname is_html
 #' @export
 is_pptx <- function() {
-  knitr::pandoc_to('pptx')
+  .pandoc_to("pptx")
 }
 
 #' @rdname is_html
 #' @export
 is_docx <- function() {
-  knitr::pandoc_to('docx')
+  .pandoc_to("docx")
 }
 
 #' @rdname is_html
@@ -131,3 +131,10 @@ output_type <- function() {
 #' @keywords internal
 #' @noRd
 .pandoc_to <- function(fmt) knitr::pandoc_to(fmt)
+
+#' Use `y` when `x` is NULL (internal)
+#'
+#' Base R has `%||%` only from R 4.4.0, and the package supports R 4.1.0.
+#' @keywords internal
+#' @noRd
+`%||%` <- function(x, y) if (is.null(x)) y else x

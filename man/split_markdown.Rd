@@ -13,48 +13,45 @@ split_markdown(
 )
 }
 \arguments{
-\item{markdown_file}{Path to the markdown file to split.}
+\item{markdown_file}{Path to the Markdown file to split.}
 
-\item{output_dir}{Output directory or directories for the split files.
-If NULL, directories are derived from slugified section headings.}
+\item{output_dir}{Where to write the sections. \code{NULL} (the default) makes a folder for each section in the working directory,
+named after its heading. A single folder puts those section folders inside it. Otherwise, give one folder per
+section.}
 
-\item{split_pattern}{Regular expression identifying split points.
-Defaults to "^# " (level-1 headers).}
+\item{split_pattern}{A regular expression matching the lines to split at. Defaults to \code{"^# "}, level 1 headings.}
 
-\item{qmd}{Controls Quarto output:
-\describe{
-\item{none}{Do not create Quarto files; headings are preserved in markdown.}
-\item{separate}{Create a markdown file and an index.qmd file that includes it.}
-\item{embed}{Create an index.qmd file with the markdown content embedded directly.}
+\item{qmd}{What to write for each section:
+\itemize{
+\item \code{"none"} (the default) writes \code{output.md} and keeps the heading.
+\item \code{"separate"} writes \code{output.md} and an \code{index.qmd} that includes it.
+\item \code{"embed"} writes only an \code{index.qmd}, with the section's Markdown in it.
 }}
 
-\item{rewrite_includes}{Logical; whether to rewrite Quarto include statements to
-account for sections being written to subdirectories. Defaults to TRUE. Set to
-FALSE to leave include paths unchanged.}
+\item{rewrite_includes}{Logical. If \code{TRUE} (the default), rewrite relative include paths so they still work from each section's folder.
+Applies when \code{qmd} is \code{"separate"} or \code{"embed"}.}
 }
 \value{
 A character vector of paths to the created files. If there was content before the first split point (for
 example YAML front matter), it is saved to \code{split_preamble.md} beside the input file and its path comes first.
 }
 \description{
-Splits a markdown document at a specified pattern and writes each section to its
-own subdirectory. This is useful for converting long documents into smaller pages
-that map cleanly onto Quarto side navigation.
-}
-\details{
-When Quarto output is requested, the level-1 section heading is moved into Quarto
-YAML metadata (title and order) and removed from the markdown body.
+Cuts a Markdown file at each line that matches \code{split_pattern}, by default each level 1 heading, and writes each
+section to its own folder. Use it to turn a long report into pages for a Quarto website, where each folder
+becomes one page in the side navigation.
 
-Quarto include statements can optionally be rewritten when sections are written
-to subdirectories so that relative include paths continue to resolve correctly.
-This behaviour is enabled by default but can be disabled for documents that
-already use depth-aware or project-root paths.
+Lines inside code chunks and YAML front matter are never split points, so a \verb{# comment} in an R chunk is safe.
+
+With \code{qmd = "separate"} or \code{"embed"}, each section's heading becomes the page \code{title} in its YAML, with an
+\code{order} so the pages stay in sequence, and is removed from the body.
+
+Moving a section into a folder breaks relative \verb{\{\{< include >\}\}} paths. By default they are rewritten to point
+back to the same files from the new folder. Turn this off with \code{rewrite_includes = FALSE} if your includes
+already use paths from the project root.
 }
 \examples{
 \dontrun{
-split_markdown(
-  "slides.md",
-  qmd = "separate"
-)
+split_markdown("report.md", output_dir = "pages", qmd = "separate")
 }
 }
+\concept{long documents}

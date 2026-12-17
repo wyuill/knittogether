@@ -1,10 +1,12 @@
-test_that("slide_break() returns '---' for non-HTML output", {
-	local_mocked_bindings(is_html = function() FALSE)
+test_that("slide_break() returns '---' for PowerPoint output", {
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx")
 	expect_equal(slide_break(), "---")
 })
 
-test_that("slide_break() returns NULL for HTML output", {
-	local_mocked_bindings(is_html = function() TRUE)
+test_that("slide_break() returns NULL for Word and HTML output", {
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "docx")
+	expect_null(slide_break())
+	local_mocked_bindings(.pandoc_to = function(fmt) FALSE)
 	expect_null(slide_break())
 })
 
@@ -96,18 +98,20 @@ test_that("auto_slide_break() still breaks before a later slide-level header", {
 
 # Column helpers --------------------------------------------------------------
 
-test_that("pptx_col_start/break/end return text for non-HTML", {
-	local_mocked_bindings(is_html = function() FALSE)
+test_that("pptx_col_start/break/end return text for PowerPoint", {
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx")
 	expect_equal(pptx_col_start(40), ":::: columns\n::: {.column width='40%'}")
 	expect_equal(pptx_col_break(60), ":::\n::: {.column width='60%'}")
 	expect_equal(pptx_col_end(), ":::\n::::")
 })
 
-test_that("pptx_col_* return NULL for HTML (no output)", {
-	local_mocked_bindings(is_html = function() TRUE)
-	expect_null(pptx_col_start(40))
-	expect_null(pptx_col_break(60))
-	expect_null(pptx_col_end())
+test_that("pptx_col_* return NULL outside PowerPoint (no output)", {
+	for (fmt in c("docx", "html")) {
+		local_mocked_bindings(.pandoc_to = function(f) f == fmt)
+		expect_null(pptx_col_start(40))
+		expect_null(pptx_col_break(60))
+		expect_null(pptx_col_end())
+	}
 })
 
 # .compose_attr_with_bg -------------------------------------------------------

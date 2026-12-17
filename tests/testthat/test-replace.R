@@ -415,3 +415,38 @@ test_that("a top-level { } block is unwrapped so each statement is its own line 
 test_that("expressions that are not a { } block are written unchanged in a chunk", {
 	expect_identical(.chunk_body(quote(mean(1:3))), "mean(1:3)")
 })
+
+test_that("define_content() rejects placeholder IDs that could never match", {
+	expect_error(define_content(placeholder_id = "my-plot", content = 1), class = "knittogether_error")
+	expect_error(define_content(placeholder_id = "my plot", content = 1), class = "knittogether_error")
+	expect_error(define_content(placeholder_id = c("a", "b"), content = 1), class = "knittogether_error")
+	expect_s3_class(define_content(placeholder_id = "my_plot_2", content = 1), "content_spec")
+})
+
+test_that("placeholder_map() rejects partly named scalars", {
+	expect_error(placeholder_map(scalars = list(a = 1, 2)), class = "knittogether_error")
+})
+
+test_that("as_child respects overwrite = FALSE", {
+	tmp <- withr::local_tempdir()
+	md <- file.path(tmp, "doc.md")
+	writeLines("placeholder_kid", md)
+	spec <- define_content(
+		placeholder_id = "kid",
+		output_mode = "chunk",
+		content = plot(1),
+		chunk_options = list(as_child = TRUE)
+	)
+	writeLines("existing", file.path(tmp, "child_kid.qmd"))
+
+	expect_error(
+		replace_placeholders(
+			md,
+			code_content = placeholder_map(specs = list(spec)),
+			output_file = file.path(tmp, "out.md"),
+			overwrite = FALSE
+		),
+		class = "knittogether_error"
+	)
+	expect_equal(readLines(file.path(tmp, "child_kid.qmd")), "existing")
+})

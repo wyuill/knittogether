@@ -7,14 +7,25 @@
 #' * removes stray escaping from citations,
 #' * moves headings down a level, for all headings or for PowerPoint slides under a section,
 #' * turns draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again,
-#' * removes Word styling and formatting from placeholders.
+#' * removes Word styling and formatting from placeholders,
+#' * accepts or rejects tracked changes kept by `convert_markdown(track_changes = "all")`.
 #'
 #' @inheritParams replace_placeholders
 #' @param markdown_file
 #'    Path to the Markdown file to clean.
 #' @param clean_citations
-#'    Logical. If `TRUE`, remove the backslashes Pandoc adds to citations, so `\[@key\]` becomes `[@key]`. Defaults
-#'    to `FALSE`.
+#'    Logical. If `TRUE`, remove the backslashes Pandoc adds to citations, so `\[@key\]` becomes `[@key]` and
+#'    `\@key` becomes `@key`. Escaped brackets that don't contain a citation are left alone. Defaults to `FALSE`.
+#' @param criticmarkup
+#'    What to do with [CriticMarkup](https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html), the tracked
+#'    changes and comments written by `convert_markdown(track_changes = "all")`:
+#'    * `"keep"` (the default) leaves it in place for review.
+#'    * `"accept"` applies every change: `{++added++}` is kept, `{--deleted--}` is removed and `{~~old~>new~~}`
+#'      becomes `new`.
+#'    * `"reject"` undoes every change: `{++added++}` is removed, `{--deleted--}` is kept and `{~~old~>new~~}`
+#'      becomes `old`.
+#'
+#'    With `"accept"` or `"reject"`, comments (`{>>...<<}`) are removed and highlighted text (`{==...==}`) is kept.
 #' @param pptx_section_offset
 #'    Logical. If `TRUE`, move each heading that has body text under it down one level (to a maximum of 6). For
 #'    slides, this keeps Section Header slides at the top level and puts the slides beneath them. Defaults to
@@ -51,14 +62,18 @@
 #'   placeholder_prefix = "placeholder_",
 #'   clear_draft = TRUE
 #' )
+#'
+#' # After reviewing the writer's tracked changes
+#' clean_markdown("draft.md", criticmarkup = "accept")
 #' }
 #'
 #' @return The cleaned lines, invisibly.
 #' @family workflow
 #' @export
 clean_markdown <- function(
-	markdown_file = "markdown_output.md",
+	markdown_file,
 	clean_citations = FALSE,
+	criticmarkup = c("keep", "accept", "reject"),
 	pptx_section_offset = FALSE,
 	heading_offset = FALSE,
 	clear_draft = FALSE,
@@ -69,11 +84,18 @@ clean_markdown <- function(
 	output_file = NULL,
 	overwrite = TRUE
 ) {
+	criticmarkup <- match.arg(criticmarkup)
+
 	if (!file.exists(markdown_file)) {
-		stop("File not found: ", markdown_file, call. = FALSE)
+		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
 	}
 
 	text <- readLines(markdown_file, warn = FALSE)
+
+	# Tracked changes first, so the other steps see the text that will be kept
+	if (!identical(criticmarkup, "keep")) {
+		text <- .resolve_criticmarkup(text, criticmarkup)
+	}
 
 	# Draft mode
 	if (isTRUE(clear_draft)) {
@@ -115,9 +137,9 @@ clean_markdown <- function(
 
 	# Citations
 	if (isTRUE(clean_citations)) {
-		text <- gsub("\\\\\\[@", "[@", text)
 		text <- gsub("\\\\@", "@", text)
-		text <- gsub("\\\\]", "]", text)
+		# Only escaped brackets around a citation, e.g. \[@key\] or \[see @key, p. 3\]
+		text <- gsub("\\\\\\[([^]\\[\n]*@[^]\\[\n]*?)\\\\\\]", "[\\1]", text, perl = TRUE)
 	}
 
 	# PowerPoint section headers
@@ -204,7 +226,12 @@ clean_markdown <- function(
 		# find the first suffix AFTER the prefix
 		e_pos <- regexpr(draft_mode_suffix, after_start, fixed = TRUE)
 		if (e_pos[1] == -1) {
-			# Malformed (no closing suffix): do not alter further; stop.
+			# Malformed (no closing suffix): leave the rest of the text as it is, but say so
+			cli::cli_warn(c(
+				"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
+				"i" = "That block and everything after it were left unchanged.",
+				">" = "Run {.fn check_markers} on the file to find the problem."
+			))
 			break
 		}
 
@@ -223,5 +250,32 @@ clean_markdown <- function(
 	}
 
 	# split back to lines
+	strsplit(txt, "\n", fixed = TRUE)[[1]]
+}
+
+#' Accept or reject CriticMarkup (internal)
+#'
+#' Resolves the CriticMarkup written by `convert_markdown(track_changes = "all")`. Works on the whole text, so a
+#' change can span line breaks.
+#'
+#' @param lines Character vector of lines.
+#' @param action `"accept"` or `"reject"`.
+#' @return Character vector of lines.
+#' @keywords internal
+#' @noRd
+.resolve_criticmarkup <- function(lines, action = c("accept", "reject")) {
+	action <- match.arg(action)
+	txt <- paste(lines, collapse = "\n")
+	accept <- identical(action, "accept")
+
+	# Comments first: {==text==}{>>comment<<} keeps the text, and a lone {>>comment<<} is removed
+	txt <- gsub("(?s)\\{>>.*?<<\\}", "", txt, perl = TRUE)
+	txt <- gsub("(?s)\\{==(.*?)==\\}", "\\1", txt, perl = TRUE)
+	# Substitutions: {~~old~>new~~}
+	txt <- gsub("(?s)\\{~~(.*?)~>(.*?)~~\\}", if (accept) "\\2" else "\\1", txt, perl = TRUE)
+	# Insertions and deletions
+	txt <- gsub("(?s)\\{\\+\\+(.*?)\\+\\+\\}", if (accept) "\\1" else "", txt, perl = TRUE)
+	txt <- gsub("(?s)\\{--(.*?)--\\}", if (accept) "" else "\\1", txt, perl = TRUE)
+
 	strsplit(txt, "\n", fixed = TRUE)[[1]]
 }

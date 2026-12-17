@@ -30,3 +30,9 @@ Missing text, and text that says nothing about the content such as "Figure 1" or
 \examples{
 accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs.png)"))
 }
+\seealso{
+Other checking:
+\code{\link[=check_markers]{check_markers()}},
+\code{\link[=diff_drafts]{diff_drafts()}}
+}
+\concept{checking}

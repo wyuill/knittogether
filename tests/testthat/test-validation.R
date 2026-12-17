@@ -27,7 +27,7 @@ test_that("generate_quality_check creates log on first run and marks new content
 		version = "0.1.0"
 	)
 
-	df <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir)
 
 	# files created?
 	expect_true(file.exists(file.path(validation_dir, "quality_log.csv")))
@@ -59,11 +59,11 @@ test_that("generate_quality_check detects unchanged code on second run", {
 	)
 
 	# first run (fresh dir/context) -> changed == TRUE
-	df1 <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df1 <- generate_quality_check(code_map, validation_path = validation_dir)
 	expect_true(all(df1$changed_code))
 
 	# second run (same dir/context and same code) -> changed == FALSE
-	df2 <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df2 <- generate_quality_check(code_map, validation_path = validation_dir)
 
 	expect_true(all(df2$changed_code == FALSE))
 	expect_equal(sum(df2$changed_code), 0) # no changed placeholders
@@ -80,7 +80,7 @@ test_that("markdown context snippet is extracted correctly", {
 
 	code_map <- list(ctx1 = list(placeholder_id = "ctx1", content_expr = "99"))
 
-	df <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir)
 
 	# Ensure we have the row for ctx1
 	expect_true(any(df$placeholder_id == "ctx1"))
@@ -108,7 +108,7 @@ test_that("generate_quality_check handles malformed existing log by treating it 
 		)
 	)
 
-	df <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir)
 
 	expect_true(any(df$placeholder_id == "id1"))
 	expect_true(all(df$changed_code))
@@ -132,7 +132,6 @@ test_that("generate_quality_check works when log and html outputs are disabled",
 
 	df <- generate_quality_check(
 		code_content = code_map,
-		markdown_file = md_file,
 		validation_path = validation_dir,
 		log_file = NULL,
 		html_file = NULL
@@ -154,7 +153,7 @@ test_that("scalars are included as rows with NA context fields", {
 		version = "0.2.0" # scalar
 	)
 
-	df <- generate_quality_check(code_map, markdown_file = md_file, validation_path = validation_dir)
+	df <- generate_quality_check(code_map, validation_path = validation_dir)
 
 	# scalar row is present
 	expect_true(any(df$placeholder_id == "version"))
@@ -164,4 +163,55 @@ test_that("scalars are included as rows with NA context fields", {
 
 	# Scalars don't have description/content_type/output_mode in the map -> NA expected
 	expect_true(is.na(scalar_row$description))
+})
+
+test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL", {
+	td <- withr::local_tempdir()
+	md <- file.path(td, "doc.md")
+	writeLines("Total: placeholder_total", md)
+	map <- placeholder_map(scalars = list(total = 42))
+
+	expect_no_warning(expect_no_error(
+		replace_placeholders(
+			md,
+			code_content = map,
+			validation_path = file.path(td, "validation"),
+			log_file = NULL,
+			html_file = NULL
+		)
+	))
+	expect_false(file.exists(file.path(td, "validation", "quality_log.csv")))
+})
+
+test_that("no report warning is shown when html_file = NULL", {
+	td <- withr::local_tempdir()
+	md <- file.path(td, "doc.md")
+	writeLines("placeholder_id1", md)
+	code_map <- list(id1 = list(placeholder_id = "id1", content_expr = quote(1 + 1)))
+
+	msgs <- capture.output(
+		generate_quality_check(code_map, validation_path = td, html_file = NULL),
+		type = "message"
+	)
+	expect_false(any(grepl("HTML report", msgs)))
+})
+
+test_that("the HTML report renders as a table, not a code block", {
+	skip_if_not_installed("quarto")
+	skip_if_not_installed("reactable")
+	skip_if(is.null(quarto::quarto_path()), "Quarto CLI not available")
+
+	td <- withr::local_tempdir()
+	md <- file.path(td, "doc.md")
+	writeLines("placeholder_id1", md)
+	code_map <- list(id1 = list(placeholder_id = "id1", description = "A value", content_expr = quote(1 + 1)))
+
+	generate_quality_check(code_map, validation_path = td)
+
+	html <- file.path(td, "validation.html")
+	expect_true(file.exists(html))
+	page <- paste(readLines(html, warn = FALSE), collapse = "\n")
+	expect_match(page, "Quality check log", fixed = TRUE)
+	expect_match(page, "reactable", fixed = TRUE)
+	expect_false(grepl("library(reactable)", page, fixed = TRUE))
 })

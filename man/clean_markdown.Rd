@@ -5,8 +5,9 @@
 \title{Tidy converted Markdown for Quarto}
 \usage{
 clean_markdown(
-  markdown_file = "markdown_output.md",
+  markdown_file,
   clean_citations = FALSE,
+  criticmarkup = c("keep", "accept", "reject"),
   pptx_section_offset = FALSE,
   heading_offset = FALSE,
   clear_draft = FALSE,
@@ -21,8 +22,20 @@ clean_markdown(
 \arguments{
 \item{markdown_file}{Path to the Markdown file to clean.}
 
-\item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]}. Defaults
-to \code{FALSE}.}
+\item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]} and
+\verb{\\@key} becomes \verb{@key}. Escaped brackets that don't contain a citation are left alone. Defaults to \code{FALSE}.}
+
+\item{criticmarkup}{What to do with \href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}, the tracked
+changes and comments written by \code{convert_markdown(track_changes = "all")}:
+\itemize{
+\item \code{"keep"} (the default) leaves it in place for review.
+\item \code{"accept"} applies every change: \verb{\{++added++\}} is kept, \verb{\{--deleted--\}} is removed and \verb{\{~~old~>new~~\}}
+becomes \code{new}.
+\item \code{"reject"} undoes every change: \verb{\{++added++\}} is removed, \verb{\{--deleted--\}} is kept and \verb{\{~~old~>new~~\}}
+becomes \code{old}.
+}
+
+With \code{"accept"} or \code{"reject"}, comments (\verb{\{>>...<<\}}) are removed and highlighted text (\verb{\{==...==\}}) is kept.}
 
 \item{pptx_section_offset}{Logical. If \code{TRUE}, move each heading that has body text under it down one level (to a maximum of 6). For
 slides, this keeps Section Header slides at the top level and puts the slides beneath them. Defaults to
@@ -64,7 +77,8 @@ Each fix is optional:
 \item removes stray escaping from citations,
 \item moves headings down a level, for all headings or for PowerPoint slides under a section,
 \item turns draft blocks written by \code{\link[=replace_placeholders]{replace_placeholders()}} back into their placeholders, ready to fill again,
-\item removes Word styling and formatting from placeholders.
+\item removes Word styling and formatting from placeholders,
+\item accepts or rejects tracked changes kept by \code{convert_markdown(track_changes = "all")}.
 }
 }
 \examples{
@@ -83,6 +97,9 @@ clean_markdown(
   placeholder_prefix = "placeholder_",
   clear_draft = TRUE
 )
+
+# After reviewing the writer's tracked changes
+clean_markdown("draft.md", criticmarkup = "accept")
 }
 
 }

@@ -491,3 +491,24 @@ test_that("formatting removal only applies when clear_placeholder_styling is TRU
 	out <- clean_markdown(tf, clear_placeholder_styling = FALSE)
 	expect_identical(out, "^placeholder_plot^")
 })
+
+test_that("clean_citations only unescapes brackets around citations", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"Group: \\[see @a; @b, p. 3\\]",
+			"In text: \\@smith2020 says",
+			"Not a citation: \\[1\\] and a\\] bracket"
+		),
+		tmp
+	)
+
+	out <- clean_markdown(tmp, clean_citations = TRUE)
+	expect_equal(out[1], "Group: [see @a; @b, p. 3]")
+	expect_equal(out[2], "In text: @smith2020 says")
+	expect_equal(out[3], "Not a citation: \\[1\\] and a\\] bracket")
+})
+
+test_that("clean_markdown() needs markdown_file", {
+	expect_error(clean_markdown(), "markdown_file")
+})
