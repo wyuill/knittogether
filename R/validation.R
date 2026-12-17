@@ -128,17 +128,16 @@ validation_report <- function(
 	}
 
 	counts <- table(factor(report$overall, levels = c("problem", "warn")))
-	where <- if (!is.null(output_dir)) " See {.file {output_dir}}." else ""
-	if (counts[["problem"]] > 0) {
-		cli::cli_inform(c("!" = paste0(
-			"{nrow(report)} placeholder{?s} checked: {counts[['problem']]} with problems, {counts[['warn']]} to look at.",
-			where
-		)))
+	summary <- if (counts[["problem"]] > 0) {
+		c("!" = "checked: {counts[['problem']]} with problems, {counts[['warn']]} to look at.")
 	} else if (counts[["warn"]] > 0) {
-		cli::cli_inform(c("i" = paste0("{nrow(report)} placeholder{?s} checked: {counts[['warn']]} to look at.", where)))
+		c("i" = "checked: {counts[['warn']]} to look at.")
 	} else {
-		cli::cli_inform(c("v" = paste0("{nrow(report)} placeholder{?s} checked, no problems.", where)))
+		c("v" = "checked, no problems.")
 	}
+	# paste0() drops a NULL, so with no output folder there is nothing to point to
+	summary[] <- paste0("{nrow(report)} placeholder{?s} ", summary, if (!is.null(output_dir)) " See {.file {output_dir}}.")
+	cli::cli_inform(summary)
 
 	invisible(report)
 }
@@ -161,34 +160,37 @@ validation_report <- function(
 		if (!dir.exists(round_dir)) {
 			cli::cli_abort("Round folder not found: {.file {round_dir}}", class = "knittogether_error")
 		}
-		in_round <- function(dir, stage) {
-			name <- .round_files[[stage]]
-			if (nzchar(tools::file_ext(name))) {
-				p <- file.path(dir, name)
-				return(if (file.exists(p)) p)
-			}
-			hits <- list.files(dir, pattern = paste0("^", name, "\\.(md|qmd)$"), full.names = TRUE)
-			if (length(hits)) hits[[1]]
-		}
-		files$returned <- files$returned %||% in_round(round_dir, "converted")
-		files$cleaned <- files$cleaned %||% in_round(round_dir, "cleaned")
-		files$filled <- files$filled %||% in_round(round_dir, "filled")
+		files$returned <- files$returned %||% .round_file(round_dir, "converted")
+		files$cleaned <- files$cleaned %||% .round_file(round_dir, "cleaned")
+		files$filled <- files$filled %||% .round_file(round_dir, "filled")
 		files$rendered <- files$rendered %||% .rendered_markdown(round_dir)
 
-		if (is.null(files$previous)) {
-			prev <- .previous_round(round_dir)
-			if (!is.null(prev)) {
-				files$previous <- .rendered_markdown(prev)
-				previous_kind <- if (!is.null(files$previous)) "rendered"
-				if (is.null(files$previous)) {
-					files$previous <- in_round(prev, "filled")
-					previous_kind <- if (!is.null(files$previous)) "filled"
-				}
+		prev <- if (is.null(files$previous)) .previous_round(round_dir)
+		if (!is.null(prev)) {
+			# Rendered first: only a rendered document has outputs to compare with
+			found <- Filter(Negate(is.null), list(rendered = .rendered_markdown(prev), filled = .round_file(prev, "filled")))
+			if (length(found)) {
+				files$previous <- found[[1]]
+				previous_kind <- names(found)[[1]]
 			}
 		}
 	}
 	attr(files, "previous_kind") <- previous_kind
 	files
+}
+
+#' A stage's file in a round folder, or `NULL` (internal)
+#'
+#' Names in `.round_files` without an extension may be .md or .qmd, depending on the round's `qmd` setting.
+#' @noRd
+.round_file <- function(dir, stage) {
+	name <- .round_files[[stage]]
+	if (nzchar(tools::file_ext(name))) {
+		path <- file.path(dir, name)
+		return(if (file.exists(path)) path)
+	}
+	hits <- list.files(dir, pattern = paste0("^", name, "\\.(md|qmd)$"), full.names = TRUE)
+	if (length(hits)) hits[[1]]
 }
 
 #' The rendered document of a round, as Markdown (internal)
@@ -349,12 +351,7 @@ validation_report <- function(
 	if (!n || !m) {
 		return(out)
 	}
-	sim <- matrix(0, n, m)
-	for (i in seq_len(n)) {
-		for (j in seq_len(m)) {
-			sim[i, j] <- .context_similarity(a[i, ], b[j, ])
-		}
-	}
+	sim <- outer(seq_len(n), seq_len(m), Vectorize(function(i, j) .context_similarity(a[i, ], b[j, ])))
 	score <- matrix(0, n + 1L, m + 1L)
 	for (i in seq_len(n)) {
 		for (j in seq_len(m)) {
@@ -623,10 +620,8 @@ validation_report <- function(
 		return(.status("not_run"))
 	}
 
-	problems <- character()
 	warns <- character()
 	block_problem <- occ$get("returned", "problem")
-	if (nzchar(block_problem)) problems <- paste("broken draft block:", block_problem)
 	if (identical(occ$get("returned", "tracked"), "deleted")) warns <- c(warns, "a tracked change deletes it")
 	# clean_markdown() keeps the first placeholder in a block, so a marker that isn't first may not be the one kept
 	if (isFALSE(occ$get("returned", "marker_first"))) warns <- c(warns, "the marker isn't at the start of its block")
@@ -636,8 +631,8 @@ validation_report <- function(
 		warns <- c(warns, if (occ$id %in% context$ids_in_previous) "an extra copy of this placeholder" else "new placeholder")
 	}
 
-	if (length(problems)) {
-		return(.status("problem", paste(c(problems, warns), collapse = "; ")))
+	if (nzchar(block_problem)) {
+		return(.status("problem", paste(c(paste("broken draft block:", block_problem), warns), collapse = "; ")))
 	}
 	if (length(warns)) {
 		return(.status("warn", paste(warns, collapse = "; ")))

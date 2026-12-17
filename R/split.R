@@ -150,10 +150,7 @@ split_markdown <- function(
 	source_dir <- dirname(markdown_file)
 
 	# With no landing page the preamble belongs to no page, but it may hold the writer's text, so it's kept
-	preamble_path <- NULL
-	if (!has_landing && any(nzchar(trimws(preamble_lines)))) {
-		preamble_path <- file.path(source_dir, "split_preamble.md")
-	}
+	preamble_path <- if (!has_landing && any(nzchar(trimws(preamble_lines)))) file.path(source_dir, "split_preamble.md")
 
 	# Check every file before writing any, so a stop doesn't leave half a site
 	for (path in c(preamble_path, page_files, qmd_files)) {

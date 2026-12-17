@@ -84,7 +84,7 @@ convert_markdown <- function(
 		))
 	}
 
-	media_base_dir_abs <- if (!is.null(media_base_dir)) normalizePath(media_base_dir, mustWork = FALSE) else NULL
+	media_base_dir_abs <- if (!is.null(media_base_dir)) normalizePath(media_base_dir, mustWork = FALSE)
 
 	# Both ways of running Pandoc end in system2(), which does not quote arguments, so every path is quoted here.
 	# `pandoc_args` is passed as written, so that "-t gfm" stays two arguments.
