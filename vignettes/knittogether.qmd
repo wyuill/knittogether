@@ -157,9 +157,11 @@ By default, `replace_placeholders()` runs with `draft_mode = TRUE` and `marker_m
 
 When your colleague has edited the Word draft and sent it back:
 
-1. **Convert the new version.** If they save new copies into a folder, `latest_word_file("drafts")` finds the most recent one.
+1. **Convert the new version.** If they save new copies into a folder, `latest_word_file("drafts")` finds the most recent one. Tracked changes are accepted by default. To review them first, see [Tracked changes and comments](#tracked-changes-and-comments) below.
 
-2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder. Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it.
+2. **Check the draft blocks.** `check_markers("draft.md")` reports any block the writer has broken, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker. See [If markers go missing](#if-markers-go-missing).
+
+3. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder. Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it.
 
    ```{r}
    clean_markdown(
@@ -169,13 +171,63 @@ When your colleague has edited the Word draft and sent it back:
    )
    ```
 
-3. **Fill the placeholders again** with `replace_placeholders()`. Your output is refreshed, not duplicated, so you can update the analysis at the same time.
+4. **Fill the placeholders again** with `replace_placeholders()`. Your output is refreshed, not duplicated, so you can update the analysis at the same time.
 
 Ask your colleague to leave the `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. `vignette("office-styling")` shows how, and the package includes an example document already set up this way:
 
 ```{r}
 system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
 ```
+
+### Seeing what the writer changed
+
+`diff_drafts()` compares two versions of the Markdown and shows the differences side by side. Draft blocks are reduced to their placeholders in both, so only the writer's changes show, not your R output:
+
+```{r}
+diff_drafts("draft_sent.md", "draft.md")
+```
+
+Pandoc wraps long lines, which can make a small edit look like a big one. Converting with `pandoc_args = "--wrap=none"` keeps each paragraph on one line and gives a cleaner comparison.
+
+### Tracked changes and comments
+
+By default `convert_markdown()` accepts every tracked change and drops comments, as if the writer had pressed "Accept All". To review them instead, use `track_changes = "all"`. Changes and comments are kept in the Markdown as [CriticMarkup](https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html):
+
+```{r}
+convert_markdown("draft.docx", markdown_file = "draft.md", track_changes = "all")
+```
+
+```` markdown
+The rate was {--high--}{++very high++} this year.
+Another {==sentence==}{>>Bob: Check this source<<} here.
+````
+
+Quarto doesn't understand CriticMarkup, so resolve it before rendering: edit the Markdown by hand, or accept or reject everything that's left with `clean_markdown()`:
+
+```{r}
+clean_markdown("draft.md", criticmarkup = "accept")
+```
+
+Use `track_changes = "reject"` to undo every change instead. This approach, and the Lua filter that writes the CriticMarkup, come from the [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
+
+### If markers go missing
+
+Each draft block needs three things to be refreshed: the `DRAFT_CONTENT_START` line, the `DRAFT_CONTENT_END` line and the placeholder marker inside. Writers can delete these by accident, especially the marker, because it's hidden. Selecting a sentence and typing over it can take an invisible marker with it.
+
+`check_markers()` lists every problem and the line it's on:
+
+```{r}
+check_markers("draft.md")
+```
+
+| Problem | What `clean_markdown(clear_draft = TRUE)` would do | Fix |
+|---|---|---|
+| `start-without-end` | Stop at this block and leave the rest of the file unchanged, with a warning | Add the missing `DRAFT_CONTENT_END` after the output |
+| `end-without-start` | Leave the stray line in the text | Delete it, or add the missing `DRAFT_CONTENT_START` |
+| `nested-start` | Treat both blocks as one and keep only the first placeholder | Add the `DRAFT_CONTENT_END` that belongs to the first block |
+| `no-placeholder` | Remove the block with nothing to fill it again | Replace the block with its placeholder, for example `placeholder_plot` |
+
+You can make the fix in the Markdown, or in Word before converting again. Running `check_markers()` before every `clear_draft` costs nothing and stops output from quietly disappearing.
 
 ## The final version
 
@@ -224,6 +276,12 @@ run_workflow(
   code_content = content
 )
 ```
+
+## Related approaches
+
+knittogether works whichever of you starts the document. The writer can start in Word and add placeholders, or you can start in Quarto and send a rendered draft to Word. It supports Word and PowerPoint, and it keeps your code in your R scripts rather than in the document.
+
+[redoc](https://github.com/tribalxg/redoc) takes a different approach. The coder writes an R Markdown file and renders it to Word with `redoc::redoc()`, which stores the original source and code inside the `.docx`. After the writer has edited it, `redoc::dedoc()` turns the Word file back into R Markdown, putting the code back where its output was. redoc works with R Markdown and Word only. Its tracked-changes handling and `redoc_diff()` inspired the matching features in knittogether. At the time of writing, redoc's last change was in September 2025.
 
 ## Where next
 

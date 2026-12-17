@@ -6,7 +6,7 @@ knittogether lets you write a report with colleagues who work in Word or PowerPo
 
 Most reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.
 
-With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF. The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip.
+With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF. The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review, and `check_markers()` and `diff_drafts()` show what's broken and what's changed before you refresh the output.
 
 ## Installation
 
@@ -15,7 +15,7 @@ With knittogether, the writer types a placeholder such as `placeholder_plot` whe
 pak::pak("wyuill/knittogether")
 ```
 
-Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one, and knittogether will find it. For citations you also need [Zotero](https://www.zotero.org/download) with the [Better BibTeX](https://retorque.re/zotero-better-bibtex/) add-on. `vignette("citations")` explains how to set this up.
+Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one, and knittogether will find it. For citations you also need [Zotero](https://www.zotero.org/download/) with the [Better BibTeX](https://retorque.re/zotero-better-bibtex/) add-on. `vignette("citations")` explains how to set this up.
 
 ## How it works
 
@@ -69,6 +69,10 @@ replace_placeholders(
 
 `vignette("knittogether")` goes through this step by step, including how to bring the writer's edits back in.
 
+## Related approaches
+
+[redoc](https://github.com/tribalxg/redoc) takes a different approach to the same problem. The coder renders an R Markdown file to Word with redoc, which stores the code inside the `.docx`, and turns the edited Word file back into R Markdown with `dedoc()`. It works with R Markdown and Word only, and hasn't changed since September 2025. knittogether works whichever of you starts, supports PowerPoint as well as Word, and keeps your code in your R scripts. Its tracked-changes handling and `diff_drafts()` are adapted from redoc. `vignette("knittogether")` compares the two.
+
 ## Learn more
 
 - [Getting started](https://wyuill.github.io/knittogether/articles/knittogether.html): the workflow step by step, including working back and forth with Word.
@@ -79,4 +83,4 @@ replace_placeholders(
 
 ## Getting help
 
-Every function has a help page, for example `?clean_markdown`. If something doesn't work, [open an issue](https://github.com/LBCamden/knittogether/issues) or [get in touch](https://jsna.camden.gov.uk/about/#get-in-touch).
+Every function has a help page, for example `?clean_markdown`. If something doesn't work, [open an issue](https://github.com/wyuill/knittogether/issues) or [get in touch](https://jsna.camden.gov.uk/about/#get-in-touch).

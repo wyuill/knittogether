@@ -9,7 +9,7 @@ format: html
 
 Your colleagues will probably add citations in Word with Zotero, and they'll want to see them in a normal style such as APA or Vancouver, not as Pandoc citation keys. This article shows how to bring Zotero citations from Word into Markdown, and how to send a document back to Word with the citations still live, so they can carry on editing them in Zotero.
 
-You need [Zotero](https://www.zotero.org/download) and its [Better BibTeX](https://retorque.re/zotero-better-bibtex/installation/) add-on.
+You need [Zotero](https://www.zotero.org/download/) and its [Better BibTeX](https://retorque.re/zotero-better-bibtex/installation/) add-on.
 
 ## From Word to Markdown
 

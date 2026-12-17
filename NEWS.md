@@ -1,3 +1,35 @@
+# knittogether 0.2.0
+
+## Breaking changes
+* `slide_break()`, `pptx_col_start()`, `pptx_col_break()` and `pptx_col_end()` now return output only in PowerPoint. In Word they previously wrote `---` (a horizontal rule) and `:::` lines. `insert_slide_break()` and `auto_slide_break()` now return the text unchanged when `break_fun()` returns `NULL`, rather than inserting blank lines that split paragraphs.
+* The `%>%` re-export is removed. Use the base pipe `|>`, or load magrittr yourself.
+* `clean_markdown()` no longer has a default for `markdown_file`.
+* Errors are now raised with `cli::cli_abort()` and have the class `knittogether_error`. Their wording has changed, so code that matches error messages may need updating.
+* The validation log hashes content differently, so the first run after upgrading marks every placeholder as changed.
+
+## New features
+* `convert_markdown()` gains `track_changes`. `"accept"` (the default, as before) applies every tracked change, `"reject"` undoes them, and `"all"` keeps changes and comments for review as CriticMarkup (`{++added++}`, `{--deleted--}`, `{==text==}{>>Author: comment<<}`). `clean_markdown()` gains `criticmarkup = "accept"` or `"reject"` to resolve them before rendering. The approach and Lua filter are adapted from the [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
+* New `check_markers()` reports draft blocks that `clean_markdown(clear_draft = TRUE)` can't restore: a start with no end, an end with no start, a nested start, or a block with no placeholder.
+* New `diff_drafts()` shows what the writer changed between two drafts, with draft blocks reduced to their placeholders so R output doesn't show as a change. It needs the diffobj package and is inspired by `redoc::redoc_diff()`.
+* The package now needs R >= 4.1.0 rather than 4.4.0, and no longer imports dplyr or magrittr.
+
+## Bug fixes
+* `convert_markdown()` works when file or folder names contain spaces. Paths are now quoted for Pandoc.
+* `replace_placeholders(log_file = NULL)` no longer errors when `validation_path` is set.
+* The HTML validation report renders. Its template was indented, so Quarto ignored the YAML, and its chunk was never closed. A report that fails to render is now a warning, because the Markdown has already been written. The "packages not installed" warning is no longer shown when `html_file = NULL`.
+* A validation log with missing columns is moved to `quality_log.csv.bak` and a new log started, rather than having rows appended under the wrong header.
+* `clean_markdown(clean_citations = TRUE)` only removes escapes from brackets that contain a citation. Previously it unescaped every `\]` in the document.
+* `clean_markdown(clear_draft = TRUE)` warns when a draft block has no end marker, instead of stopping without a word.
+* `split_markdown()` no longer splits at `# comment` lines inside code chunks. Include paths are rewritten relative to the source file, so they work when one `output_dir` is given and when the source file is in another folder.
+* `define_content()` errors on a `placeholder_id` that could never be matched, such as one containing `-` or a space. `placeholder_map()` errors on partly named `scalars`.
+* `as_child` chunks respect `overwrite = FALSE`.
+* `convert_markdown(verbose = TRUE)` reports where images were saved. It previously always printed an empty path.
+
+## Documentation
+* DESCRIPTION has a fuller description, the GitHub URL and `BugReports`. All links point to `wyuill/knittogether`.
+* The getting-started vignette covers tracked changes, `diff_drafts()`, what to do when markers go missing, and how knittogether compares with redoc. The README gains a "Related approaches" section.
+* `split_markdown()` help is rewritten in plain language. `accessibility_scan()`, `check_markers()` and `diff_drafts()` are grouped as checking functions.
+
 # knittogether 0.1.5.2
 
 ## Breaking changes
@@ -27,8 +59,19 @@
   * `clean()` is now `clean_markdown()`
   * `split()` is now `split_markdown()`
   * `replace()` is now `replace_placeholders()`
+* Draft markers default to `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` instead of `--DRAFT_CONTENT--` and `--END_DRAFT_CONTENT--`, because Word turns `--` into a dash and the markers could not be found on re-import. Documents written with the old markers must have them replaced before running `clean_markdown()`. `draft_mode` still defaults to `TRUE`.
+* The package now depends on R >= 4.4.0, so that `%||%` comes from base R. `tools` is now listed in Imports.
+
+## New features
+* `latest_word_file()` finds the most recently saved .docx or .pptx in a folder, optionally by base name, ignoring Word lock files. `timestamped_path()` adds a time stamp to an output name so it is never overwritten.
+* `convert_markdown()`, `clean_markdown()` and `replace_placeholders()` take `overwrite`. With `overwrite = FALSE` they stop rather than write over an existing file. `clean_markdown()` and `replace_placeholders()` also take `output_file`, which writes the result somewhere else and leaves the input unchanged. The default still overwrites, so existing scripts behave as before.
+* `run_workflow()` takes a folder as `input_file` and uses its newest Word or PowerPoint file, optionally restricted by `base_name`. Each step now reads the previous step's output, so `output_file` from `clean_markdown()` is what `replace_placeholders()` fills.
+* `convert_markdown()` now defaults to `pandoc_version = "default"`. If the default Pandoc is missing or older than 3.8.3, a Pandoc bundled with RStudio/Positron or Quarto that meets 3.8.3 is used. Start-up checks use the same logic.
+* `define_content()` works without `description` or `content_type`. A top-level `{ }` block is unwrapped so every value prints in a chunk. `content` can be passed through a function or injected with `!!`, for example inside `lapply()`.
+* `replace_placeholders(draft_mode = FALSE)` now removes draft markers left by an earlier draft pass, so the output has none and the final render can run straight from the draft. Draft blocks with no placeholder marker are left alone.
+* `run_workflow()` now errors on unrecognised or unnamed arguments. Previously a misspelt argument such as `heading_ofset = TRUE` was silently ignored.
+
 ## Bug fixes
-* `%||%` is now imported from rlang, so the package no longer needs R >= 4.4.0 without declaring it. `tools` is now listed in Imports.
 * `auto_slide_break()` no longer loops forever when a section starts with a heading and is longer than `limit`. `insert_slide_break()` now ignores a heading at the very start of the text when choosing where to break.
 * `replace_placeholders()` matches each placeholder as a whole word and handles longer slugs first, so `placeholder_content_plot` no longer overwrites part of `placeholder_content_plot_2`, or of a marker that has already been inserted.
 * `replace_placeholders()` gives each copy of a chunk placeholder its own label (`plot`, `plot_2`, ...). Previously a placeholder used twice produced duplicate labels, which stops knitr.
@@ -37,19 +80,12 @@
 * Heading offsets, PowerPoint section offsets, slide-break and background-header processing now only treat real Markdown headings as headings (a space after the `#`s, outside fenced code and YAML). Previously `#| echo: false` and `# comment` lines inside code chunks could be edited.
 * `is_pdf()` now detects PDF output (it always returned `FALSE`).
 * `hide_markers_css()` targets `data-custom-style`, the attribute Pandoc writes to HTML, so hidden markers are actually hidden.
-* `run_workflow()` now errors on unrecognised or unnamed arguments. Previously a misspelt argument such as `heading_ofset = TRUE` was silently ignored.
-* `clean_markdown()` removes Word formatting (superscript, subscript, bold, italic) that sits tight against a placeholder, so the formatting is no longer wrapped round the code output (PHDAT-1198).
-* `convert_markdown()` now defaults to `pandoc_version = "default"`. If the default Pandoc is missing or older than 3.8.3, a Pandoc bundled with RStudio/Positron or Quarto that meets 3.8.3 is used. Start-up checks use the same logic.
-* `clean_markdown()` also removes the U+27E6 / U+27E7 brackets the example template puts around placeholders, and the superscript and subscript formatting those placeholders carry in Word. A test runs the example docx through convert and clean (PHDAT-1198).
+* `clean_markdown()` removes Word formatting (superscript, subscript, bold, italic) that sits tight against a placeholder, so the formatting is no longer wrapped round the code output.
+* `clean_markdown()` also removes the U+27E6 / U+27E7 brackets the example template puts around placeholders, and the superscript and subscript formatting those placeholders carry in Word. A test runs the example docx through convert and clean.
 * `clean_markdown()` no longer errors on documents without the example template's bracket characters. The patterns used `\x{...}` escapes that PCRE rejects in non-UTF-8 text.
-* Draft markers default to `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` instead of `--DRAFT_CONTENT--` and `--END_DRAFT_CONTENT--`, because Word turns `--` into a dash and the markers could not be found on re-import. Documents written with the old markers must have them replaced before running `clean_markdown()`. `draft_mode` still defaults to `TRUE`.
-* `replace_placeholders()` docs now state that `marker_mode = "off"` writes no marker and that content inserted this way can't be refreshed on re-import. The extended-workflow vignette shows the `pre-render` step that builds the markdown before each Quarto render (PHDAT-1199, PHDAT-1004).
-* `replace_placeholders(draft_mode = FALSE)` now removes draft markers left by an earlier draft pass, so the output has none and the final render can run straight from the draft. Draft blocks with no placeholder marker are left alone.
-* `define_content()` works without `description` or `content_type`. A top-level `{ }` block is unwrapped so every value prints in a chunk. `content` can be passed through a function or injected with `!!`, for example inside `lapply()`.
 * `split_markdown()` gives each section its own subfolder when one `output_dir` is supplied, so sections no longer overwrite one `output.md`. Repeated headings get `-2`, `-3`, ... folder names. Content before the first split point is saved to `split_preamble.md` instead of being dropped. Titles containing quotes or backslashes are escaped in the YAML header.
-* The package now depends on R >= 4.4.0 (for base `%||%`) rather than importing `%||%` from rlang.
+
+## Documentation
 * The README has a quick start following the workflow poster (writer adds placeholders, coder fills them from R, writer edits, coder re-imports, final render), with the terms placeholder, marker and draft block.
-* `latest_word_file()` finds the most recently saved .docx or .pptx in a folder, optionally by base name, ignoring Word lock files. `timestamped_path()` adds a time stamp to an output name so it is never overwritten (PHDAT-1200).
-* `convert_markdown()`, `clean_markdown()` and `replace_placeholders()` take `overwrite`. With `overwrite = FALSE` they stop rather than write over an existing file. `clean_markdown()` and `replace_placeholders()` also take `output_file`, which writes the result somewhere else and leaves the input unchanged. The default still overwrites, so existing scripts behave as before.
-* `run_workflow()` takes a folder as `input_file` and uses its newest Word or PowerPoint file, optionally restricted by `base_name`. Each step now reads the previous step's output, so `output_file` from `clean_markdown()` is what `replace_placeholders()` fills.
+* `replace_placeholders()` docs now state that `marker_mode = "off"` writes no marker and that content inserted this way can't be refreshed on re-import. The extended-workflow vignette shows the `pre-render` step that builds the markdown before each Quarto render.
 * `clean_markdown(clear_draft = TRUE)` needs the same `placeholder_prefix` used to fill the draft. Documented in the README and extended workflow vignette.
