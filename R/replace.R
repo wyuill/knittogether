@@ -329,30 +329,32 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @keywords internal
 #' @noRd
 .strip_draft_blocks <- function(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
-	block_re <- paste0("(?s)", .regex_escape(draft_mode_prefix), "\\s+(.*?)\\s+", .regex_escape(draft_mode_suffix))
-	marker_re <- paste0("^\\[(", .regex_escape(placeholder_prefix), "[^\\]]+)\\]\\{[^}]*\\}(?=\\s|$)")
+	# (?s) lets a block span lines, as a chunk's block does; the lazy .*? stops each block at its own end marker
+	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), "\\s+(.*?)\\s+", .regex_escape(draft_mode_suffix))
+	marker_pattern <- paste0("^\\[(", .regex_escape(placeholder_prefix), "[^\\]]+)\\]\\{[^}]*\\}(?=\\s|$)")
 
-	m <- gregexpr(block_re, text, perl = TRUE)
-	blocks <- regmatches(text, m)[[1]]
+	matches <- gregexpr(block_pattern, text, perl = TRUE)
+	blocks <- regmatches(text, matches)[[1]]
 	if (!length(blocks)) {
 		return(text)
 	}
 
 	bare <- vapply(
 		blocks,
-		function(b) {
-			inner <- sub(paste0("^", block_re, "$"), "\\1", b, perl = TRUE)
-			if (grepl(marker_re, inner, perl = TRUE)) {
-				# Keep only the placeholder named by the marker, dropping the output after it
-				sub(paste0(marker_re, "[\\s\\S]*$"), "\\1", inner, perl = TRUE)
-			} else {
-				b
+		function(block) {
+			inner <- sub(paste0("^", block_pattern, "$"), "\\1", block, perl = TRUE)
+			# Without a marker at the start there's no telling which placeholder the block came from, so it's kept
+			# as it is rather than guessed at
+			if (!grepl(marker_pattern, inner, perl = TRUE)) {
+				return(block)
 			}
+			# Keep only the placeholder named by the marker, dropping the old output after it
+			sub(paste0(marker_pattern, "[\\s\\S]*$"), "\\1", inner, perl = TRUE)
 		},
 		character(1)
 	)
 
-	regmatches(text, m) <- list(bare)
+	regmatches(text, matches) <- list(bare)
 	text
 }
 
@@ -372,29 +374,81 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	sprintf("[%s]{custom-style=\"%s\"}", token, cs)
 }
 
-#' Append a placeholder marker to rendered content
+#' Put a filled placeholder's marker and draft markers around its content (internal)
 #'
-#' Attaches a marker (built via `.build_marker()`) to the rendered replacement body.
+#' The marker is what lets [clean_markdown()] turn the content back into its placeholder after a round in Word.
 #'
+#' @param body The content, as written by `.replacement_bodies()`.
+#' @param marker The marker span from `.build_marker()`, or `""` for none.
+#' @param output_mode `"inline"`, `"chunk"` or `"asis"`.
+#' @param draft_markers `c(start, end)` to wrap the content in a draft block, or `NULL` for none.
 #' @keywords internal
 #' @noRd
-.append_marker <- function(body, token, output_mode, marker_mode, style_hidden, style_visible) {
-	if (identical(marker_mode, "off")) {
-		return(body)
+.wrap_replacement <- function(body, marker, output_mode, draft_markers = NULL) {
+	if (is.null(draft_markers)) {
+		if (!nzchar(marker)) {
+			return(body)
+		}
+		# Inline and asis content sits within a line of text, so a line break after it would split the paragraph,
+		# heading or table cell. A chunk's marker needs a line of its own after the closing fence.
+		sep <- if (output_mode %in% c("inline", "asis")) " " else "\n"
+		return(paste(body, marker, sep = sep))
+	}
+	# In a draft block the marker comes first, because clean_markdown() keeps the first placeholder in a block. Inline
+	# values go on one line, so a placeholder in a heading or table cell doesn't break it. Markdown treats a line break
+	# in a paragraph as a space, so in a paragraph both forms look the same in Word.
+	sep <- if (identical(output_mode, "inline")) " " else "\n"
+	paste(c(draft_markers[1], if (nzchar(marker)) marker, body, draft_markers[2]), collapse = sep)
+}
+
+#' The text to put in place of each occurrence of one placeholder (internal)
+#'
+#' Code isn't run here: inline content becomes inline R code, chunk content a fenced chunk, and asis content is
+#' written as it is.
+#'
+#' @param content An entry of `code_content`: a `content_spec` or a single plain value.
+#' @param slug The placeholder ID.
+#' @param n_matches How many times the placeholder appears.
+#' @param markdown_file,overwrite As in [replace_placeholders()], for child files.
+#' @return A list with `mode` (the output mode) and `bodies` (one string per occurrence).
+#' @keywords internal
+#' @noRd
+.replacement_bodies <- function(content, slug, n_matches, markdown_file, overwrite) {
+	if (!inherits(content, "content_spec")) {
+		if (is.atomic(content) && length(content) == 1L) {
+			return(list(mode = "inline", bodies = rep(as.character(content), n_matches)))
+		}
+		cli::cli_abort(
+			"The content for {.val {slug}} must be a single value or made with {.fn define_content}.",
+			class = "knittogether_error",
+			call = rlang::caller_env()
+		)
 	}
 
-	marker <- .build_marker(
-		token = token,
-		marker_mode = marker_mode,
-		style_hidden = style_hidden,
-		style_visible = style_visible
+	expr <- content$content_expr
+	options <- content$chunk_options
+	mode <- content$output_mode
+	body <- switch(
+		mode,
+		# Inline code must stay on one line, or it breaks the heading, table row or paragraph it sits in
+		inline = sprintf("`r %s`", .flatten_expr(expr)),
+		# A string is the text itself; anything else is code the user wants shown as text, not run
+		asis = if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L),
+		chunk = if (isTRUE(options[["as_child"]])) {
+			# Every copy includes the same child file, so it's written once
+			child <- .write_child_qmd(markdown_file, slug, expr, options, options[["child_dir"]], overwrite)
+			paste0("{{< include ", child, " >}}")
+		} else {
+			# A repeated chunk label stops knitr, so a chunk used more than once gets slug, slug_2, slug_3, ...
+			labels <- if (n_matches > 1L) c(slug, paste0(slug, "_", seq.int(2L, n_matches))) else slug
+			return(list(
+				mode = mode,
+				bodies = vapply(labels, function(label) .format_chunk_expr(expr, label, options), "", USE.NAMES = FALSE)
+			))
+		},
+		cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
 	)
-
-	if (output_mode %in% c("inline", "asis")) {
-		paste0(body, " ", marker)
-	} else {
-		paste(body, marker, sep = "\n")
-	}
+	list(mode = mode, bodies = rep(body, n_matches))
 }
 
 #' Fill placeholders with R content
@@ -556,8 +610,8 @@ replace_placeholders <- function(
 
 	# Check the output can be written before anything (such as a child file) is written
 	ext <- tolower(gsub("^\\.", "", output_file_ext))
-	markdown_file2 <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
-	check_overwrite(markdown_file2, overwrite)
+	output_path <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
+	check_overwrite(output_path, overwrite)
 
 	# The text before filling, for the validation report
 	unfilled <- text
@@ -567,114 +621,42 @@ replace_placeholders <- function(
 	slugs <- names(code_content)
 	slugs <- slugs[order(-nchar(slugs))]
 
+	# Draft markers are only written while the document is still going back to the writer
+	draft_markers <- if (isTRUE(draft_mode)) c(draft_mode_prefix, draft_mode_suffix)
+
 	for (slug in slugs) {
-		val <- code_content[[slug]]
+		content <- code_content[[slug]]
 		token <- paste0(placeholder_prefix, slug)
-		token_re <- .token_regex(token)
-
-		found <- grepl(token_re, text, perl = TRUE)
-		n_matches <- if (found) sum(gregexpr(token_re, text, perl = TRUE)[[1]] > 0) else 0L
-
-		if (!found) {
+		matches <- gregexpr(.token_regex(token), text, perl = TRUE)
+		n_matches <- sum(matches[[1]] > 0)
+		if (!n_matches) {
 			next
 		}
 
-		# A chunk placeholder inside a sentence, heading or table cell would give a chunk that never runs
-		if (inherits(val, "content_spec") && identical(val$output_mode, "chunk")) {
-			.warn_chunk_placement(.chunk_placement_problems(strsplit(text, "\n", fixed = TRUE)[[1]], token), token)
+		# A chunk placeholder inside a sentence, heading or table cell would give a chunk that never runs. Warn now,
+		# while the line can still be named, rather than leave the user puzzled by missing output after rendering.
+		if (inherits(content, "content_spec") && identical(content$output_mode, "chunk")) {
+			.warn_chunk_placement(.chunk_placement_problems(.split_lines(text), token), token)
 		}
 
-		# Build the replacement body
-		if (inherits(val, "content_spec")) {
-			mode <- val$output_mode
-
-			if (mode == "inline") {
-				body <- sprintf("`r %s`", .flatten_expr(val$content_expr))
-			} else if (mode == "chunk") {
-				as_child <- isTRUE(val$chunk_options$as_child)
-				child_dir <- val$chunk_options$child_dir
-
-				if (as_child) {
-					include_path <- .write_child_qmd(
-						parent_md_path = markdown_file,
-						slug = slug,
-						expr = val$content_expr,
-						chunk_options = val$chunk_options,
-						child_dir = child_dir,
-						overwrite = overwrite
-					)
-					body <- paste0("{{< include ", include_path, " >}}")
-				} else {
-					body <- .format_chunk_expr(val$content_expr, slug, val$chunk_options)
-				}
-			} else if (mode == "asis") {
-				if (is.character(val$content_expr) && length(val$content_expr) == 1L) {
-					body <- val$content_expr
-				} else {
-					body <- deparse1(val$content_expr, collapse = "\n", width.cutoff = 500L)
-				}
-			} else {
-				cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
-			}
-		} else if (is.atomic(val) && length(val) == 1L) {
-			body <- as.character(val)
-			mode <- "inline"
-		} else {
-			cli::cli_abort(
-				"The content for {.val {slug}} must be a single value or made with {.fn define_content}.",
-				class = "knittogether_error"
-			)
-		}
-
-		# Apply markers and draft mode
-		make_replacement <- function(body) {
-			if (!draft_mode) {
-				return(.append_marker(
-					body = body,
-					token = token,
-					output_mode = mode,
-					marker_mode = marker_mode,
-					style_hidden = placeholder_style_hidden,
-					style_visible = placeholder_style_visible
-				))
-			}
-			marker_line <- .build_marker(
-				token = token,
-				marker_mode = marker_mode,
-				style_hidden = placeholder_style_hidden,
-				style_visible = placeholder_style_visible
-			)
-			# Inline values go on one line, so a placeholder in a heading or table cell doesn't break it. Markdown
-			# treats a line break in a paragraph as a space, so in a paragraph both forms look the same in Word.
-			sep <- if (identical(mode, "inline")) " " else "\n"
-			parts <- c(draft_mode_prefix, if (nzchar(marker_line)) marker_line, body, draft_mode_suffix)
-			paste(parts, collapse = sep)
-		}
-
-		# A chunk used more than once needs a distinct label for each copy; a repeated label stops knitr. Each copy
-		# is built with its own label (slug, slug_2, slug_3, ...).
-		per_occurrence <- inherits(val, "content_spec") &&
-			identical(mode, "chunk") &&
-			!isTRUE(val$chunk_options$as_child) &&
-			n_matches > 1
-		if (per_occurrence) {
-			labels <- c(slug, paste0(slug, "_", seq_len(n_matches - 1L) + 1L))
-			replacements <- vapply(
-				labels,
-				function(lbl) make_replacement(.format_chunk_expr(val$content_expr, lbl, val$chunk_options)),
-				character(1)
-			)
-		} else {
-			replacements <- rep(make_replacement(body), n_matches)
-		}
+		filled <- .replacement_bodies(content, slug, n_matches, markdown_file, overwrite)
+		marker <- .build_marker(token, marker_mode, placeholder_style_hidden, placeholder_style_visible)
+		replacements <- vapply(
+			filled$bodies,
+			.wrap_replacement,
+			character(1),
+			marker = marker,
+			output_mode = filled$mode,
+			draft_markers = draft_markers,
+			USE.NAMES = FALSE
+		)
 
 		# regmatches<- inserts text literally, so backslashes in the content need no escaping
-		regmatches(text, gregexpr(token_re, text, perl = TRUE)) <- list(replacements)
-
+		regmatches(text, matches) <- list(replacements)
 	}
 
 	final <- .split_lines(text)
-	writeLines(final, markdown_file2, useBytes = TRUE)
+	writeLines(final, output_path, useBytes = TRUE)
 
 	# Optional validation: the report compares the text before and after filling
 	if (!is.null(validation_path)) {
@@ -684,7 +666,7 @@ replace_placeholders <- function(
 		validation_report(
 			code_content = code_content,
 			cleaned = unfilled_file,
-			filled = markdown_file2,
+			filled = output_path,
 			output_dir = validation_path,
 			csv_file = log_file,
 			html_file = html_file,

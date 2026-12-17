@@ -11,23 +11,30 @@ test_that(".format_chunk_expr creates a valid fenced chunk", {
 	expect_true(endsWith(out, "```"))
 })
 
-test_that(".build_marker() and .append_marker() write hidden, visible or no markers", {
+test_that(".build_marker() and .wrap_replacement() write hidden, visible or no markers", {
 	styles <- list(style_hidden = "HiddenStyle", style_visible = "VisibleStyle")
 	build <- function(mode) do.call(.build_marker, c(list(token = "placeholder_x", marker_mode = mode), styles))
-	append <- function(output_mode, mode) {
-		do.call(
-			.append_marker,
-			c(list(body = "value", token = "placeholder_x", output_mode = output_mode, marker_mode = mode), styles)
-		)
-	}
 
 	expect_identical(build("off"), "")
 	expect_identical(build("hidden"), '[placeholder_x]{custom-style="HiddenStyle"}')
 	expect_identical(build("show"), '[placeholder_x]{custom-style="VisibleStyle"}')
 
-	expect_identical(append("inline", "hidden"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(append("chunk", "hidden"), 'value\n[placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(append("inline", "off"), "value")
+	hidden <- build("hidden")
+	expect_identical(.wrap_replacement("value", hidden, "inline"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(.wrap_replacement("value", hidden, "asis"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(.wrap_replacement("value", hidden, "chunk"), 'value\n[placeholder_x]{custom-style="HiddenStyle"}')
+	expect_identical(.wrap_replacement("value", "", "inline"), "value")
+
+	draft <- c("START", "END")
+	expect_identical(
+		.wrap_replacement("value", hidden, "inline", draft),
+		'START [placeholder_x]{custom-style="HiddenStyle"} value END'
+	)
+	expect_identical(
+		.wrap_replacement("value", hidden, "asis", draft),
+		'START\n[placeholder_x]{custom-style="HiddenStyle"}\nvalue\nEND'
+	)
+	expect_identical(.wrap_replacement("value", "", "chunk", draft), "START\nvalue\nEND")
 })
 
 test_that(".write_child_qmd() writes a child chunk next to the parent and returns its relative path", {
