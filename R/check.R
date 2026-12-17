@@ -112,7 +112,7 @@ check_markers <- function(
 	# Chunk placeholders that share their line with other text
 	for (id in names(code_content)) {
 		spec <- code_content[[id]]
-		if (.is_content_spec(spec) && identical(spec$output_mode, "chunk")) {
+		if (inherits(spec, "content_spec") && identical(spec$output_mode, "chunk")) {
 			misplaced <- .chunk_placement_problems(lines, paste0(placeholder_prefix, id))
 			for (ln in misplaced$line) {
 				add(ln, "chunk-not-alone")

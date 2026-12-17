@@ -402,7 +402,7 @@ test_that("multi-statement inline content becomes valid one-line inline code", {
 		a <- nrow(mtcars)
 		a * 2
 	})
-	expect_identical(.format_inline_expr(spec$content_expr), "`r { a <- nrow(mtcars); a * 2 }`")
+	expect_identical(.flatten_expr(spec$content_expr), "{ a <- nrow(mtcars); a * 2 }")
 })
 
 test_that("define_content() rejects inline content with a backtick", {

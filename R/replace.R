@@ -161,24 +161,6 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	c(spec_entries, scalars)
 }
 
-#' Detect whether an object is a content_spec
-#'
-#' @keywords internal
-#' @noRd
-.is_content_spec <- function(x) {
-	inherits(x, "content_spec")
-}
-
-#' Deparse an expression to a single string
-#'
-#' Uses a high width cutoff and collapses multiple lines.
-#'
-#' @keywords internal
-#' @noRd
-.deparse1 <- function(expr) {
-	paste(deparse(expr, width.cutoff = 500), collapse = "\n")
-}
-
 #' Deparse an expression onto one line
 #'
 #' `deparse()` puts the statements of a `{ }` block on separate lines, so swapping line breaks for spaces would run
@@ -214,16 +196,6 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		out <- sub(sprintf("KNITTOGETHER_BLOCK_%d_", i), blocks[[i]], out, fixed = TRUE)
 	}
 	out
-}
-
-#' Format an expression as an inline knitr `r` expression
-#'
-#' Inline code must stay on one line, or it breaks the heading, table row or paragraph it sits in.
-#'
-#' @keywords internal
-#' @noRd
-.format_inline_expr <- function(expr) {
-	sprintf("`r %s`", .flatten_expr(expr))
 }
 
 #' Check that inline content can be written as one line of inline code (internal)
@@ -269,23 +241,15 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 .chunk_body <- function(expr) {
 	if (is.call(expr) && identical(expr[[1]], as.name("{"))) {
 		statements <- as.list(expr)[-1]
-		return(paste(vapply(statements, .deparse1, character(1)), collapse = "\n"))
+		return(paste(vapply(statements, deparse1, character(1), collapse = "\n", width.cutoff = 500L), collapse = "\n"))
 	}
-	.deparse1(expr)
-}
-
-#' Convert an R object to a chunk option value string
-#'
-#' knitr reads chunk options as R code, so each value is written as R code: `TRUE`, `7`, `"text"`, `c(6, 4)`.
-#' Quotes and backslashes inside strings are escaped.
-#'
-#' @keywords internal
-#' @noRd
-.stringify_chunk_value <- function(x) {
-	.flatten_expr(x)
+	deparse1(expr, collapse = "\n", width.cutoff = 500L)
 }
 
 #' Combine chunk options into a single `name=value, ...` string
+#'
+#' knitr reads chunk options as R code, so each value is written as R code (`TRUE`, `7`, `"text"`, `c(6, 4)`), and
+#' on one line, because a chunk header can't span lines.
 #'
 #' @keywords internal
 #' @noRd
@@ -293,15 +257,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	if (length(opts) == 0) {
 		return("")
 	}
-	paste(mapply(function(n, v) sprintf("%s=%s", n, .stringify_chunk_value(v)), names(opts), opts), collapse = ", ")
-}
-
-#' Extract the engine from a chunk options list (default "r")
-#'
-#' @keywords internal
-#' @noRd
-.get_engine <- function(opts) {
-	if ("engine" %in% names(opts)) opts$engine else "r"
+	paste(mapply(function(n, v) sprintf("%s=%s", n, .flatten_expr(v)), names(opts), opts), collapse = ", ")
 }
 
 #' Format an expression as a fenced code block for knitr
@@ -320,7 +276,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @keywords internal
 #' @noRd
 .chunk_header <- function(slug, chunk_options) {
-	engine <- .get_engine(chunk_options)
+	# [[ ]] rather than $, which would partially match the knitr option `engine.opts` when no engine is given
+	engine <- chunk_options[["engine"]] %||% "r"
 	knitr_opts <- chunk_options[setdiff(names(chunk_options), c("engine", "as_child", "child_dir"))]
 	opt_str <- .combine_chunk_options(knitr_opts)
 
@@ -329,14 +286,6 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	} else {
 		sprintf("{%s %s}", engine, slug)
 	}
-}
-
-#' Sanitize a filename for writing child qmds
-#'
-#' @keywords internal
-#' @noRd
-.sanitize_fname <- function(x) {
-	gsub("[^A-Za-z0-9_.-]", "_", x)
 }
 
 #' Write a child .qmd file to disk
@@ -352,7 +301,9 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		dir.create(dir_out, recursive = TRUE, showWarnings = FALSE)
 	}
 
-	fname <- paste0("child_", .sanitize_fname(slug), ".qmd")
+	# A scalar's name in placeholder_map() isn't checked the way define_content() checks an ID, so make the slug safe
+	# for a file name
+	fname <- paste0("child_", gsub("[^A-Za-z0-9_.-]", "_", slug), ".qmd")
 	path <- file.path(dir_out, fname)
 
 	if (file.exists(path) && !overwrite) {
@@ -629,16 +580,16 @@ replace_placeholders <- function(
 		}
 
 		# A chunk placeholder inside a sentence, heading or table cell would give a chunk that never runs
-		if (.is_content_spec(val) && identical(val$output_mode, "chunk")) {
+		if (inherits(val, "content_spec") && identical(val$output_mode, "chunk")) {
 			.warn_chunk_placement(.chunk_placement_problems(strsplit(text, "\n", fixed = TRUE)[[1]], token), token)
 		}
 
 		# Build the replacement body
-		if (.is_content_spec(val)) {
+		if (inherits(val, "content_spec")) {
 			mode <- val$output_mode
 
 			if (mode == "inline") {
-				body <- .format_inline_expr(val$content_expr)
+				body <- sprintf("`r %s`", .flatten_expr(val$content_expr))
 			} else if (mode == "chunk") {
 				as_child <- isTRUE(val$chunk_options$as_child)
 				child_dir <- val$chunk_options$child_dir
@@ -660,7 +611,7 @@ replace_placeholders <- function(
 				if (is.character(val$content_expr) && length(val$content_expr) == 1L) {
 					body <- val$content_expr
 				} else {
-					body <- .deparse1(val$content_expr)
+					body <- deparse1(val$content_expr, collapse = "\n", width.cutoff = 500L)
 				}
 			} else {
 				cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
@@ -702,7 +653,7 @@ replace_placeholders <- function(
 
 		# A chunk used more than once needs a distinct label for each copy; a repeated label stops knitr. Each copy
 		# is built with its own label (slug, slug_2, slug_3, ...).
-		per_occurrence <- .is_content_spec(val) &&
+		per_occurrence <- inherits(val, "content_spec") &&
 			identical(mode, "chunk") &&
 			!isTRUE(val$chunk_options$as_child) &&
 			n_matches > 1
