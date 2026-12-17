@@ -111,10 +111,11 @@ split_markdown <- function(
 	if (!is.null(setup)) {
 		.check_setup(setup, qmd)
 	}
-
 	lines <- readLines(markdown_file, warn = FALSE)
+	source_dir <- dirname(markdown_file)
 
-	# A `# comment` in an R chunk or a YAML line matches "^# " too, but splitting there would cut a chunk in half
+	# Step 1: find the split points. A `# comment` in an R chunk or a YAML line matches "^# " too, but splitting there
+	# would cut a chunk in half.
 	split_at <- which(grepl(split_pattern, lines) & !.code_or_yaml_lines(lines))
 	if (length(split_at) == 0) {
 		cli::cli_abort(
@@ -123,33 +124,20 @@ split_markdown <- function(
 		)
 	}
 
-	# Content before the first split point (for example YAML front matter) is not part of any section
+	# Step 2: one page per section. Content before the first split point (for example YAML front matter) is part of
+	# no section, so it goes on the landing page, or into a file of its own when there's no landing page.
 	preamble_lines <- lines[seq_len(split_at[1] - 1L)]
-	if (landing == "preamble" && !any(nzchar(trimws(.split_front_matter(preamble_lines)$body)))) {
-		cli::cli_abort(
-			c(
-				"{.code landing = \"preamble\"} needs content before the first split point, and {.file {markdown_file}} has none.",
-				"i" = "Use {.code landing = \"first\"} to make the first section the landing page."
-			),
-			class = "knittogether_error"
-		)
-	}
-
 	pages <- .section_pages(lines, split_at, qmd)
 	pages <- .add_landing_page(pages, landing, preamble_lines, qmd, markdown_file)
 	has_landing <- landing != "none"
-	n_pages <- length(pages)
 
-	# Page folders are named after their headings. The landing page lives in output_dir itself, so it needs no slug.
-	sub_pages <- if (has_landing) .seq2(2L, n_pages) else seq_len(n_pages)
-	slugs <- .unique_slugs(vapply(pages[sub_pages], `[[`, "", "slug_from"))
-	page_dirs <- .page_dirs(output_dir, slugs, has_landing, n_pages)
-
+	# Step 3: where each page goes. Folders are named after headings; the landing page lives in output_dir itself, so
+	# it needs no folder name.
+	slugs <- .unique_slugs(vapply(if (has_landing) pages[-1] else pages, `[[`, "", "slug_from"))
+	page_dirs <- .page_dirs(output_dir, slugs, has_landing, length(pages))
 	page_files <- file.path(page_dirs, if (qmd == "embed") "index.qmd" else "output.md")
 	qmd_files <- if (qmd == "separate") file.path(page_dirs, "index.qmd") else character()
-	source_dir <- dirname(markdown_file)
-
-	# With no landing page the preamble belongs to no page, but it may hold the writer's text, so it's kept
+	# The preamble may hold the writer's text, so with no landing page to put it on it's kept beside the input
 	preamble_path <- if (!has_landing && any(nzchar(trimws(preamble_lines)))) file.path(source_dir, "split_preamble.md")
 
 	# Check every file before writing any, so a stop doesn't leave half a site
@@ -157,37 +145,36 @@ split_markdown <- function(
 		check_overwrite(path, overwrite)
 	}
 
-	# Pandoc writes every footnote at the end of the document, which would leave them all on the last page
+	# Step 4: repair what moving sections into folders breaks.
+	# Pandoc writes every footnote at the end of the document, which would leave them all on the last page.
 	bodies <- .move_footnotes(lapply(pages, `[[`, "body"))
-
-	# With qmd = "none" the Markdown is written as one file per folder for the user to arrange themselves, so paths
-	# and links are left as they were
+	# Relative paths and links between sections were written for one file beside the source. With qmd = "none" the
+	# user arranges the files themselves, so they're left as they were.
 	if (qmd != "none") {
-		if (isTRUE(rewrite_includes) || isTRUE(rewrite_paths)) {
-			bodies <- lapply(seq_len(n_pages), function(i) {
-				.rewrite_relative_paths(
-					bodies[[i]],
-					prefix = .relative_path(page_dirs[i], source_dir),
-					source_dir = source_dir,
-					includes = isTRUE(rewrite_includes),
-					paths = isTRUE(rewrite_paths)
-				)
-			})
-		}
+		bodies <- lapply(seq_along(bodies), function(i) {
+			.rewrite_relative_paths(
+				bodies[[i]],
+				prefix = .relative_path(page_dirs[i], source_dir),
+				source_dir = source_dir,
+				includes = isTRUE(rewrite_includes),
+				paths = isTRUE(rewrite_paths)
+			)
+		})
 		if (isTRUE(rewrite_links)) {
 			bodies <- .rewrite_page_links(bodies, lines, pages, page_dirs)
 		}
 	}
 
+	# Step 5: write the files
 	if (!is.null(preamble_path)) {
 		writeLines(preamble_lines, preamble_path)
 		cli::cli_inform("Content before the first split point was saved to {.file {preamble_path}} rather than dropped.")
 	}
-
 	.write_pages(pages, bodies, page_dirs, page_files, qmd_files, qmd, setup)
 
-	# The manifest is only kept for the usual layout, one folder holding all the pages: with a folder per page given
-	# by the user there's no single place a stale page could be left behind in
+	# A renamed or removed heading leaves its old folder behind, still listed in the site's navigation. The manifest
+	# records the folders made, so the next run can remove ones it no longer makes. It's only kept for one output
+	# folder holding all the pages: with a folder per page given by the user, there's no one place to look.
 	if (!is.null(output_dir) && length(output_dir) == 1) {
 		.update_split_manifest(output_dir, slugs)
 	}
@@ -250,7 +237,18 @@ split_markdown <- function(
 		return(pages)
 	}
 
-	# landing = "preamble": the text before the first split point becomes a page of its own
+	# landing = "preamble": the text before the first split point becomes a page of its own. Front matter alone would
+	# give an empty page.
+	if (!any(nzchar(trimws(front$body)))) {
+		cli::cli_abort(
+			c(
+				"{.code landing = \"preamble\"} needs content before the first split point, and {.file {markdown_file}} has none.",
+				"i" = "Use {.code landing = \"first\"} to make the first section the landing page."
+			),
+			class = "knittogether_error",
+			call = rlang::caller_env()
+		)
+	}
 	title <- .yaml_title(front$yaml)
 	top_line <- NA_integer_
 	body <- front$body
@@ -480,9 +478,19 @@ split_markdown <- function(
 	slugs <- gsub("[^a-z0-9]+", "-", tolower(x))
 	slugs <- gsub("(^-|-$)", "", slugs)
 	slugs[!nzchar(slugs)] <- "section"
-	# Two sections with the same heading would otherwise write into the same folder
-	repeat_n <- .running_count(slugs)
-	ifelse(repeat_n > 1, paste0(slugs, "-", repeat_n), slugs)
+	# Two sections with the same heading would otherwise write into the same folder. A numbered name is checked against
+	# every name so far, since a heading such as "Methods 2" can already have taken "methods-2".
+	out <- character()
+	for (slug in slugs) {
+		name <- slug
+		n <- 1L
+		while (name %in% out) {
+			n <- n + 1L
+			name <- paste0(slug, "-", n)
+		}
+		out <- c(out, name)
+	}
+	out
 }
 
 #' Which page each original line belongs to (internal)
@@ -604,13 +612,18 @@ split_markdown <- function(
 	# `pattern` captures the path in its first group
 	prefix_paths <- function(x, pattern, check_file) {
 		.replace_matches(x, pattern, function(link) {
-			path <- sub(pattern, "\\1", link, perl = TRUE)
+			# The path is replaced where the pattern captured it, not wherever its text first appears: in
+			# `[logo.png]: logo.png` that would be the label
+			m <- regexpr(pattern, link, perl = TRUE)
+			from <- attr(m, "capture.start")[1]
+			to <- from + attr(m, "capture.length")[1] - 1L
+			path <- substr(link, from, to)
 			# Only paths to files beside the source are moved: anything else might be a URL scheme or a route the site
 			# serves, and prefixing it would break it
 			if (!.is_relative_path(path) || (check_file && !.local_file_exists(path, source_dir))) {
 				return(link)
 			}
-			sub(path, paste0(prefix, "/", sub("^\\./", "", path)), link, fixed = TRUE)
+			paste0(substr(link, 1L, from - 1L), prefix, "/", sub("^\\./", "", path), substr(link, to + 1L, nchar(link)))
 		})
 	}
 

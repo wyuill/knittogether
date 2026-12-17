@@ -33,7 +33,7 @@
 * A validation log with missing columns is moved to `quality_log.csv.bak` and a new log started, rather than having rows appended under the wrong header.
 * `clean_markdown(clean_citations = TRUE)` only removes escapes from brackets that contain a citation. Previously it unescaped every `\]` in the document.
 * `clean_markdown(clear_draft = TRUE)` warns when a draft block has no end marker, instead of stopping without a word.
-* `split_markdown()` no longer splits at `# comment` lines inside code chunks. Footnotes are moved to the page that refers to them, rather than all ending up on the last page. Heading attributes and Word bookmarks no longer appear in page titles or folder names. Include paths are rewritten relative to the source file, so they work when one `output_dir` is given and when the source file is in another folder.
+* `split_markdown()` no longer splits at `# comment` lines inside code chunks. Footnotes are moved to the page that refers to them, rather than all ending up on the last page. Heading attributes and Word bookmarks no longer appear in page titles or folder names. Include paths are rewritten relative to the source file, so they work when one `output_dir` is given and when the source file is in another folder. A heading such as "Methods 2" no longer gets the same folder as the second of two "Methods" headings, which made one page overwrite the other.
 * `define_content()` errors on a `placeholder_id` that could never be matched, such as one containing `-` or a space. `placeholder_map()` errors on partly named `scalars`.
 * `as_child` chunks respect `overwrite = FALSE`.
 * `convert_markdown(verbose = TRUE)` reports where images were saved. It previously always printed an empty path.

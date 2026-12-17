@@ -118,6 +118,11 @@ test_that("repeated headings get distinct folders", {
 	expect_identical(readLines(file.path(tmp, "intro-2", "output.md"))[2], "two")
 })
 
+test_that("a numbered folder name doesn't clash with a heading that already has it", {
+	expect_identical(.unique_slugs(c("Methods", "Methods", "Methods 2")), c("methods", "methods-2", "methods-2-2"))
+	expect_identical(.unique_slugs(c("Methods 2", "Methods", "Methods")), c("methods-2", "methods", "methods-3"))
+})
+
 test_that("with landing = \"none\", content before the first split point is kept in a file, not dropped", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
@@ -360,6 +365,15 @@ test_that("image and file paths are rewritten only for files that exist", {
 	expect_identical(p[4], "[ref]: ../../media/rId1.png")
 	expect_identical(p[5], "<img src=\"../../media/rId1.png\">")
 	expect_identical(p[7], "![in code](media/rId1.png)")
+})
+
+test_that("a reference whose label is its path has the path rewritten, not the label", {
+	tmp <- withr::local_tempdir()
+	file.create(file.path(tmp, "logo.png"))
+	expect_identical(
+		.rewrite_relative_paths(c("[logo.png]: logo.png", "![logo.png](logo.png)"), "..", tmp),
+		c("[logo.png]: ../logo.png", "![logo.png](../logo.png)")
+	)
 })
 
 test_that("rewrite_paths = FALSE leaves image paths alone", {
