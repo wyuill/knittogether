@@ -54,6 +54,7 @@ diff_drafts("draft_sent.md", "draft_returned.md")
 \seealso{
 Other checking:
 \code{\link[=accessibility_scan]{accessibility_scan()}},
-\code{\link[=check_markers]{check_markers()}}
+\code{\link[=check_markers]{check_markers()}},
+\code{\link[=validation_report]{validation_report()}}
 }
 \concept{checking}

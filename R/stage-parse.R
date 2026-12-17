@@ -168,7 +168,8 @@
 
 	# The text either side, without a part-word where it was cut
 	context <- function(rp, len) {
-		norm <- function(x) trimws(gsub("\\s+", " ", x))
+		# Heading markers aren't part of the words around a placeholder
+		norm <- function(x) trimws(gsub("\\s+", " ", gsub("(?m)^#{1,6}[ \t]+", "", x, perl = TRUE)))
 		from <- rp - context_chars
 		before <- substr(reduced, max(1L, from), rp - 1L)
 		if (from > 1L && grepl("\\S", substr(reduced, from - 1L, from - 1L))) {

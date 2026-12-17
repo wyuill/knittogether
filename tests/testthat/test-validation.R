@@ -1,212 +1,205 @@
-testthat::skip_if_not_installed("withr")
+# validation_report(): reading the stages of a round, and writing the CSV and HTML. The status rules are tested in
+# test-status.R. Only one test here writes the HTML report, because it takes about a second.
 
-test_that("generate_quality_check creates log on first run and marks new content as changed", {
-	td <- withr::local_tempdir() # auto-cleaned after the test
-	validation_dir <- file.path(td, "validation")
-	md_file <- file.path(td, "test.md")
+marker <- function(id) sprintf("[placeholder_%s]{custom-style=\"PlaceholderMarker\"}", id)
+block <- function(id, output) paste("DRAFT_CONTENT_START", marker(id), output, "DRAFT_CONTENT_END")
+doc <- function(middle) c("# Results", "", paste("The total was", middle, "people this year."))
 
-	# simple markdown with two placeholders
-	writeLines(c("Some text", "placeholder_id1", "More text", "placeholder_id2"), md_file)
+# A round folder with the converted, cleaned and filled stages, and optionally the rendered Markdown
+make_round <- function(parent, name, returned = doc(block("total", "42")), rendered = doc(block("total", "42"))) {
+	round <- file.path(parent, name)
+	dir.create(round, recursive = TRUE)
+	writeLines(returned, file.path(round, "02_converted.md"))
+	writeLines(doc("placeholder_total"), file.path(round, "03_cleaned.md"))
+	writeLines(doc(block("total", "`r n`")), file.path(round, "04_filled.md"))
+	if (!is.null(rendered)) writeLines(rendered, file.path(round, "05_rendered.md"))
+	round
+}
+content <- placeholder_map(scalars = list(total = 42))
 
-	code_map <- list(
-		id1 = list(
-			placeholder_id = "id1",
-			description = "desc1",
-			content_type = "R",
-			output_mode = "inline",
-			content_expr = "1+1"
-		),
-		id2 = list(
-			placeholder_id = "id2",
-			description = "desc2",
-			content_type = "R",
-			output_mode = "inline",
-			content_expr = "2+2"
-		),
-		# scalar example
-		version = "0.1.0"
+test_that("the CSV has one row per placeholder and stage, with the expected columns", {
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "report_20261217_100000")
+	expect_message(report <- validation_report(content, round_dir = round, html_file = NULL), "1 placeholder checked, no problems")
+
+	csv <- utils::read.csv(file.path(round, "report.csv"), stringsAsFactors = FALSE)
+	expect_identical(
+		names(csv),
+		c("time", "placeholder", "id", "occurrence", "stage", "status", "description", "value", "location",
+			"context_before", "context_after", "fingerprint", "code_hash", "notes")
 	)
-
-	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
-
-	# files created?
-	expect_true(file.exists(file.path(validation_dir, "quality_log.csv")))
-
-	# correct structure of returned df (base-R check)
-	expect_true(all(c("placeholder_id", "changed_code") %in% names(df)))
-
-	# all rows should be flagged changed (no previous rows in this context)
-	expect_true(all(df$changed_code))
+	expect_identical(csv$stage, c("code", "returned", "cleaned", "filled", "rendered"))
+	expect_identical(csv$status, rep("ok", 5))
+	expect_false(file.exists(file.path(round, "report.html")))
+	expect_identical(report$placeholder, "total")
 })
 
-testthat::skip_if_not_installed("withr")
+test_that("each run is added to the CSV, so it keeps a history", {
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "report_20261217_100000")
+	validation_report(content, round_dir = round, html_file = NULL)
+	Sys.sleep(0.01)
+	validation_report(placeholder_map(scalars = list(total = 43)), round_dir = round, html_file = NULL)
 
-test_that("generate_quality_check detects unchanged code on second run", {
-	td <- withr::local_tempdir()
-	validation_dir <- file.path(td, "validation2")
-	md_file <- file.path(td, "test2.md")
-
-	writeLines("placeholder_id1", md_file)
-
-	code_map <- list(
-		id1 = list(
-			placeholder_id = "id1",
-			description = "desc1",
-			content_type = "R",
-			output_mode = "inline",
-			content_expr = "1+1"
-		)
-	)
-
-	# first run (fresh dir/context) -> changed == TRUE
-	df1 <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
-	expect_true(all(df1$changed_code))
-
-	# second run (same dir/context and same code) -> changed == FALSE
-	df2 <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
-
-	expect_true(all(df2$changed_code == FALSE))
-	expect_equal(sum(df2$changed_code), 0) # no changed placeholders
+	csv <- utils::read.csv(file.path(round, "report.csv"), stringsAsFactors = FALSE)
+	expect_identical(length(unique(csv$time)), 2L)
+	expect_identical(nrow(csv), 10L)
+	# The second run compares the code with the first
+	latest <- csv[csv$time == max(csv$time) & csv$stage == "code", ]
+	expect_identical(latest$status, "warn")
 })
 
-testthat::skip_if_not_installed("withr")
-
-test_that("markdown context snippet is extracted correctly", {
-	td <- withr::local_tempdir()
-	validation_dir <- file.path(td, "validation3")
-	md_file <- file.path(td, "test3.md")
-
-	writeLines(c("alpha beta gamma", "placeholder_ctx1 here", "delta epsilon zeta"), md_file)
-
-	code_map <- list(ctx1 = list(placeholder_id = "ctx1", content_expr = "99"))
-
-	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
-
-	# Ensure we have the row for ctx1
-	expect_true(any(df$placeholder_id == "ctx1"))
+test_that("an existing CSV with other columns is moved aside", {
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "r")
+	utils::write.csv(data.frame(bad_col = "x"), file.path(round, "report.csv"), row.names = FALSE)
+	expect_warning(validation_report(content, round_dir = round, html_file = NULL), "different columns")
+	expect_true(file.exists(file.path(round, "report.csv.bak")))
+	expect_identical(names(utils::read.csv(file.path(round, "report.csv")))[1], "time")
 })
 
-testthat::skip_if_not_installed("withr")
-
-test_that("generate_quality_check handles malformed existing log by treating it as empty", {
-	td <- withr::local_tempdir()
-	validation_dir <- file.path(td, "validation_malformed")
-	dir.create(validation_dir, recursive = TRUE)
-	md_file <- file.path(td, "test_malformed.md")
-	writeLines("placeholder_id1", md_file)
-
-	# Missing required columns on purpose
-	utils::write.csv(data.frame(bad_col = "x"), file.path(validation_dir, "quality_log.csv"), row.names = FALSE)
-
-	code_map <- list(
-		id1 = list(
-			placeholder_id = "id1",
-			description = "desc1",
-			content_type = "R",
-			output_mode = "inline",
-			content_expr = "1+1"
-		)
-	)
-
-	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
-
-	expect_true(any(df$placeholder_id == "id1"))
-	expect_true(all(df$changed_code))
+test_that("the previous round is found next to the round, and used to tell what is missing", {
+	dir <- withr::local_tempdir()
+	make_round(dir, "report_20261217_100000")
+	round2 <- make_round(dir, "report_20261217_110000", returned = doc("nothing"), rendered = NULL)
+	report <- validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL)
+	expect_identical(report$returned_status, "problem")
+	expect_match(report$notes, "missing: it was between \"Results The total was\"", fixed = TRUE)
+	expect_identical(report$rendered_status, "not_run")
 })
 
-test_that("generate_quality_check works when log and html outputs are disabled", {
-	td <- withr::local_tempdir()
-	validation_dir <- file.path(td, "validation_disabled")
-	md_file <- file.path(td, "test_disabled.md")
-	writeLines("placeholder_id1", md_file)
+test_that("the previous round's filled Markdown is used when it has no rendered document", {
+	dir <- withr::local_tempdir()
+	make_round(dir, "report_20261217_100000", rendered = NULL)
+	round2 <- make_round(dir, "report_20261217_110000", returned = doc(block("total", "changed in Word")))
+	report <- validation_report(content, round_dir = round2, html_file = NULL, csv_file = NULL)
+	# Placement is still checked, but outputs can't be compared with code
+	expect_identical(report$returned_status, "ok")
+})
 
-	code_map <- list(
-		id1 = list(
-			placeholder_id = "id1",
-			description = "desc1",
-			content_type = "R",
-			output_mode = "inline",
-			content_expr = "1+1"
-		)
+test_that("stage files can be given without a round folder, and nothing is written without output_dir", {
+	dir <- withr::local_tempdir()
+	cleaned <- file.path(dir, "cleaned.md")
+	filled <- file.path(dir, "filled.md")
+	writeLines(c(doc("placeholder_total"), "And placeholder_mystery."), cleaned)
+	writeLines(c(doc(block("total", "`r n`")), "And placeholder_mystery."), filled)
+	report <- validation_report(content, cleaned = cleaned, filled = filled)
+	expect_identical(report$id, c("total", "mystery"))
+	expect_identical(report$filled_status, c("ok", "problem"))
+	expect_identical(report$returned_status, c("not_run", "not_run"))
+	expect_identical(list.files(dir), c("cleaned.md", "filled.md"))
+})
+
+test_that("a missing stage file or round folder is an error", {
+	expect_error(validation_report(content, filled = "nope.md"), "File not found", class = "knittogether_error")
+	expect_error(validation_report(content, round_dir = "no_such_round"), "Round folder not found", class = "knittogether_error")
+	expect_error(validation_report(list(1)), "named list", class = "knittogether_error")
+})
+
+test_that("the report table is stable", {
+	dir <- withr::local_tempdir()
+	make_round(dir, "report_20261217_100000")
+	round2 <- make_round(
+		dir,
+		"report_20261217_110000",
+		returned = c(doc(block("total", "42")), "", "Unknown placeholder_mystery here."),
+		rendered = doc(block("total", "43"))
 	)
-
-	df <- generate_quality_check(
-		code_content = code_map,
-		validation_path = validation_dir,
-		log_file = NULL,
+	report <- validation_report(
+		placeholder_map(scalars = list(total = 42, unused = 1)),
+		round_dir = round2,
+		csv_file = NULL,
 		html_file = NULL
 	)
-
-	expect_true(any(df$placeholder_id == "id1"))
-	expect_false(file.exists(file.path(validation_dir, "quality_log.csv")))
-	expect_false(file.exists(file.path(validation_dir, "validation.html")))
+	shown <- report[, c("placeholder", "code_status", "returned_status", "cleaned_status", "filled_status",
+		"rendered_status", "value", "location", "notes")]
+	expect_snapshot(print(shown, right = FALSE))
 })
 
-test_that("scalars are included as rows with NA context fields", {
-	td <- withr::local_tempdir()
-	validation_dir <- file.path(td, "validation4")
-	md_file <- file.path(td, "test4.md")
-	writeLines("", md_file)
+test_that("the HTML report is written as a table", {
+	skip_on_cran()
+	skip_if_not_installed("reactable")
+	skip_if_not_installed("htmlwidgets")
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "r")
+	validation_report(content, round_dir = round)
 
-	code_map <- list(
-		id1 = list(placeholder_id = "id1", content_expr = "123"),
-		version = "0.2.0" # scalar
-	)
+	html <- file.path(round, "report.html")
+	expect_true(file.exists(html))
+	page <- paste(readLines(html, warn = FALSE), collapse = "\n")
+	expect_match(page, "reactable", fixed = TRUE)
+	expect_match(page, "Placeholder report", fixed = TRUE)
+})
 
-	df <- generate_quality_check(code_map, validation_path = validation_dir, html_file = NULL)
+test_that("a rendered .docx in the round folder is converted for the report", {
+	skip_if_not(pandoc::pandoc_available())
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "r", rendered = NULL)
+	md <- file.path(dir, "rendered.md")
+	writeLines(doc(block("total", "42")), md)
+	pandoc::pandoc_run(c(shQuote(md), "-o", shQuote(file.path(round, "05_rendered.docx"))))
 
-	# scalar row is present
-	expect_true(any(df$placeholder_id == "version"))
+	report <- validation_report(content, round_dir = round, csv_file = NULL, html_file = NULL)
+	expect_true(file.exists(file.path(round, "05_rendered.md")))
+	expect_identical(report$rendered_status, "ok")
+	expect_identical(report$value, "42")
+})
 
-	scalar_row <- df[df$placeholder_id == "version", , drop = FALSE]
-	expect_equal(scalar_row$content_preview, "0.2.0")
+test_that("replace_placeholders(validation_path = ) reports what was filled", {
+	dir <- withr::local_tempdir()
+	md <- file.path(dir, "doc.md")
+	writeLines(c("Total: placeholder_total", "", "Unknown: placeholder_mystery"), md)
+	map <- placeholder_map(scalars = list(total = 42, unused = 1))
 
-	# Scalars don't have description/content_type/output_mode in the map -> NA expected
-	expect_true(is.na(scalar_row$description))
+	replace_placeholders(md, code_content = map, validation_path = file.path(dir, "validation"), html_file = NULL)
+
+	csv <- utils::read.csv(file.path(dir, "validation", "quality_log.csv"), stringsAsFactors = FALSE)
+	status <- function(id, s) csv$status[csv$id %in% id & csv$stage == s]
+	expect_identical(status("total", "filled"), "ok")
+	expect_identical(status("mystery", "code"), "problem")
+	expect_identical(status("mystery", "filled"), "problem")
+	expect_false(file.exists(file.path(dir, "validation", "validation.html")))
 })
 
 test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL", {
-	td <- withr::local_tempdir()
-	md <- file.path(td, "doc.md")
+	dir <- withr::local_tempdir()
+	md <- file.path(dir, "doc.md")
 	writeLines("Total: placeholder_total", md)
-	map <- placeholder_map(scalars = list(total = 42))
-
-	expect_no_warning(expect_no_error(replace_placeholders(
+	expect_no_error(replace_placeholders(
 		md,
-		code_content = map,
-		validation_path = file.path(td, "validation"),
+		code_content = placeholder_map(scalars = list(total = 42)),
+		validation_path = file.path(dir, "validation"),
 		log_file = NULL,
 		html_file = NULL
-	)))
-	expect_false(file.exists(file.path(td, "validation", "quality_log.csv")))
+	))
+	expect_false(file.exists(file.path(dir, "validation", "quality_log.csv")))
 })
 
-test_that("no report warning is shown when html_file = NULL", {
-	td <- withr::local_tempdir()
-	md <- file.path(td, "doc.md")
-	writeLines("placeholder_id1", md)
-	code_map <- list(id1 = list(placeholder_id = "id1", content_expr = quote(1 + 1)))
+test_that("run_workflow() makes the report in the round folder", {
+	dir <- withr::local_tempdir()
+	local_mocked_bindings(
+		convert_markdown = function(input_file, markdown_file = "markdown_output.md", media_base_dir = ".", ...) {
+			writeLines("Total: [placeholder_total]{custom-style=\"PlaceholderMarker\"}", markdown_file)
+		},
+		.package = "knittogether"
+	)
+	run_workflow(
+		input_file = file.path(dir, "draft.docx"),
+		markdown_file = file.path(dir, "work.md"),
+		code_content = content,
+		round_name = "r1"
+	)
+	csv <- utils::read.csv(file.path(dir, "_rounds", "r1", "report.csv"), stringsAsFactors = FALSE)
+	expect_identical(csv$status[csv$stage == "filled"], "ok")
+	# The tests set the knittogether.report option to "csv", so no HTML is made
+	expect_false(file.exists(file.path(dir, "_rounds", "r1", "report.html")))
 
-	msgs <- capture.output(generate_quality_check(code_map, validation_path = td, html_file = NULL), type = "message")
-	expect_false(any(grepl("HTML report", msgs)))
-})
-
-test_that("the HTML report renders as a table, not a code block", {
-	skip_if_not_installed("quarto")
-	skip_if_not_installed("reactable")
-	skip_if(is.null(quarto::quarto_path()), "Quarto CLI not available")
-
-	td <- withr::local_tempdir()
-	md <- file.path(td, "doc.md")
-	writeLines("placeholder_id1", md)
-	code_map <- list(id1 = list(placeholder_id = "id1", description = "A value", content_expr = quote(1 + 1)))
-
-	generate_quality_check(code_map, validation_path = td)
-
-	html <- file.path(td, "validation.html")
-	expect_true(file.exists(html))
-	page <- paste(readLines(html, warn = FALSE), collapse = "\n")
-	expect_match(page, "Quality check log", fixed = TRUE)
-	expect_match(page, "reactable", fixed = TRUE)
-	expect_false(grepl("library(reactable)", page, fixed = TRUE))
+	run_workflow(
+		input_file = file.path(dir, "draft.docx"),
+		markdown_file = file.path(dir, "work.md"),
+		code_content = content,
+		round_name = "r2",
+		report = "none"
+	)
+	expect_false(file.exists(file.path(dir, "_rounds", "r2", "report.csv")))
 })

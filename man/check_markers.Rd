@@ -68,6 +68,7 @@ check_markers(md)
 \seealso{
 Other checking:
 \code{\link[=accessibility_scan]{accessibility_scan()}},
-\code{\link[=diff_drafts]{diff_drafts()}}
+\code{\link[=diff_drafts]{diff_drafts()}},
+\code{\link[=validation_report]{validation_report()}}
 }
 \concept{checking}

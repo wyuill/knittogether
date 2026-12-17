@@ -9,7 +9,8 @@ run_workflow(
   base_name = NULL,
   rounds_dir = "_rounds",
   round_name = NULL,
-  render = NULL
+  render = NULL,
+  report = getOption("knittogether.report", "html")
 )
 }
 \arguments{
@@ -27,6 +28,10 @@ example \code{report_20261217_103000}.}
 \code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}.
 Rendering can be slow, so it's off by default (\code{NULL}). You can also render yourself and copy the output into
 the round folder.}
+
+\item{report}{What \code{\link[=validation_report]{validation_report()}} to make in the round folder at the end of the run: \code{"html"} (a CSV and an HTML
+table), \code{"csv"} (the CSV only) or \code{"none"}. Defaults to the option \code{knittogether.report}, or \code{"html"} if it
+isn't set. Needs a round folder, so nothing is made with \code{rounds_dir = NULL}.}
 }
 \value{
 The filled Markdown, invisibly, as a character vector with one element per line.
@@ -56,7 +61,8 @@ and holds:
 \item \verb{media/}: the images it saved,
 \item \verb{03_cleaned.md}: the Markdown after \code{\link[=clean_markdown]{clean_markdown()}},
 \item \verb{04_filled.md} (or \code{.qmd}): the Markdown after \code{\link[=replace_placeholders]{replace_placeholders()}},
-\item \verb{05_rendered.docx} (or another format): the rendered document, if \code{render} is given.
+\item \verb{05_rendered.docx} (or another format): the rendered document, if \code{render} is given,
+\item \code{report.csv} and \code{report.html}: the \code{\link[=validation_report]{validation_report()}} for the round (see \code{report}).
 }
 
 The files \code{run_workflow()} writes outside the round folder are the same as without it, so a Quarto document

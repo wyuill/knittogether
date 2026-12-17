@@ -24,7 +24,8 @@
 #' * `media/`: the images it saved,
 #' * `03_cleaned.md`: the Markdown after [clean_markdown()],
 #' * `04_filled.md` (or `.qmd`): the Markdown after [replace_placeholders()],
-#' * `05_rendered.docx` (or another format): the rendered document, if `render` is given.
+#' * `05_rendered.docx` (or another format): the rendered document, if `render` is given,
+#' * `report.csv` and `report.html`: the [validation_report()] for the round (see `report`).
 #'
 #' The files `run_workflow()` writes outside the round folder are the same as without it, so a Quarto document
 #' that includes `markdown_file` works as before. Quarto ignores folders whose names start with `_`, so the copies
@@ -44,6 +45,10 @@
 #'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`.
 #'    Rendering can be slow, so it's off by default (`NULL`). You can also render yourself and copy the output into
 #'    the round folder.
+#' @param report
+#'    What [validation_report()] to make in the round folder at the end of the run: `"html"` (a CSV and an HTML
+#'    table), `"csv"` (the CSV only) or `"none"`. Defaults to the option `knittogether.report`, or `"html"` if it
+#'    isn't set. Needs a round folder, so nothing is made with `rounds_dir = NULL`.
 #'
 #' @examples
 #' \dontrun{
@@ -60,7 +65,15 @@
 #' @return The filled Markdown, invisibly, as a character vector with one element per line.
 #' @family workflow
 #' @export
-run_workflow <- function(..., base_name = NULL, rounds_dir = "_rounds", round_name = NULL, render = NULL) {
+run_workflow <- function(
+	...,
+	base_name = NULL,
+	rounds_dir = "_rounds",
+	round_name = NULL,
+	render = NULL,
+	report = getOption("knittogether.report", "html")
+) {
+	report <- match.arg(report, c("html", "csv", "none"))
 	dots <- list(...)
 
 	# A misspelt argument (e.g. heading_ofset = TRUE) would otherwise be dropped without a word
@@ -155,6 +168,18 @@ run_workflow <- function(..., base_name = NULL, rounds_dir = "_rounds", round_na
 
 	if (!is.null(round)) {
 		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
+
+		# Step 5: check every placeholder through the stages of this round
+		if (!identical(report, "none")) {
+			validation_report(
+				code_content = replace_args$code_content %||% list(),
+				round_dir = round,
+				html_file = if (identical(report, "html")) "report.html",
+				placeholder_prefix = replace_args$placeholder_prefix %||% "placeholder_",
+				draft_mode_prefix = replace_args$draft_mode_prefix %||% "DRAFT_CONTENT_START",
+				draft_mode_suffix = replace_args$draft_mode_suffix %||% "DRAFT_CONTENT_END"
+			)
+		}
 	}
 	invisible(output)
 }

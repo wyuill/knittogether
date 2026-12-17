@@ -43,9 +43,10 @@ filled again, so running twice refreshes the content rather than nesting it. A b
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}
 
-\item{validation_path}{Folder for the validation log, a CSV of which placeholders were found and filled and what changed since the
-last run. If the \code{quarto} and \code{reactable} packages are installed, an HTML version is made too. Defaults to
-\code{NULL}, which writes no log.}
+\item{validation_path}{Folder for a \code{\link[=validation_report]{validation_report()}} comparing the Markdown before and after filling: which placeholders were
+filled, which have no content defined, which content has no placeholder, and whose code changed since the last
+report. Defaults to \code{NULL}, which writes no report. \code{\link[=run_workflow]{run_workflow()}} makes a fuller report, covering every stage
+of a round, in the round folder.}
 
 \item{marker_mode}{How the marker naming each placeholder is written:
 \itemize{
@@ -62,8 +63,9 @@ In HTML output, \code{\link[=hide_markers_css]{hide_markers_css()}} hides the ma
 \code{"PlaceholderMarkerVisible"}. The package includes a Word document with both styles set up:
 \code{system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")}.}
 
-\item{log_file, html_file}{File names for the validation log and its HTML version, inside \code{validation_path}. Set either to \code{NULL} to skip
-it. Defaults to \code{"quality_log.csv"} and \code{"validation.html"}.}
+\item{log_file, html_file}{File names for the report's CSV and HTML versions, inside \code{validation_path} (see the \code{csv_file} and \code{html_file}
+arguments of \code{\link[=validation_report]{validation_report()}}). Set either to \code{NULL} to skip it. Defaults to \code{"quality_log.csv"} and
+\code{"validation.html"}.}
 
 \item{output_file_ext}{Extension for the output file when \code{output_file} isn't given. Defaults to \code{"md"}. Use \code{"qmd"} if Quarto
 complains about executable code in a \code{.md} file.}

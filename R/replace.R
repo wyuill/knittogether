@@ -515,9 +515,10 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    The lines that start and end a draft block. Defaults to `"DRAFT_CONTENT_START"` and `"DRAFT_CONTENT_END"`.
 #'    Avoid `--`, which Word turns into a dash.
 #' @param validation_path
-#'    Folder for the validation log, a CSV of which placeholders were found and filled and what changed since the
-#'    last run. If the `quarto` and `reactable` packages are installed, an HTML version is made too. Defaults to
-#'    `NULL`, which writes no log.
+#'    Folder for a [validation_report()] comparing the Markdown before and after filling: which placeholders were
+#'    filled, which have no content defined, which content has no placeholder, and whose code changed since the last
+#'    report. Defaults to `NULL`, which writes no report. [run_workflow()] makes a fuller report, covering every stage
+#'    of a round, in the round folder.
 #' @param marker_mode
 #'    How the marker naming each placeholder is written:
 #'    * `"hidden"` (the default) uses the `placeholder_style_hidden` style, which can be set to hidden text in Word.
@@ -532,8 +533,9 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    `"PlaceholderMarkerVisible"`. The package includes a Word document with both styles set up:
 #'    `system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")`.
 #' @param log_file,html_file
-#'    File names for the validation log and its HTML version, inside `validation_path`. Set either to `NULL` to skip
-#'    it. Defaults to `"quality_log.csv"` and `"validation.html"`.
+#'    File names for the report's CSV and HTML versions, inside `validation_path` (see the `csv_file` and `html_file`
+#'    arguments of [validation_report()]). Set either to `NULL` to skip it. Defaults to `"quality_log.csv"` and
+#'    `"validation.html"`.
 #' @param output_file_ext
 #'    Extension for the output file when `output_file` isn't given. Defaults to `"md"`. Use `"qmd"` if Quarto
 #'    complains about executable code in a `.md` file.
@@ -627,15 +629,8 @@ replace_placeholders <- function(
 	markdown_file2 <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
 	check_overwrite(markdown_file2, overwrite)
 
-	log <- data.frame(
-		slug = character(),
-		token = character(),
-		found = logical(),
-		replaced = integer(),
-		kind = character(),
-		output_mode = character(),
-		stringsAsFactors = FALSE
-	)
+	# The text before filling, for the validation report
+	unfilled <- text
 
 	# Main replacement loop. Longest slugs first, and each token is matched as a whole word, so that
 	# `placeholder_content_plot` never matches inside `placeholder_content_plot_2`.
@@ -651,18 +646,6 @@ replace_placeholders <- function(
 		n_matches <- if (found) sum(gregexpr(token_re, text, perl = TRUE)[[1]] > 0) else 0L
 
 		if (!found) {
-			log <- rbind(
-				log,
-				data.frame(
-					slug,
-					token,
-					found = FALSE,
-					replaced = 0,
-					kind = if (.is_content_spec(val)) "content_spec" else "scalar",
-					output_mode = if (.is_content_spec(val)) val$output_mode else "inline",
-					stringsAsFactors = FALSE
-				)
-			)
 			next
 		}
 
@@ -674,7 +657,6 @@ replace_placeholders <- function(
 		# Build the replacement body
 		if (.is_content_spec(val)) {
 			mode <- val$output_mode
-			kind <- "content_spec"
 
 			if (mode == "inline") {
 				body <- .format_inline_expr(val$content_expr)
@@ -707,7 +689,6 @@ replace_placeholders <- function(
 		} else if (is.atomic(val) && length(val) == 1L) {
 			body <- as.character(val)
 			mode <- "inline"
-			kind <- "scalar"
 		} else {
 			cli::cli_abort(
 				"The content for {.val {slug}} must be a single value or made with {.fn define_content}.",
@@ -760,30 +741,26 @@ replace_placeholders <- function(
 		# regmatches<- inserts text literally, so backslashes in the content need no escaping
 		regmatches(text, gregexpr(token_re, text, perl = TRUE)) <- list(replacements)
 
-		log <- rbind(
-			log,
-			data.frame(
-				slug = slug,
-				token = token,
-				found = TRUE,
-				replaced = n_matches,
-				kind = kind,
-				output_mode = mode,
-				stringsAsFactors = FALSE
-			)
-		)
 	}
 
 	final <- .split_lines(text)
 	writeLines(final, markdown_file2, useBytes = TRUE)
 
-	# Optional validation
+	# Optional validation: the report compares the text before and after filling
 	if (!is.null(validation_path)) {
-		generate_quality_check(
+		unfilled_file <- tempfile(fileext = ".md")
+		on.exit(unlink(unfilled_file), add = TRUE)
+		writeLines(.split_lines(unfilled), unfilled_file, useBytes = TRUE)
+		validation_report(
 			code_content = code_content,
-			validation_path = validation_path,
-			log_file = log_file,
-			html_file = html_file
+			cleaned = unfilled_file,
+			filled = markdown_file2,
+			output_dir = validation_path,
+			csv_file = log_file,
+			html_file = html_file,
+			placeholder_prefix = placeholder_prefix,
+			draft_mode_prefix = draft_mode_prefix,
+			draft_mode_suffix = draft_mode_suffix
 		)
 	}
 

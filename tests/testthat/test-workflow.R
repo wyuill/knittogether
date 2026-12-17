@@ -171,7 +171,10 @@ test_that("run_workflow() keeps a copy of each stage in a round folder next to t
 	round <- res$round
 	expect_length(round, 1L)
 	expect_match(basename(round), "^work_[0-9]{8}_[0-9]{6}$")
-	expect_setequal(list.files(round), c("01_returned.docx", "02_converted.md", "03_cleaned.md", "04_filled.md"))
+	expect_setequal(
+		list.files(round),
+		c("01_returned.docx", "02_converted.md", "03_cleaned.md", "04_filled.md", "report.csv")
+	)
 
 	# Each copy is the file as that step left it
 	expect_identical(readLines(file.path(round, "01_returned.docx")), "not really a docx")
