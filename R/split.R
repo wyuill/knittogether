@@ -517,59 +517,68 @@ split_markdown <- function(
 #' @keywords internal
 #' @noRd
 .move_footnotes <- function(bodies) {
-	def_re <- "^ {0,3}\\[\\^([^]\\s]+)\\]:"
-	defs <- list()
-	def_origin <- character()
-	cleaned <- vector("list", length(bodies))
-	refs <- vector("list", length(bodies))
+	pages <- lapply(bodies, .take_footnotes)
 
-	for (p in seq_along(bodies)) {
-		x <- bodies[[p]]
-		code <- .code_or_yaml_lines(x)
-		in_def <- logical(length(x))
-		i <- 1L
-		while (i <= length(x)) {
-			if (!code[i] && grepl(def_re, x[i], perl = TRUE)) {
-				id <- sub(paste0(def_re, ".*"), "\\1", x[i], perl = TRUE)
-				j <- i + 1L
-				while (j <= length(x) && (!nzchar(trimws(x[j])) || grepl("^(    |\t)", x[j]))) {
-					j <- j + 1L
-				}
-				block <- .trim_blank(x[i:(j - 1L)])
-				if (is.null(defs[[id]])) {
-					defs[[id]] <- block
-					def_origin[id] <- p
-				}
-				in_def[i:(j - 1L)] <- TRUE
-				i <- j
-			} else {
-				i <- i + 1L
-			}
-		}
-		keep <- x[!in_def]
-		cleaned[[p]] <- keep
-		scan <- keep[!.code_or_yaml_lines(keep)]
-		found <- regmatches(scan, gregexpr("\\[\\^([^]\\s]+)\\]", scan, perl = TRUE))
-		refs[[p]] <- unique(gsub("^\\[\\^|\\]$", "", unlist(found)))
+	# The first definition of an id wins, as in Pandoc, and remembers its page in case nothing refers to it
+	definitions <- list()
+	defined_on <- integer()
+	for (page in seq_along(pages)) {
+		new_ids <- setdiff(names(pages[[page]]$definitions), names(definitions))
+		definitions[new_ids] <- pages[[page]]$definitions[new_ids]
+		defined_on[new_ids] <- page
 	}
-
-	if (!length(defs)) {
+	if (!length(definitions)) {
 		return(bodies)
 	}
 
-	for (p in seq_along(cleaned)) {
-		ids <- c(refs[[p]][refs[[p]] %in% names(defs)])
-		orphans <- names(def_origin)[def_origin == p]
-		orphans <- orphans[!vapply(orphans, function(id) any(vapply(refs, function(r) id %in% r, logical(1))), logical(1))]
-		ids <- c(ids, orphans)
+	referenced_anywhere <- unique(unlist(lapply(pages, `[[`, "references")))
+	lapply(seq_along(pages), function(page) {
+		# A footnote no page refers to stays where it was rather than being lost
+		unreferenced_here <- setdiff(names(defined_on)[defined_on == page], referenced_anywhere)
+		ids <- c(intersect(pages[[page]]$references, names(definitions)), unreferenced_here)
+		body <- pages[[page]]$body
 		if (!length(ids)) {
+			return(body)
+		}
+		.join_blocks(.trim_blank(body), do.call(.join_blocks, unname(definitions[ids])))
+	})
+}
+
+#' Take the footnote definitions out of one page (internal)
+#'
+#' A definition is its first line, `[^id]: ...`, and the indented or blank lines after it, which Pandoc writes for a
+#' footnote with more than one paragraph.
+#'
+#' @return A list with `body` (the page without its definitions), `definitions` (a named list of their lines) and
+#'   `references` (the ids the page refers to).
+#' @keywords internal
+#' @noRd
+.take_footnotes <- function(lines) {
+	definition_pattern <- "^ {0,3}\\[\\^([^]\\s]+)\\]:"
+	# A `[^1]:` line inside a code chunk is code that happens to look like a footnote
+	code <- .code_or_yaml_lines(lines)
+	in_definition <- logical(length(lines))
+	definitions <- list()
+	starts <- which(!code & grepl(definition_pattern, lines, perl = TRUE))
+	for (start in starts) {
+		if (in_definition[start]) {
 			next
 		}
-		notes <- do.call(.join_blocks, unname(defs[ids]))
-		body <- .trim_blank(cleaned[[p]])
-		cleaned[[p]] <- .join_blocks(body, notes)
+		end <- start
+		while (end < length(lines) && (!nzchar(trimws(lines[end + 1L])) || grepl("^(    |\t)", lines[end + 1L]))) {
+			end <- end + 1L
+		}
+		id <- sub(paste0(definition_pattern, ".*"), "\\1", lines[start], perl = TRUE)
+		if (is.null(definitions[[id]])) {
+			definitions[[id]] <- .trim_blank(lines[start:end])
+		}
+		in_definition[start:end] <- TRUE
 	}
-	cleaned
+
+	body <- lines[!in_definition]
+	prose <- body[!.code_or_yaml_lines(body)]
+	found <- unlist(regmatches(prose, gregexpr("\\[\\^([^]\\s]+)\\]", prose, perl = TRUE)))
+	list(body = body, definitions = definitions, references = unique(gsub("^\\[\\^|\\]$", "", found)))
 }
 
 # Helpers: paths ----
@@ -591,42 +600,37 @@ split_markdown <- function(
 	if (identical(prefix, ".") || !nzchar(prefix) || !length(lines)) {
 		return(lines)
 	}
-	todo <- !.code_or_yaml_lines(lines)
+	# TRUE for ordinary Markdown lines, the ones .code_or_yaml_lines() doesn't flag. Paths in code are left alone: an
+	# R chunk reading "data/x.csv" runs from wherever Quarto runs it, not from the Markdown file's folder
+	prose <- !.code_or_yaml_lines(lines)
 
-	prefixed <- function(path) paste0(prefix, "/", sub("^\\./", "", path))
-
-	sub_all <- function(x, re, group, check_file) {
-		m <- gregexpr(re, x, perl = TRUE)
-		regmatches(x, m) <- lapply(regmatches(x, m), function(found) {
-			vapply(
-				found,
-				function(s) {
-					path <- sub(re, paste0("\\", group), s, perl = TRUE)
-					if (!.is_relative_path(path) || (check_file && !.local_file_exists(path, source_dir))) {
-						return(s)
-					}
-					sub(path, prefixed(path), s, fixed = TRUE)
-				},
-				character(1),
-				USE.NAMES = FALSE
-			)
+	# `pattern` captures the path in its first group
+	prefix_paths <- function(x, pattern, check_file) {
+		.replace_matches(x, pattern, function(link) {
+			path <- sub(pattern, "\\1", link, perl = TRUE)
+			# Only paths to files beside the source are moved: anything else might be a URL scheme or a route the site
+			# serves, and prefixing it would break it
+			if (!.is_relative_path(path) || (check_file && !.local_file_exists(path, source_dir))) {
+				return(link)
+			}
+			sub(path, paste0(prefix, "/", sub("^\\./", "", path)), link, fixed = TRUE)
 		})
-		x
 	}
 
-	x <- lines[todo]
+	x <- lines[prose]
 	if (includes) {
-		x <- sub_all(x, "\\{\\{<\\s*include\\s+([^ >]+)\\s*>\\}\\}", 1, check_file = FALSE)
+		# An include is resolved when Quarto renders, so the file needn't exist yet
+		x <- prefix_paths(x, "\\{\\{<\\s*include\\s+([^ >]+)\\s*>\\}\\}", check_file = FALSE)
 	}
 	if (paths) {
 		# Link and image targets: ](path), ](<path>) and ](path "title")
-		x <- sub_all(x, "\\]\\(<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\)", 1, check_file = TRUE)
+		x <- prefix_paths(x, "\\]\\(<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\)", check_file = TRUE)
 		# Reference definitions: [id]: path (not footnotes)
-		x <- sub_all(x, "^ {0,3}\\[(?!\\^)[^]]+\\]:\\s+<?([^\\s>]+)>?", 1, check_file = TRUE)
+		x <- prefix_paths(x, "^ {0,3}\\[(?!\\^)[^]]+\\]:\\s+<?([^\\s>]+)>?", check_file = TRUE)
 		# HTML attributes
-		x <- sub_all(x, "\\b(?:src|href)=\"([^\"]+)\"", 1, check_file = TRUE)
+		x <- prefix_paths(x, "\\b(?:src|href)=\"([^\"]+)\"", check_file = TRUE)
 	}
-	lines[todo] <- x
+	lines[prose] <- x
 	lines
 }
 
@@ -773,36 +777,28 @@ split_markdown <- function(
 #' @noRd
 .rewrite_anchor_links <- function(lines, page, anchors, page_dirs) {
 	unresolved <- character()
-	todo <- !.code_or_yaml_lines(lines)
-	re <- "\\]\\(#([^)\\s]+)((?:\\s+\"[^\"]*\")?)\\)"
-	x <- lines[todo]
-	m <- gregexpr(re, x, perl = TRUE)
-	regmatches(x, m) <- lapply(regmatches(x, m), function(found) {
-		vapply(
-			found,
-			function(s) {
-				id <- sub(re, "\\1", s, perl = TRUE)
-				title <- sub(re, "\\2", s, perl = TRUE)
-				hit <- which(anchors$id == id)
-				if (!length(hit)) {
-					unresolved <<- c(unresolved, id)
-					return(s)
-				}
-				target <- anchors$page[hit[1]]
-				if (target == page) {
-					return(s)
-				}
-				href <- .path_from(page_dirs[page], file.path(page_dirs[target], "index.qmd"))
-				if (!anchors$top[hit[1]]) {
-					href <- paste0(href, "#", id)
-				}
-				paste0("](", href, title, ")")
-			},
-			character(1),
-			USE.NAMES = FALSE
-		)
+	# TRUE for ordinary Markdown lines: links inside code chunks are code, not links
+	prose <- !.code_or_yaml_lines(lines)
+	# ](#id) and ](#id "title"), capturing the id and the title
+	link_pattern <- "\\]\\(#([^)\\s]+)((?:\\s+\"[^\"]*\")?)\\)"
+	lines[prose] <- .replace_matches(lines[prose], link_pattern, function(link) {
+		id <- sub(link_pattern, "\\1", link, perl = TRUE)
+		title <- sub(link_pattern, "\\2", link, perl = TRUE)
+		hit <- which(anchors$id == id)[1]
+		if (is.na(hit)) {
+			unresolved <<- c(unresolved, id)
+			return(link)
+		}
+		target <- anchors$page[hit]
+		if (target == page) {
+			return(link)
+		}
+		href <- .path_from(page_dirs[page], file.path(page_dirs[target], "index.qmd"))
+		if (!anchors$top[hit]) {
+			href <- paste0(href, "#", id)
+		}
+		paste0("](", href, title, ")")
 	})
-	lines[todo] <- x
 	list(lines = lines, unresolved = unresolved)
 }
 

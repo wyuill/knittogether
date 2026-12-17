@@ -116,8 +116,8 @@ output_type <- function() {
 		} else {
 			out[i] <- TRUE
 			ch <- substr(fence, 1, 1)
-			close_re <- paste0("^ {0,3}", if (ch == "`") "`" else "~", "{", nchar(fence), ",}\\s*$")
-			if (grepl(close_re, line)) {
+			closing_fence_pattern <- paste0("^ {0,3}", if (ch == "`") "`" else "~", "{", nchar(fence), ",}\\s*$")
+			if (grepl(closing_fence_pattern, line)) {
 				fence <- NULL
 			}
 		}
@@ -185,6 +185,24 @@ output_type <- function() {
 #' @noRd
 .token_regex <- function(token) {
 	paste0("(?<![A-Za-z0-9_])", .regex_escape(token), "(?![A-Za-z0-9_])")
+}
+
+#' Replace each match of a pattern with what a function returns for it (internal)
+#'
+#' `gsub()` can only put back captured groups, but rewriting a link needs to look at what it points to first.
+#' `regmatches<-` inserts the results literally, so backslashes in them need no escaping.
+#'
+#' @param x Character vector.
+#' @param pattern A Perl regular expression.
+#' @param replace A function taking one matched string and returning its replacement.
+#' @keywords internal
+#' @noRd
+.replace_matches <- function(x, pattern, replace) {
+	matches <- gregexpr(pattern, x, perl = TRUE)
+	regmatches(x, matches) <- lapply(regmatches(x, matches), function(found) {
+		vapply(found, replace, character(1), USE.NAMES = FALSE)
+	})
+	x
 }
 
 #' Flag Markdown ATX heading lines outside code and YAML (internal)

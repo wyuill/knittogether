@@ -48,19 +48,19 @@
 	context_chars = 40L
 ) {
 	txt <- paste(lines, collapse = "\n")
-	tok_re <- .token_pattern(placeholder_prefix)
+	token_pattern <- .token_pattern(placeholder_prefix)
 
 	# Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
 	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
-	txt <- gsub(paste0("\\[\\s*(", tok_re, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", txt, perl = TRUE)
+	txt <- gsub(paste0("\\[\\s*(", token_pattern, ")\\s*\\](\\{[^}\n]*\\})?"), "\\1", txt, perl = TRUE)
 
 	positions <- function(m) if (m[1] == -1) integer() else as.integer(m)
 	starts <- positions(gregexpr(draft_mode_prefix, txt, fixed = TRUE)[[1]])
 	ends <- positions(gregexpr(draft_mode_suffix, txt, fixed = TRUE)[[1]])
-	tm <- gregexpr(paste0("(?<![A-Za-z0-9_])", tok_re, "(?![A-Za-z0-9_])"), txt, perl = TRUE)
+	token_matches <- gregexpr(paste0("(?<![A-Za-z0-9_])", token_pattern, "(?![A-Za-z0-9_])"), txt, perl = TRUE)
 	tokens <- data.frame(
-		pos = positions(tm[[1]]),
-		token = if (tm[[1]][1] == -1) character() else regmatches(txt, tm)[[1]],
+		pos = positions(token_matches[[1]]),
+		token = if (token_matches[[1]][1] == -1) character() else regmatches(txt, token_matches)[[1]],
 		stringsAsFactors = FALSE
 	)
 	tokens$len <- nchar(tokens$token)

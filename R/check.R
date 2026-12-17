@@ -152,8 +152,8 @@ diff_drafts <- function(
 #' @keywords internal
 #' @noRd
 .chunk_placement_problems <- function(lines, token) {
-	token_re <- .token_regex(token)
-	hits <- which(grepl(token_re, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
+	token_pattern <- .token_regex(token)
+	hits <- which(grepl(token_pattern, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
 	alone <- trimws(lines[hits]) == token
 	hits <- hits[!alone]
 
