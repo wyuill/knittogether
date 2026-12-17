@@ -190,6 +190,17 @@ test_that("pptx_section_slide() errors when no match", {
 	)
 })
 
+test_that("pptx_section_slide() errors when more than one background matches", {
+	dir <- withr::local_tempdir()
+	file.create(file.path(dir, c("blue.png", "blue.jpg")))
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx", is_html = function() FALSE)
+	expect_error(
+		pptx_section_slide(1, "Title", bg = "blue", bg_dir = dir),
+		"More than one background",
+		class = "knittogether_error"
+	)
+})
+
 test_that("pptx_section_slide() emits plain header for HTML when include_html=TRUE", {
 	local_mocked_bindings(.pandoc_to = function(fmt) FALSE, is_html = function() TRUE)
 	out <- pptx_section_slide(level = 2, title = "HTML Header", bg_dir = tempdir())

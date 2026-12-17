@@ -240,8 +240,8 @@ validation_report <- function(
 .code_table <- function(code_content, previous_reports = NULL) {
 	rows <- lapply(names(code_content), function(id) {
 		val <- code_content[[id]]
-		if (inherits(val, "content_spec") || (is.list(val) && !is.null(val$content_expr))) {
-			code <- if (is.null(val$content_expr)) "" else deparse1(val$content_expr, collapse = "\n", width.cutoff = 500L)
+		if (inherits(val, "content_spec")) {
+			code <- deparse1(val$content_expr, collapse = "\n", width.cutoff = 500L)
 			desc <- val$description %||% NA_character_
 		} else {
 			code <- paste(as.character(val), collapse = " ")

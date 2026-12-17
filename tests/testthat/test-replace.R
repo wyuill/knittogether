@@ -392,6 +392,22 @@ test_that("multi-statement inline content becomes valid one-line inline code", {
 	expect_identical(.flatten_expr(spec$content_expr), "{ a <- nrow(mtcars); a * 2 }")
 })
 
+test_that("define_content() rejects inline content that can't be written as one line of R", {
+	# An object injected with !! has no R code that makes it, so it deparses to something like <environment>
+	expect_error(
+		define_content(placeholder_id = "p", output_mode = "inline", content = !!new.env()),
+		"one line of R code",
+		class = "knittogether_error"
+	)
+})
+
+test_that("replace_placeholders() errors on content it can't write, and on unnamed code_content", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines("Total: placeholder_total", tmp)
+	expect_error(replace_placeholders(tmp, code_content = list(total = 1:3)), "single value", class = "knittogether_error")
+	expect_error(replace_placeholders(tmp, code_content = list(1)), "named list", class = "knittogether_error")
+})
+
 test_that("define_content() rejects inline content with a backtick", {
 	expect_error(
 		define_content(placeholder_id = "x", output_mode = "inline", content = mtcars$`mpg`[1] + df$`my col`),

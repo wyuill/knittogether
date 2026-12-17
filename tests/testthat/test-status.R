@@ -85,6 +85,16 @@ test_that("each scenario gets the status and note it should", {
 			stage = "filled", status = "problem", note = "not filled"
 		),
 		list(
+			name = "broken block after filling",
+			args = list(filled = stage(doc(paste("DRAFT_CONTENT_START", marker("total"), "`r n`")))),
+			stage = "filled", status = "problem", note = "broken draft block: start-without-end"
+		),
+		list(
+			name = "no marker after filling",
+			args = list(filled = stage(c(doc("nothing"), "", block("other", "1")))),
+			stage = "filled", status = "warn", note = "no marker after filling"
+		),
+		list(
 			name = "empty output",
 			args = list(rendered = stage(doc(block("total", "")))),
 			stage = "rendered", status = "problem", note = "the output is empty"

@@ -145,6 +145,18 @@ test_that("a rendered .docx in the round folder is converted for the report", {
 	expect_identical(report$value, "42")
 })
 
+test_that("a rendered .docx that can't be converted is left out of the report, with a warning", {
+	skip_if_not(pandoc::pandoc_available())
+	dir <- withr::local_tempdir()
+	round <- make_round(dir, "r", rendered = NULL)
+	writeLines("not a Word file", file.path(round, "05_rendered.docx"))
+	expect_warning(
+		report <- suppressMessages(validation_report(content, round_dir = round, csv_file = NULL, html_file = NULL)),
+		"Couldn't convert"
+	)
+	expect_identical(report$rendered_status, "not_run")
+})
+
 test_that("replace_placeholders(validation_path = ) reports what was filled", {
 	dir <- withr::local_tempdir()
 	md <- file.path(dir, "doc.md")
