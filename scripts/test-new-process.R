@@ -47,7 +47,7 @@ if (!nzchar(pandoc)) {
 }
 resolved <- .resolve_pandoc("default")
 check("default pandoc meets 3.8.3 (directly or via bundled fallback)", resolved$ver >= .pandoc_min_version())
-cat("       using ", as.character(resolved$ver), if (resolved$fallback) " (bundled fallback)" else "", "\n", sep = "")
+cat("       using ", as.character(resolved$ver), " at ", resolved$binary, "\n", sep = "")
 template <- system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
 check("example template is installed", nzchar(template))
 if (!nzchar(template)) {
