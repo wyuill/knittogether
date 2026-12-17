@@ -12,6 +12,7 @@
 * `define_content(output_mode = "inline")` errors on content that can't be written as one line of inline code, or that contains a backtick.
 * `accessibility_scan()` now returns its results visibly, so they print at the console.
 * `split_markdown()` now makes the first section a landing page by default (`landing = "first"`): it is written to the top of `output_dir` rather than to a folder of its own. Pass `landing = "none"` for the old layout.
+* `split_markdown()` no longer has a `rewrite_includes` argument. Include paths are always rewritten for each page's folder when `qmd` is `"separate"` or `"embed"`: only relative paths are changed, so paths from the project root (starting `/`) were never affected, and turning the rewriting off only left broken includes.
 * `define_content()` no longer has a `content_type` argument. It was stored but never used, so remove it from your calls. If you passed it by position rather than by name, check the call: `chunk_options` now comes straight after `content`.
 
 ## New features
@@ -25,7 +26,7 @@
 * `accessibility_scan()` checks ggiraph widgets as well as reactable, in rendered HTML (a caption, `aria-label` or captioned figure) and in Markdown or Quarto source (a `fig-cap`, `fig-alt` or `tbl-cap` chunk option on chunks that call `girafe()` or `reactable()`).
 * `hide_markers_css()` gains `style`, for when you've given the hidden marker style your own name.
 * `is_pdf()`, and so `output_type()`, recognise PDF made with Typst.
-* `split_markdown()` can turn a filled Word report into a multi-page Quarto website. New `landing` chooses the landing page: the first section, the text before it, or none. New `setup` adds an R script or Quarto file to the top of every page, so each page has its data. Links to headings and bookmarks on other pages, such as Word cross-references, are pointed at those pages (`rewrite_links`), and relative paths to images and linked files are rewritten for each page's folder (`rewrite_paths`). When a heading is renamed or removed, the files written for its old page are deleted on the next run. `split_markdown()` also gains `overwrite`.
+* `split_markdown()` can turn a filled Word report into a multi-page Quarto website. New `landing` chooses whether the first section is the landing page. New `setup` adds an R script or Quarto file to the top of every page, so each page has its data. Links to headings and bookmarks on other pages, such as Word cross-references, are pointed at those pages, and relative paths to images and linked files are rewritten for each page's folder. When a heading is renamed or removed, the files written for its old page are deleted on the next run. `split_markdown()` also gains `overwrite`.
 
 ## Bug fixes
 * `convert_markdown()` works when file or folder names contain spaces. Paths are now quoted for Pandoc.

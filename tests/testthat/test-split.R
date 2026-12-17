@@ -40,7 +40,7 @@ test_that("qmd files are created with correct yaml and include", {
 	expect_false(any(grepl("^# ", md1)))
 })
 
-test_that("include paths are rewritten when qmd != none and rewrite_includes = TRUE", {
+test_that("include paths are rewritten when qmd != none", {
 	tmp_dir <- withr::local_tempdir()
 	withr::local_dir(tmp_dir)
 	tmp_md <- "report.md"
@@ -52,20 +52,6 @@ test_that("include paths are rewritten when qmd != none and rewrite_includes = T
 	md <- readLines("heading-1/output.md")
 
 	expect_true(any(grepl("\\{\\{< include ../includes/example.qmd >\\}\\}", md)))
-})
-
-test_that("include paths are not rewritten when rewrite_includes = FALSE", {
-	tmp_dir <- withr::local_tempdir()
-	withr::local_dir(tmp_dir)
-	tmp_md <- withr::local_tempfile(fileext = ".md")
-
-	writeLines(c("# Heading 1", "{{< include includes/example.qmd >}}"), tmp_md)
-
-	split_markdown(tmp_md, qmd = "separate", landing = "none", rewrite_includes = FALSE)
-
-	md <- readLines("heading-1/output.md")
-
-	expect_true(any(grepl("\\{\\{< include includes/example.qmd >\\}\\}", md)))
 })
 
 test_that("markdown is embedded directly in index.qmd when qmd = embed", {
@@ -225,35 +211,6 @@ test_that("landing = 'first' uses the YAML title, keeps other YAML and puts prea
 	expect_false(file.exists(file.path(tmp, "split_preamble.md")))
 })
 
-test_that("landing = 'preamble' makes the text before the first heading the landing page", {
-	tmp <- withr::local_tempdir()
-	md <- file.path(tmp, "doc.md")
-	writeLines(c("# Report title", "", "Overview.", "", "## Summary", "s", "## Introduction", "i"), md)
-	paths <- split_markdown(
-		md,
-		output_dir = file.path(tmp, "out"),
-		split_pattern = "^## ",
-		qmd = "embed",
-		landing = "preamble"
-	)
-	expect_length(paths, 3)
-	page <- readLines(file.path(tmp, "out", "index.qmd"))
-	expect_identical(page[2], "title: \"Report title\"")
-	expect_identical(page[-(1:5)], "Overview.")
-	expect_true(file.exists(file.path(tmp, "out", "summary", "index.qmd")))
-})
-
-test_that("landing = 'preamble' errors when there is no preamble", {
-	tmp <- withr::local_tempdir()
-	md <- file.path(tmp, "doc.md")
-	writeLines(c("# A", "a", "# B", "b"), md)
-	expect_error(
-		split_markdown(md, output_dir = file.path(tmp, "out"), landing = "preamble"),
-		"needs content before",
-		class = "knittogether_error"
-	)
-})
-
 test_that("with qmd = 'none' the landing page is the root output.md, heading kept", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
@@ -356,12 +313,12 @@ test_that("image and file paths are rewritten only for files that exist", {
 		),
 		md
 	)
-	split_markdown(md, output_dir = file.path(tmp, "out"), qmd = "separate", rewrite_links = FALSE)
+	split_markdown(md, output_dir = file.path(tmp, "out"), qmd = "separate")
 	p <- readLines(file.path(tmp, "out", "local", "output.md"))
 
 	expect_identical(p[1], "![A plot](../../media/rId1.png){width=\"1in\"}")
 	expect_identical(p[2], "[Data](../../data.csv \"The data\") and [gone](missing.png)")
-	expect_identical(p[3], "[web](https://example.com/media/rId1.png) [top](#summary) [abs](/media/rId1.png)")
+	expect_identical(p[3], "[web](https://example.com/media/rId1.png) [top](../index.qmd) [abs](/media/rId1.png)")
 	expect_identical(p[4], "[ref]: ../../media/rId1.png")
 	expect_identical(p[5], "<img src=\"../../media/rId1.png\">")
 	expect_identical(p[7], "![in code](media/rId1.png)")
@@ -374,16 +331,6 @@ test_that("a reference whose label is its path has the path rewritten, not the l
 		.rewrite_relative_paths(c("[logo.png]: logo.png", "![logo.png](logo.png)"), "..", tmp),
 		c("[logo.png]: ../logo.png", "![logo.png](../logo.png)")
 	)
-})
-
-test_that("rewrite_paths = FALSE leaves image paths alone", {
-	tmp <- withr::local_tempdir()
-	dir.create(file.path(tmp, "media"))
-	file.create(file.path(tmp, "media", "a.png"))
-	md <- file.path(tmp, "doc.md")
-	writeLines(c("# S", "s", "# L", "![](media/a.png)"), md)
-	split_markdown(md, output_dir = file.path(tmp, "out"), qmd = "separate", rewrite_paths = FALSE)
-	expect_identical(readLines(file.path(tmp, "out", "l", "output.md")), "![](media/a.png)")
 })
 
 # Links between pages ----
@@ -420,12 +367,10 @@ test_that("links to anchors on other pages point to those pages", {
 	expect_match(p2[6], "[missing](#nope)", fixed = TRUE)
 })
 
-test_that("rewrite_links = FALSE and qmd = 'none' leave links alone", {
+test_that("with qmd = 'none' links are left alone", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
 	writeLines(c("# A", "[b](#b)", "# B", "b"), md)
-	split_markdown(md, output_dir = file.path(tmp, "x"), qmd = "separate", rewrite_links = FALSE)
-	expect_identical(readLines(file.path(tmp, "x", "output.md")), "[b](#b)")
 	split_markdown(md, output_dir = file.path(tmp, "y"))
 	expect_identical(readLines(file.path(tmp, "y", "output.md")), c("# A", "[b](#b)"))
 })

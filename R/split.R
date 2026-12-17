@@ -20,8 +20,8 @@
 #'   refers to it, or copied to each page if more than one does.
 #' * **Paths** (when `qmd` is `"separate"` or `"embed"`). Relative paths to images, linked files and
 #'   `{{< include >}}` files are rewritten so they work from each page's folder. A path is changed only if it
-#'   points to a file that exists beside the source file. Turn this off with `rewrite_includes = FALSE` or
-#'   `rewrite_paths = FALSE` if your paths already start from the project root.
+#'   points to a file that exists beside the source file, so paths from the project root (starting `/`) and web
+#'   addresses are left alone.
 #' * **Links between pages** (when `qmd` is `"separate"` or `"embed"`). A link to a heading or bookmark on another
 #'   page, such as a Word cross-reference, is pointed at that page. Links whose target can't be found are left
 #'   alone and listed in a message.
@@ -53,26 +53,15 @@
 #'   * `"first"` (the default): the first section, for example the summary. Its title is the `title` from the
 #'     document's YAML front matter if it has one, otherwise its heading. Anything before the first split point is
 #'     put at the top of it.
-#'   * `"preamble"`: everything before the first split point. Its title is the YAML `title`, otherwise its first
-#'     heading. Every section then gets a folder.
 #'   * `"none"`: no landing page. Every section gets a folder, and anything before the first split point is saved to
 #'     `split_preamble.md` beside the input file.
 #'
-#'   With `"first"` or `"preamble"`, other fields in the document's YAML front matter go into the landing page's
+#'   With `"first"`, other fields in the document's YAML front matter go into the landing page's
 #'   YAML. For options every page needs, such as `bibliography`, use a `_metadata.yml` file in `output_dir`.
 #' @param setup
 #'   Optional path to a file that loads packages and data for every page: an `.R` script, which each page runs with
 #'   `source()` in a hidden chunk, or a `.qmd` or `.md` file, which each page includes. Needs `qmd` to be
 #'   `"separate"` or `"embed"`.
-#' @param rewrite_includes
-#'   Logical. If `TRUE` (the default), rewrite relative `{{< include >}}` paths so they still work from each page's
-#'   folder. Applies when `qmd` is `"separate"` or `"embed"`.
-#' @param rewrite_paths
-#'   Logical. If `TRUE` (the default), rewrite relative paths to images and linked files the same way. Applies when
-#'   `qmd` is `"separate"` or `"embed"`.
-#' @param rewrite_links
-#'   Logical. If `TRUE` (the default), point links to headings and bookmarks on other pages at those pages. Applies
-#'   when `qmd` is `"separate"` or `"embed"`.
 #' @param overwrite
 #'   Logical. If `FALSE`, stop before writing anything if one of the files would write over an existing file.
 #'   Defaults to `TRUE`. Either way, the files written for a page that this run no longer makes are removed, as
@@ -99,11 +88,8 @@ split_markdown <- function(
 	output_dir = NULL,
 	split_pattern = "^# ",
 	qmd = c("none", "separate", "embed"),
-	landing = c("first", "preamble", "none"),
+	landing = c("first", "none"),
 	setup = NULL,
-	rewrite_includes = TRUE,
-	rewrite_paths = TRUE,
-	rewrite_links = TRUE,
 	overwrite = TRUE
 ) {
 	qmd <- match.arg(qmd)
@@ -130,7 +116,7 @@ split_markdown <- function(
 	# no section, so it goes on the landing page, or into a file of its own when there's no landing page.
 	preamble_lines <- lines[seq_len(split_at[1] - 1L)]
 	pages <- .section_pages(lines, split_at, qmd)
-	pages <- .add_landing_page(pages, landing, preamble_lines, qmd, markdown_file)
+	pages <- .add_landing_page(pages, landing, preamble_lines, qmd)
 	has_landing <- landing != "none"
 
 	# Step 3: where each page goes. Folders are named after headings; the landing page lives in output_dir itself, so
@@ -157,14 +143,10 @@ split_markdown <- function(
 			.rewrite_relative_paths(
 				bodies[[i]],
 				prefix = .relative_path(page_dirs[i], source_dir),
-				source_dir = source_dir,
-				includes = isTRUE(rewrite_includes),
-				paths = isTRUE(rewrite_paths)
+				source_dir = source_dir
 			)
 		})
-		if (isTRUE(rewrite_links)) {
-			bodies <- .rewrite_page_links(bodies, lines, pages, page_dirs)
-		}
+		bodies <- .rewrite_page_links(bodies, lines, pages, page_dirs)
 	}
 
 	# Step 5: write the files
@@ -213,11 +195,11 @@ split_markdown <- function(
 	})
 }
 
-#' Make the first section, or the text before it, the landing page (internal)
+#' Make the first section the landing page (internal)
 #'
 #' @keywords internal
 #' @noRd
-.add_landing_page <- function(pages, landing, preamble_lines, qmd, markdown_file) {
+.add_landing_page <- function(pages, landing, preamble_lines, qmd) {
 	if (identical(landing, "none")) {
 		return(pages)
 	}
@@ -226,53 +208,17 @@ split_markdown <- function(
 	# document's own are dropped
 	extra_yaml <- .yaml_without(front$yaml, c("title", "order"))
 
-	if (identical(landing, "first")) {
-		first <- pages[[1]]
-		first$title <- .yaml_title(front$yaml) %||% first$title
-		first$body <- if (qmd == "none") {
-			c(preamble_lines, first$body)
-		} else {
-			.join_blocks(.trim_blank(front$body), .trim_blank(first$body))
-		}
-		first$from <- 1L
-		first$yaml <- extra_yaml
-		pages[[1]] <- first
-		return(pages)
+	first <- pages[[1]]
+	first$title <- .yaml_title(front$yaml) %||% first$title
+	first$body <- if (qmd == "none") {
+		c(preamble_lines, first$body)
+	} else {
+		.join_blocks(.trim_blank(front$body), .trim_blank(first$body))
 	}
-
-	# landing = "preamble": the text before the first split point becomes a page of its own. Front matter alone would
-	# give an empty page.
-	if (!any(nzchar(trimws(front$body)))) {
-		cli::cli_abort(
-			c(
-				"{.code landing = \"preamble\"} needs content before the first split point, and {.file {markdown_file}} has none.",
-				"i" = "Use {.code landing = \"first\"} to make the first section the landing page."
-			),
-			class = "knittogether_error",
-			call = rlang::caller_env()
-		)
-	}
-	title <- .yaml_title(front$yaml)
-	top_line <- NA_integer_
-	body <- front$body
-	first_heading <- which(.is_heading_line(body))[1]
-	if (is.null(title) && !is.na(first_heading)) {
-		title <- .heading_text(body[first_heading])
-		# The heading's line in the original document, for links that point at it
-		top_line <- length(preamble_lines) - length(front$body) + first_heading
-		if (qmd != "none") body <- body[-first_heading]
-	}
-	title <- title %||% tools::file_path_sans_ext(basename(markdown_file))
-	landing_page <- list(
-		title = title,
-		slug_from = title,
-		body = if (qmd == "none") preamble_lines else .trim_blank(body),
-		from = 1L,
-		to = length(preamble_lines),
-		top_line = top_line,
-		yaml = extra_yaml
-	)
-	c(list(landing_page), pages)
+	first$from <- 1L
+	first$yaml <- extra_yaml
+	pages[[1]] <- first
+	pages
 }
 
 #' The folder for each page (internal)
@@ -593,8 +539,8 @@ split_markdown <- function(
 
 #' Rewrite relative paths for a file moved to another folder (internal)
 #'
-#' Puts `prefix` in front of each relative path in `{{< include ... >}}` (when `includes = TRUE`), and in front of
-#' Markdown link and image targets, reference link definitions and HTML `src`/`href` values (when `paths = TRUE`).
+#' Puts `prefix` in front of each relative path in `{{< include ... >}}`, Markdown link and image targets, reference
+#' link definitions and HTML `src`/`href` values.
 #' Absolute paths, paths from the project root (starting with `/`), URLs and anchors are left alone. Link and
 #' image targets are only changed if the file exists relative to `source_dir`, so nothing that isn't a local file
 #' is touched. Lines in code chunks are skipped.
@@ -604,7 +550,7 @@ split_markdown <- function(
 #' @param source_dir The folder of the original file.
 #' @keywords internal
 #' @noRd
-.rewrite_relative_paths <- function(lines, prefix, source_dir = ".", includes = TRUE, paths = TRUE) {
+.rewrite_relative_paths <- function(lines, prefix, source_dir = ".") {
 	if (identical(prefix, ".") || !nzchar(prefix) || !length(lines)) {
 		return(lines)
 	}
@@ -631,18 +577,14 @@ split_markdown <- function(
 	}
 
 	x <- lines[prose]
-	if (includes) {
-		# An include is resolved when Quarto renders, so the file needn't exist yet
-		x <- prefix_paths(x, "\\{\\{<\\s*include\\s+([^ >]+)\\s*>\\}\\}", check_file = FALSE)
-	}
-	if (paths) {
-		# Link and image targets: ](path), ](<path>) and ](path "title")
-		x <- prefix_paths(x, "\\]\\(<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\)", check_file = TRUE)
-		# Reference definitions: [id]: path (not footnotes)
-		x <- prefix_paths(x, "^ {0,3}\\[(?!\\^)[^]]+\\]:\\s+<?([^\\s>]+)>?", check_file = TRUE)
-		# HTML attributes
-		x <- prefix_paths(x, "\\b(?:src|href)=\"([^\"]+)\"", check_file = TRUE)
-	}
+	# An include is resolved when Quarto renders, so the file needn't exist yet
+	x <- prefix_paths(x, "\\{\\{<\\s*include\\s+([^ >]+)\\s*>\\}\\}", check_file = FALSE)
+	# Link and image targets: ](path), ](<path>) and ](path "title")
+	x <- prefix_paths(x, "\\]\\(<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\)", check_file = TRUE)
+	# Reference definitions: [id]: path (not footnotes)
+	x <- prefix_paths(x, "^ {0,3}\\[(?!\\^)[^]]+\\]:\\s+<?([^\\s>]+)>?", check_file = TRUE)
+	# HTML attributes
+	x <- prefix_paths(x, "\\b(?:src|href)=\"([^\"]+)\"", check_file = TRUE)
 	lines[prose] <- x
 	lines
 }

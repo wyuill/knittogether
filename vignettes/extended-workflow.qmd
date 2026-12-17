@@ -323,7 +323,7 @@ knittogether::split_markdown(
 
 `split_pattern` is `"^## "` here because `heading_offset = TRUE` moved the Word "Heading 1" sections down to level 2 earlier. Without `heading_offset`, the default `"^# "` splits at the Word "Heading 1" sections.
 
-The first section ("Introduction" here) becomes the landing page, `report/index.qmd`. Each later top-level heading gets a folder named after it, such as `report/main-content/index.qmd`. Each page's heading becomes its `title`, and an `order` keeps the pages in sequence. Use `landing = "preamble"` if the landing page is the text before the first heading, or `landing = "none"` to give every section its own folder.
+The first section ("Introduction" here) becomes the landing page, `report/index.qmd`. Each later top-level heading gets a folder named after it, such as `report/main-content/index.qmd`. Each page's heading becomes its `title`, and an `order` keeps the pages in sequence. Use `landing = "none"` to give every section its own folder.
 
 Putting sections in separate folders breaks anything that points from one section to another, or to a file beside the document. So `split_markdown()` also:
 

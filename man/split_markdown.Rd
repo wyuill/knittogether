@@ -9,11 +9,8 @@ split_markdown(
   output_dir = NULL,
   split_pattern = "^# ",
   qmd = c("none", "separate", "embed"),
-  landing = c("first", "preamble", "none"),
+  landing = c("first", "none"),
   setup = NULL,
-  rewrite_includes = TRUE,
-  rewrite_paths = TRUE,
-  rewrite_links = TRUE,
   overwrite = TRUE
 )
 }
@@ -39,27 +36,16 @@ of its own:
 \item \code{"first"} (the default): the first section, for example the summary. Its title is the \code{title} from the
 document's YAML front matter if it has one, otherwise its heading. Anything before the first split point is
 put at the top of it.
-\item \code{"preamble"}: everything before the first split point. Its title is the YAML \code{title}, otherwise its first
-heading. Every section then gets a folder.
 \item \code{"none"}: no landing page. Every section gets a folder, and anything before the first split point is saved to
 \code{split_preamble.md} beside the input file.
 }
 
-With \code{"first"} or \code{"preamble"}, other fields in the document's YAML front matter go into the landing page's
+With \code{"first"}, other fields in the document's YAML front matter go into the landing page's
 YAML. For options every page needs, such as \code{bibliography}, use a \verb{_metadata.yml} file in \code{output_dir}.}
 
 \item{setup}{Optional path to a file that loads packages and data for every page: an \code{.R} script, which each page runs with
 \code{source()} in a hidden chunk, or a \code{.qmd} or \code{.md} file, which each page includes. Needs \code{qmd} to be
 \code{"separate"} or \code{"embed"}.}
-
-\item{rewrite_includes}{Logical. If \code{TRUE} (the default), rewrite relative \verb{\{\{< include >\}\}} paths so they still work from each page's
-folder. Applies when \code{qmd} is \code{"separate"} or \code{"embed"}.}
-
-\item{rewrite_paths}{Logical. If \code{TRUE} (the default), rewrite relative paths to images and linked files the same way. Applies when
-\code{qmd} is \code{"separate"} or \code{"embed"}.}
-
-\item{rewrite_links}{Logical. If \code{TRUE} (the default), point links to headings and bookmarks on other pages at those pages. Applies
-when \code{qmd} is \code{"separate"} or \code{"embed"}.}
 
 \item{overwrite}{Logical. If \code{FALSE}, stop before writing anything if one of the files would write over an existing file.
 Defaults to \code{TRUE}. Either way, the files written for a page that this run no longer makes are removed, as
@@ -90,8 +76,8 @@ beside the document. \code{split_markdown()} fixes these:
 refers to it, or copied to each page if more than one does.
 \item \strong{Paths} (when \code{qmd} is \code{"separate"} or \code{"embed"}). Relative paths to images, linked files and
 \verb{\{\{< include >\}\}} files are rewritten so they work from each page's folder. A path is changed only if it
-points to a file that exists beside the source file. Turn this off with \code{rewrite_includes = FALSE} or
-\code{rewrite_paths = FALSE} if your paths already start from the project root.
+points to a file that exists beside the source file, so paths from the project root (starting \code{/}) and web
+addresses are left alone.
 \item \strong{Links between pages} (when \code{qmd} is \code{"separate"} or \code{"embed"}). A link to a heading or bookmark on another
 page, such as a Word cross-reference, is pointed at that page. Links whose target can't be found are left
 alone and listed in a message.
