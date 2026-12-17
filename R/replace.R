@@ -117,48 +117,35 @@ define_content <- function(
 #' @family content
 #' @export
 placeholder_map <- function(specs = list(), scalars = list()) {
-	# Validate scalars are named
-	if (length(scalars) > 0 && (is.null(names(scalars)) || any(!nzchar(names(scalars))))) {
+	# The name is the placeholder ID, so an unnamed scalar could never be matched to a placeholder
+	scalar_ids <- names(scalars) %||% rep("", length(scalars))
+	if (any(!nzchar(scalar_ids))) {
 		cli::cli_abort("Every element of {.arg scalars} must be named.", class = "knittogether_error")
 	}
-
-	# Specs: extract slugs
-	spec_entries <- list()
-
-	if (length(specs) > 0) {
-		for (obj in specs) {
-			if (!inherits(obj, "content_spec")) {
-				cli::cli_abort(
-					"Every element of {.arg specs} must be made with {.fn define_content}.",
-					class = "knittogether_error"
-				)
-			}
-
-			slug <- obj$placeholder_id
-
-			if (!is.character(slug) || length(slug) != 1L) {
-				cli::cli_abort("{.arg placeholder_id} must be a single string.", class = "knittogether_error")
-			}
-
-			if (slug %in% names(scalars)) {
-				cli::cli_abort(
-					"Placeholder ID {.val {slug}} appears in both {.arg specs} and {.arg scalars}.",
-					class = "knittogether_error"
-				)
-			}
-
-			if (slug %in% names(spec_entries)) {
-				cli::cli_abort(
-					"Placeholder ID {.val {slug}} appears more than once in {.arg specs}. Each ID must be unique.",
-					class = "knittogether_error"
-				)
-			}
-
-			spec_entries[[slug]] <- obj
-		}
+	if (!all(vapply(specs, inherits, logical(1), "content_spec"))) {
+		cli::cli_abort("Every element of {.arg specs} must be made with {.fn define_content}.", class = "knittogether_error")
 	}
 
-	c(spec_entries, scalars)
+	# define_content() has already checked each ID is a single valid string. An ID given twice would leave it unclear
+	# which content was meant, so it's an error rather than a silent "last one wins".
+	spec_ids <- vapply(specs, `[[`, "", "placeholder_id")
+	in_both <- intersect(spec_ids, scalar_ids)
+	if (length(in_both)) {
+		cli::cli_abort(
+			"Placeholder ID{?s} {.val {in_both}} appear{?s/} in both {.arg specs} and {.arg scalars}.",
+			class = "knittogether_error"
+		)
+	}
+	repeated <- unique(spec_ids[duplicated(spec_ids)])
+	if (length(repeated)) {
+		cli::cli_abort(
+			"Placeholder ID{?s} {.val {repeated}} appear{?s/} more than once in {.arg specs}. Each ID must be unique.",
+			class = "knittogether_error"
+		)
+	}
+
+	names(specs) <- spec_ids
+	c(specs, scalars)
 }
 
 #' Deparse an expression onto one line
@@ -426,29 +413,33 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	}
 
 	expr <- content$content_expr
-	options <- content$chunk_options
 	mode <- content$output_mode
-	body <- switch(
+	bodies <- switch(
 		mode,
 		# Inline code must stay on one line, or it breaks the heading, table row or paragraph it sits in
-		inline = sprintf("`r %s`", .flatten_expr(expr)),
+		inline = rep(sprintf("`r %s`", .flatten_expr(expr)), n_matches),
 		# A string is the text itself; anything else is code the user wants shown as text, not run
-		asis = if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L),
-		chunk = if (isTRUE(options[["as_child"]])) {
-			# Every copy includes the same child file, so it's written once
-			child <- .write_child_qmd(markdown_file, slug, expr, options, options[["child_dir"]], overwrite)
-			paste0("{{< include ", child, " >}}")
-		} else {
-			# A repeated chunk label stops knitr, so a chunk used more than once gets slug, slug_2, slug_3, ...
-			labels <- if (n_matches > 1L) c(slug, paste0(slug, "_", seq.int(2L, n_matches))) else slug
-			return(list(
-				mode = mode,
-				bodies = vapply(labels, function(label) .format_chunk_expr(expr, label, options), "", USE.NAMES = FALSE)
-			))
-		},
+		asis = rep(if (is.character(expr) && length(expr) == 1L) expr else deparse1(expr, collapse = "\n", width.cutoff = 500L), n_matches),
+		chunk = .chunk_bodies(content, slug, n_matches, markdown_file, overwrite),
 		cli::cli_abort("Unknown {.arg output_mode}: {.val {mode}}.", class = "knittogether_error")
 	)
-	list(mode = mode, bodies = rep(body, n_matches))
+	list(mode = mode, bodies = bodies)
+}
+
+#' The chunk, or the include of its child file, for each occurrence of a placeholder (internal)
+#' @keywords internal
+#' @noRd
+.chunk_bodies <- function(content, slug, n_matches, markdown_file, overwrite) {
+	expr <- content$content_expr
+	options <- content$chunk_options
+	if (isTRUE(options[["as_child"]])) {
+		# Every copy includes the same child file, so it's written once
+		child <- .write_child_qmd(markdown_file, slug, expr, options, options[["child_dir"]], overwrite)
+		return(rep(paste0("{{< include ", child, " >}}"), n_matches))
+	}
+	# A repeated chunk label stops knitr, so a chunk used more than once gets slug, slug_2, slug_3, ...
+	labels <- if (n_matches > 1L) c(slug, paste0(slug, "_", seq.int(2L, n_matches))) else slug
+	vapply(labels, function(label) .format_chunk_expr(expr, label, options), "", USE.NAMES = FALSE)
 }
 
 #' Fill placeholders with R content

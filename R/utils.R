@@ -93,37 +93,27 @@ output_type <- function() {
 #' @noRd
 .code_or_yaml_lines <- function(lines) {
 	out <- logical(length(lines))
-	if (!length(lines)) {
-		return(out)
+	front_matter_end <- .front_matter_end(lines)
+	if (!is.na(front_matter_end)) {
+		out[seq_len(front_matter_end)] <- TRUE
 	}
 
-	i <- 1L
-	end <- .front_matter_end(lines)
-	if (!is.na(end)) {
-		out[1:end] <- TRUE
-		i <- end + 1L
-	}
-
+	# The fence that opened the current code block, or NULL outside one. A block only closes with the same character
+	# repeated at least as many times, so ```` can wrap an example that contains ```.
 	fence <- NULL
-	while (i <= length(lines)) {
-		line <- lines[i]
+	for (i in .seq2(if (is.na(front_matter_end)) 1L else front_matter_end + 1L, length(lines))) {
 		if (is.null(fence)) {
-			m <- regmatches(line, regexec("^ {0,3}(`{3,}|~{3,})", line))[[1]]
-			if (length(m)) {
-				fence <- m[2]
-				out[i] <- TRUE
-			}
-		} else {
-			out[i] <- TRUE
-			ch <- substr(fence, 1, 1)
-			closing_fence_pattern <- paste0("^ {0,3}", if (ch == "`") "`" else "~", "{", nchar(fence), ",}\\s*$")
-			if (grepl(closing_fence_pattern, line)) {
-				fence <- NULL
-			}
+			fence <- regmatches(lines[i], regexec("^ {0,3}(`{3,}|~{3,})", lines[i]))[[1]][2]
+			fence <- if (is.na(fence)) NULL else fence
+			out[i] <- !is.null(fence)
+			next
 		}
-		i <- i + 1L
+		out[i] <- TRUE
+		closing_fence_pattern <- paste0("^ {0,3}", substr(fence, 1, 1), "{", nchar(fence), ",}\\s*$")
+		if (grepl(closing_fence_pattern, lines[i])) {
+			fence <- NULL
+		}
 	}
-
 	out
 }
 

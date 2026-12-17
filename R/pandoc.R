@@ -60,24 +60,24 @@
 #' @keywords internal
 #' @noRd
 .resolve_pandoc <- function(pandoc_version = "default") {
-	min_ver <- .pandoc_min_version()
-	ver <- tryCatch(pandoc::pandoc_version(pandoc_version), error = function(e) NULL)
+	new_enough <- function(version) !is.null(version) && version >= .pandoc_min_version()
+	version <- tryCatch(pandoc::pandoc_version(pandoc_version), error = function(e) NULL)
+	use_default <- identical(pandoc_version, "default")
 
-	if (!is.null(ver) && ver >= min_ver) {
+	if (new_enough(version)) {
 		# For "default", run the executable that was checked. pandoc::pandoc_run(version = "default") can fail to
 		# locate the binary even when pandoc_version() reports it, so use the one on PATH directly.
-		binary <- if (identical(pandoc_version, "default")) unname(Sys.which("pandoc")) else ""
-		return(list(ver = ver, binary = if (nzchar(binary)) binary else NULL, fallback = FALSE))
+		on_path <- unname(Sys.which("pandoc"))
+		return(list(ver = version, binary = if (use_default && nzchar(on_path)) on_path else NULL, fallback = FALSE))
 	}
 
-	if (identical(pandoc_version, "default")) {
-		for (bin in .bundled_pandoc_bins()) {
-			bundled <- .pandoc_version_at(bin)
-			if (!is.null(bundled) && bundled >= min_ver) {
-				return(list(ver = bundled, binary = bin, fallback = TRUE))
-			}
+	# Only "default" falls back: someone who asked for a particular version should get that one or an error
+	for (bin in if (use_default) .bundled_pandoc_bins()) {
+		bundled <- .pandoc_version_at(bin)
+		if (new_enough(bundled)) {
+			return(list(ver = bundled, binary = bin, fallback = TRUE))
 		}
 	}
 
-	list(ver = if (is.null(ver)) numeric_version("0") else ver, binary = NULL, fallback = FALSE)
+	list(ver = version %||% numeric_version("0"), binary = NULL, fallback = FALSE)
 }
