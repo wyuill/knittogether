@@ -107,9 +107,7 @@ split_markdown <- function(
 	qmd <- match.arg(qmd)
 	landing <- match.arg(landing)
 
-	if (!file.exists(markdown_file)) {
-		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
-	}
+	.check_file(markdown_file)
 	if (!is.null(setup)) {
 		.check_setup(setup, qmd)
 	}
@@ -360,14 +358,11 @@ split_markdown <- function(
 #' @keywords internal
 #' @noRd
 .split_front_matter <- function(lines) {
-	if (length(lines) && grepl("^---\\s*$", lines[1])) {
-		end <- which(grepl("^(---|\\.\\.\\.)\\s*$", lines))
-		end <- end[end > 1L][1]
-		if (!is.na(end)) {
-			return(list(yaml = lines[.seq2(2L, end - 1L)], body = lines[.seq2(end + 1L, length(lines))]))
-		}
+	end <- .front_matter_end(lines)
+	if (is.na(end)) {
+		return(list(yaml = NULL, body = lines))
 	}
-	list(yaml = NULL, body = lines)
+	list(yaml = lines[.seq2(2L, end - 1L)], body = lines[.seq2(end + 1L, length(lines))])
 }
 
 #' The `title` from YAML front matter lines (internal)

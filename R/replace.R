@@ -368,25 +368,6 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 }
 
 
-#' Regular expression matching a placeholder token as a whole word
-#'
-#' Matches `token` literally, but only where it is not part of a longer identifier, so `placeholder_content_plot`
-#' does not match inside `placeholder_content_plot_2` or `my_placeholder_content_plot`.
-#'
-#' @keywords internal
-#' @noRd
-.token_regex <- function(token) {
-	paste0("(?<![A-Za-z0-9_])", .regex_escape(token), "(?![A-Za-z0-9_])")
-}
-
-#' Escape regex metacharacters in a literal string
-#'
-#' @keywords internal
-#' @noRd
-.regex_escape <- function(x) {
-	gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", x)
-}
-
 #' Reduce existing draft blocks to their bare placeholders
 #'
 #' A draft block is the R output between the draft markers, with the placeholder marker first. Chunk blocks are
@@ -597,9 +578,7 @@ replace_placeholders <- function(
 ) {
 	marker_mode <- match.arg(marker_mode)
 
-	if (!file.exists(markdown_file)) {
-		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
-	}
+	.check_file(markdown_file)
 	# A draft block without a marker can't be turned back into its placeholder
 	if (isTRUE(draft_mode) && identical(marker_mode, "off")) {
 		cli::cli_warn(

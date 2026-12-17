@@ -95,3 +95,35 @@ check_overwrite <- function(path, overwrite) {
 	}
 	invisible(path)
 }
+
+#' Stop if an input file doesn't exist (internal)
+#'
+#' Checked up front, so the user sees which file is missing rather than a lower-level error from `readLines()` or
+#' Pandoc part-way through.
+#'
+#' @keywords internal
+#' @noRd
+.check_file <- function(path) {
+	if (!file.exists(path)) {
+		cli::cli_abort("File not found: {.file {path}}", class = "knittogether_error", call = rlang::caller_env())
+	}
+	invisible(path)
+}
+
+#' The folder Pandoc saved images to (internal)
+#'
+#' `--extract-media` puts images under `media/` for Word, but has also used `ppt/media/` and `docx/media/`
+#' (mirroring the paths inside the Office zip) depending on the Pandoc version and input format, so each is tried.
+#'
+#' @param base The folder given to `--extract-media`.
+#' @return The first of those folders that exists, or `NULL`.
+#' @keywords internal
+#' @noRd
+.find_media_dir <- function(base) {
+	if (is.null(base)) {
+		return(NULL)
+	}
+	candidates <- file.path(base, c("media", file.path("ppt", "media"), file.path("docx", "media")))
+	found <- candidates[dir.exists(candidates)]
+	if (length(found)) found[[1]] else NULL
+}

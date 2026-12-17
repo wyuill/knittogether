@@ -98,13 +98,10 @@ output_type <- function() {
 	}
 
 	i <- 1L
-	if (grepl("^---\\s*$", lines[1])) {
-		end <- which(grepl("^(---|\\.\\.\\.)\\s*$", lines))
-		end <- end[end > 1L][1]
-		if (!is.na(end)) {
-			out[1:end] <- TRUE
-			i <- end + 1L
-		}
+	end <- .front_matter_end(lines)
+	if (!is.na(end)) {
+		out[1:end] <- TRUE
+		i <- end + 1L
 	}
 
 	fence <- NULL
@@ -128,6 +125,66 @@ output_type <- function() {
 	}
 
 	out
+}
+
+#' The line that closes YAML front matter (internal)
+#'
+#' Front matter only counts at the very top of a file: a `---` further down is a horizontal rule or a slide break.
+#' Pandoc accepts `...` as well as `---` to close it.
+#'
+#' @param lines Character vector, one element per line.
+#' @return The line number of the closing fence, or `NA` if the file has no front matter.
+#' @keywords internal
+#' @noRd
+.front_matter_end <- function(lines) {
+	if (!length(lines) || !grepl("^---\\s*$", lines[1])) {
+		return(NA_integer_)
+	}
+	end <- which(grepl("^(---|\\.\\.\\.)\\s*$", lines))
+	end[end > 1L][1]
+}
+
+#' Character position where each line starts, in the lines joined by `\n` (internal)
+#'
+#' Markers and placeholders are found by searching the whole text, because a draft block can span lines. Pair this
+#' with `findInterval(pos, starts)` to turn a match position back into the line number people see in their editor.
+#'
+#' @keywords internal
+#' @noRd
+.line_starts <- function(lines) {
+	cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+}
+
+#' Escape regex metacharacters in a literal string (internal)
+#'
+#' Prefixes and draft markers are the user's own text, so a prefix such as `"ph."` must match a dot, not any
+#' character.
+#'
+#' @keywords internal
+#' @noRd
+.regex_escape <- function(x) {
+	gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", x)
+}
+
+#' Regular expression for any placeholder with a given prefix (internal)
+#'
+#' IDs are limited to letters, digits and `_` by [define_content()], so this is everything a placeholder can be.
+#'
+#' @keywords internal
+#' @noRd
+.token_pattern <- function(prefix) {
+	paste0(.regex_escape(prefix), "[A-Za-z0-9_]+")
+}
+
+#' Regular expression matching a placeholder token as a whole word (internal)
+#'
+#' Matches `token` literally, but only where it is not part of a longer identifier, so `placeholder_content_plot`
+#' does not match inside `placeholder_content_plot_2` or `my_placeholder_content_plot`.
+#'
+#' @keywords internal
+#' @noRd
+.token_regex <- function(token) {
+	paste0("(?<![A-Za-z0-9_])", .regex_escape(token), "(?![A-Za-z0-9_])")
 }
 
 #' Flag Markdown ATX heading lines outside code and YAML (internal)

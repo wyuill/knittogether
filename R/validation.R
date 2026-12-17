@@ -99,9 +99,7 @@ validation_report <- function(
 		if (is.null(path)) {
 			return(NULL)
 		}
-		if (!file.exists(path)) {
-			cli::cli_abort("File not found: {.file {path}}", class = "knittogether_error")
-		}
+		.check_file(path)
 		.parse_stage(
 			readLines(path, warn = FALSE),
 			placeholder_prefix = placeholder_prefix,

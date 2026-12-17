@@ -97,9 +97,7 @@ clean_markdown <- function(
 	criticmarkup <- match.arg(criticmarkup)
 	on_problem <- match.arg(on_problem)
 
-	if (!file.exists(markdown_file)) {
-		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
-	}
+	.check_file(markdown_file)
 
 	text <- readLines(markdown_file, warn = FALSE)
 
@@ -143,7 +141,7 @@ clean_markdown <- function(
 		# Only touch spans whose whole content is a placeholder token: `[token]{custom-style="..."}` and bare
 		# `[token]` become `token`. Other styled spans, and whitespace elsewhere (list indents, code, tables, hard
 		# line breaks), are left alone.
-		token <- paste0(gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", placeholder_prefix), "[A-Za-z0-9_]+")
+		token <- .token_pattern(placeholder_prefix)
 		# Word formatting (superscript ^, subscript ~, bold **, italic *) applied to a placeholder wraps it in the
 		# output, e.g. ^placeholder_content_x^ or **[placeholder_content_x]{...}**. Remove formatting that sits tight
 		# against the token so it isn't applied to the code output.
@@ -215,8 +213,7 @@ clean_markdown <- function(
 #' @keywords internal
 #' @noRd
 .extract_placeholder <- function(x, placeholder_prefix = "placeholder_") {
-	prefix <- gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", placeholder_prefix)
-	m <- regexpr(paste0(prefix, "[A-Za-z0-9_]+"), x, perl = TRUE)
+	m <- regexpr(.token_pattern(placeholder_prefix), x, perl = TRUE)
 	if (m[1] == -1) {
 		return(NA_character_)
 	}

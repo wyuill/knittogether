@@ -51,9 +51,7 @@ check_markers <- function(
 	draft_mode_suffix = "DRAFT_CONTENT_END",
 	code_content = NULL
 ) {
-	if (!file.exists(markdown_file)) {
-		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
-	}
+	.check_file(markdown_file)
 	lines <- readLines(markdown_file, warn = FALSE)
 
 	# Work on the whole text, so blocks are found by character position: several one-line blocks can share a line,
@@ -86,7 +84,7 @@ check_markers <- function(
 		)
 	}
 
-	token_re <- paste0(.regex_escape(placeholder_prefix), "[A-Za-z0-9_]+")
+	token_re <- .token_pattern(placeholder_prefix)
 	open <- NULL
 	for (k in seq_len(nrow(events))) {
 		ev <- events[k, ]
@@ -183,9 +181,7 @@ diff_drafts <- function(
 	rlang::check_installed("diffobj", reason = "to compare drafts.")
 
 	read <- function(path) {
-		if (!file.exists(path)) {
-			cli::cli_abort("File not found: {.file {path}}", class = "knittogether_error")
-		}
+		.check_file(path)
 		lines <- readLines(path, warn = FALSE)
 		if (isTRUE(ignore_draft)) {
 			lines <- .clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)

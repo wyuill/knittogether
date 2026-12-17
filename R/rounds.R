@@ -100,18 +100,14 @@ NULL
 #' @return The path of the copy, or `NULL` if there were no images.
 #' @noRd
 .save_media <- function(media_base_dir, round) {
-	if (is.null(media_base_dir)) {
-		return(NULL)
-	}
-	candidates <- file.path(media_base_dir, c("media", file.path("ppt", "media"), file.path("docx", "media")))
-	found <- candidates[dir.exists(candidates)]
-	if (!length(found)) {
+	found <- .find_media_dir(media_base_dir)
+	if (is.null(found)) {
 		return(NULL)
 	}
 	to <- file.path(round, "media")
 	dir.create(to, showWarnings = FALSE)
-	files <- list.files(found[[1]], full.names = TRUE, recursive = TRUE)
-	rel <- substring(files, nchar(found[[1]]) + 2L)
+	files <- list.files(found, full.names = TRUE, recursive = TRUE)
+	rel <- substring(files, nchar(found) + 2L)
 	for (d in unique(dirname(file.path(to, rel)))) {
 		dir.create(d, recursive = TRUE, showWarnings = FALSE)
 	}

@@ -60,7 +60,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	# Header breaks
 	# Headings outside code and YAML, with their character position in `text`
 	lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
-	line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+	line_start <- .line_starts(lines)
 	is_hdr <- .is_heading_line(lines)
 
 	if (any(is_hdr)) {

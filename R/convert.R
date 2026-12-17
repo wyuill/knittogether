@@ -63,9 +63,7 @@ convert_markdown <- function(
 	track_changes <- match.arg(track_changes)
 
 	# Check inputs and dependencies
-	if (!file.exists(input_file)) {
-		cli::cli_abort("File not found: {.file {input_file}}", class = "knittogether_error")
-	}
+	.check_file(input_file)
 	check_overwrite(markdown_file, overwrite)
 
 	ext <- tolower(tools::file_ext(input_file))
@@ -112,19 +110,7 @@ convert_markdown <- function(
 		}
 	}
 
-	media_path <- NULL
-	if (!is.null(media_base_dir_abs)) {
-		candidates <- c(
-			file.path(media_base_dir_abs, "media"),
-			file.path(media_base_dir_abs, "ppt", "media"),
-			file.path(media_base_dir_abs, "docx", "media")
-		)
-		existing <- candidates[dir.exists(candidates)]
-		if (length(existing) > 0) {
-			media_path <- existing[[1]]
-		}
-	}
-
+	media_path <- .find_media_dir(media_base_dir_abs)
 	if (verbose && !is.null(media_path)) {
 		cli::cli_inform("Images saved to {.file {media_path}}.")
 	}

@@ -48,7 +48,7 @@
 	context_chars = 40L
 ) {
 	txt <- paste(lines, collapse = "\n")
-	tok_re <- paste0(.regex_escape(placeholder_prefix), "[A-Za-z0-9_]+")
+	tok_re <- .token_pattern(placeholder_prefix)
 
 	# Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
 	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
@@ -185,7 +185,7 @@
 	}
 
 	# Line numbers and heading paths
-	line_starts <- c(1L, positions(gregexpr("\n", txt, fixed = TRUE)[[1]]) + 1L)
+	line_starts <- .line_starts(.split_lines(txt))
 	line_of <- function(p) findInterval(p, line_starts)
 	heading_at <- .heading_paths(.split_lines(txt))
 
