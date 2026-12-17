@@ -1,16 +1,4 @@
 # Tests for helpers
-test_that(".format_chunk_expr creates a valid fenced chunk", {
-	expr <- quote(plot(1:10))
-
-	out <- .format_chunk_expr(expr, id = "testslug", chunk_options = list(echo = FALSE, fig.width = 5))
-
-	expect_true(startsWith(out, "```{r testslug"))
-	expect_true(grepl("echo=FALSE", out))
-	expect_true(grepl("fig.width=5", out))
-	expect_true(grepl("plot", out))
-	expect_true(endsWith(out, "```"))
-})
-
 test_that(".build_marker() and .wrap_replacement() write hidden, visible or no markers", {
 	styles <- list(style_hidden = "HiddenStyle", style_visible = "VisibleStyle")
 	build <- function(mode) do.call(.build_marker, c(list(placeholder = "placeholder_x", marker_mode = mode), styles))

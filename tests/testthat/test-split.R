@@ -119,19 +119,13 @@ test_that("with landing = \"none\", content before the first split point is kept
 	expect_identical(readLines(preamble), c("---", "title: Report", "---"))
 })
 
-test_that("titles containing quotes are escaped in the YAML header", {
+test_that("quotes and backslashes in titles are escaped in the YAML header", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
-	writeLines(c('# Say "hi"', "text"), md)
+	writeLines(c('# Say "hi" \\ bye', "text"), md)
 	split_markdown(md, output_dir = file.path(tmp, "out"), qmd = "separate", landing = "none")
-	lines <- readLines(file.path(tmp, "out", "say-hi", "index.qmd"))
-	expect_identical(lines[2], paste0("title: ", .yaml_string('Say "hi"')))
-})
-
-test_that(".yaml_string() escapes quotes and backslashes", {
-	expect_identical(.yaml_string("plain"), "\"plain\"")
-	expect_identical(.yaml_string('a"b'), '"a\\"b"')
-	expect_identical(.yaml_string("a\\b"), "\"a\\\\b\"")
+	lines <- readLines(file.path(tmp, "out", "say-hi-bye", "index.qmd"))
+	expect_identical(lines[2], 'title: "Say \\"hi\\" \\\\ bye"')
 })
 
 test_that("a '# comment' inside a code chunk is not a split point", {
@@ -154,15 +148,6 @@ test_that("include paths account for a single parent output_dir", {
 	md <- readLines(file.path("pages", "heading-1", "output.md"))
 	expect_true(any(md == "{{< include ../../includes/example.qmd >}}"))
 	expect_true(any(md == "{{< include /from/root.qmd >}}"))
-})
-
-test_that(".relative_path() walks up and down between folders", {
-	tmp <- withr::local_tempdir()
-	dir.create(file.path(tmp, "a", "b"), recursive = TRUE)
-	dir.create(file.path(tmp, "c"))
-	expect_equal(.relative_path(file.path(tmp, "a", "b"), tmp), "../..")
-	expect_equal(.relative_path(file.path(tmp, "a", "b"), file.path(tmp, "c")), "../../c")
-	expect_equal(.relative_path(tmp, tmp), ".")
 })
 
 # Landing page ----

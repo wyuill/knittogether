@@ -1,22 +1,10 @@
 # Helpers
-test_that(".extract_placeholder extracts correctly", {
-	# simple
+test_that(".extract_placeholder() finds the first placeholder, with any prefix", {
 	expect_equal(.extract_placeholder("This has placeholder_abc123 inside"), "placeholder_abc123")
-
-	# multiple placeholders → extract first
 	expect_equal(.extract_placeholder("x placeholder_a y placeholder_b"), "placeholder_a")
-
-	# no placeholder → NA
 	expect_true(is.na(.extract_placeholder("no token here")))
-
-	# punctuation adjacent
 	expect_equal(.extract_placeholder("prefix (placeholder_test)."), "placeholder_test")
-
-	# underscores and digits
 	expect_equal(.extract_placeholder("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
-})
-
-test_that(".extract_placeholder supports custom prefix", {
 	expect_equal(.extract_placeholder("This has knit_plot inside", placeholder_prefix = "knit_"), "knit_plot")
 	expect_true(is.na(.extract_placeholder("This has placeholder_plot inside", placeholder_prefix = "knit_")))
 	# Regex characters in the prefix are matched literally
