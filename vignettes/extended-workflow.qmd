@@ -247,7 +247,7 @@ map <- knittogether::placeholder_map(
 )
 ```
 
-`total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation log tells you less about them.
+`total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation report tells you less about them.
 
 `as_child = TRUE` writes the chunk to its own file in `children/` and includes that file, instead of putting the chunk in the main Markdown. Child files run in the same session as the main document, so any data they use must already be loaded. If several child files need the same data, give each one an include of a shared data script, such as `{{{< include data_processing.qmd >}}}`.
 
@@ -292,7 +292,7 @@ The number of rows in the data set is `r knitr::inline_expr("{ nrow(mtcars) }")`
 
 ## Check the output
 
-Because `validation_path` was set, the `validation/` folder now has a CSV log listing each placeholder, whether it was found, what it was filled with, and whether that changed since the last run. If the `quarto` and `reactable` packages are installed there's also an HTML version you can search and sort.
+Because `validation_path` was set, the `validation/` folder now has a `validation_report()`: a CSV with each placeholder, whether it was filled, whether it has content defined, and whether its code changed since the last run. If the `reactable` and `htmlwidgets` packages are installed there's also an HTML table you can search and sort. Markers are off in this example, so the report can't see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with `run_workflow()`, it checks every stage of the round.
 
 ## Render
 

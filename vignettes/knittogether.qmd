@@ -176,9 +176,7 @@ When your colleague has edited the Word draft and sent it back:
 
 1. **Convert the new version.** If they save new copies into a folder, `latest_word_file("drafts")` finds the most recent one. Tracked changes are accepted by default. To review them first, see [Tracked changes and comments](#tracked-changes-and-comments) below.
 
-2. **Check the draft blocks.** `check_markers("draft.md")` reports any block the writer has broken, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker. See [If markers go missing](#if-markers-go-missing).
-
-3. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder. Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it.
+2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder. Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it. If the writer has broken a block, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker, `clean_markdown()` stops and names it, and writes nothing. See [If markers go missing](#if-markers-go-missing).
 
    ```{r}
    clean_markdown(
@@ -188,7 +186,9 @@ When your colleague has edited the Word draft and sent it back:
    )
    ```
 
-4. **Fill the placeholders again** with `replace_placeholders()`. Your output is refreshed, not duplicated, so you can update the analysis at the same time.
+3. **Fill the placeholders again** with `replace_placeholders()`. Your output is refreshed, not duplicated, so you can update the analysis at the same time.
+
+`run_workflow()` does all three steps, keeps a copy of each, and checks every placeholder at the end. See [Running every step at once](#running-every-step-at-once).
 
 Ask your colleague to leave the `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. `vignette("office-styling")` shows how, and the package includes an example document already set up this way:
 
@@ -231,21 +231,25 @@ Use `track_changes = "reject"` to undo every change instead. This approach, and 
 
 Each draft block needs three things to be refreshed: the `DRAFT_CONTENT_START` line, the `DRAFT_CONTENT_END` line and the placeholder marker inside. Writers can delete these by accident, especially the marker, because it's hidden. Selecting a sentence and typing over it can take an invisible marker with it.
 
-`check_markers()` lists every problem and the line it's on:
+`clean_markdown(clear_draft = TRUE)` checks every block before clearing any. If one is broken it stops, writes nothing, and names each problem and the line it's on. `check_markers()` gives the same list as a data frame, without cleaning:
 
 ```{r}
 check_markers("draft.md")
 ```
 
-| Problem | What `clean_markdown(clear_draft = TRUE)` would do | Fix |
+| Problem | What to fix | With `clean_markdown(on_problem = "warn")` |
 |---|---|---|
-| `start-without-end` | Stop at this block and leave the rest of the file unchanged, with a warning | Add the missing `DRAFT_CONTENT_END` after the output |
-| `end-without-start` | Leave the stray line in the text | Delete it, or add the missing `DRAFT_CONTENT_START` |
-| `nested-start` | Treat both blocks as one and keep only the first placeholder | Add the `DRAFT_CONTENT_END` that belongs to the first block |
-| `no-placeholder` | Remove the block with nothing to fill it again | Replace the block with its placeholder, for example `placeholder_plot` |
-| `chunk-not-alone` (only with `code_content`) | Fill it with a chunk that won't run | Put the placeholder in a paragraph of its own |
+| `start-without-end` | Add the missing `DRAFT_CONTENT_END` after the output | Stops at this block and leaves the rest of the file unchanged |
+| `end-without-start` | Delete it, or add the missing `DRAFT_CONTENT_START` | Leaves the stray line in the text |
+| `nested-start` | Add the `DRAFT_CONTENT_END` that belongs to the first block | Treats both blocks as one and keeps only the first placeholder |
+| `no-placeholder` | Replace the block with its placeholder, for example `placeholder_plot` | Removes the block with nothing to fill it again |
+| `chunk-not-alone` (only with `check_markers(code_content =)`) | Put the placeholder in a paragraph of its own | Not checked: the chunk is filled but won't run |
 
-You can make the fix in the Markdown, or in Word before converting again. Running `check_markers()` before every `clear_draft` costs nothing and stops output from quietly disappearing.
+You can make the fix in the Markdown, or in Word before converting again. `on_problem = "warn"` clears what it can anyway, which is only safe once you've seen what will be lost.
+
+`validation_report()` goes further: it compares the writer's file with what you sent, so it also finds placeholders that are missing altogether, moved or copied. See [Checking every placeholder](#checking-every-placeholder).
+
+How much you protect the markers in the first place depends on who you're working with. `vignette("office-styling")` compares the options, from a visible marker style to locking each output in Word.
 
 ## The final version
 
@@ -291,9 +295,57 @@ run_workflow(
   markdown_file = "report.md",
   placeholder_prefix = "placeholder_",
   heading_offset = TRUE,
-  code_content = content
+  clear_draft = TRUE,
+  code_content = content,
+  render = "report.qmd"
 )
 ```
+
+Each run also keeps a copy of every stage in a round folder of its own, `_rounds/report_<date>_<time>/` next to `report.md`:
+
+| File | What it is |
+|---|---|
+| `01_returned.docx` | The writer's file |
+| `02_converted.md` | After `convert_markdown()` |
+| `media/` | The images it saved |
+| `03_cleaned.md` | After `clean_markdown()` |
+| `04_filled.md` | After `replace_placeholders()` |
+| `05_rendered.docx` | The rendered document, if you give `render` the Quarto document that includes `report.md`. Rendering can be slow, so it's optional: you can also render yourself and copy the result into the folder. |
+| `report.csv`, `report.html` | The [validation report](#checking-every-placeholder) for the round |
+
+The files outside the round folder are the same as without it, so your Quarto document's `{{{< include report.md >}}}` keeps working. Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a Quarto project. They include the writer's drafts and your output, so if your project uses git you'll probably want `_rounds/` in your `.gitignore`. Use `rounds_dir = NULL` to keep no copies.
+
+## Checking every placeholder
+
+At the end of each round, `run_workflow()` makes a report with one row for each placeholder and a column for each stage:
+
+| Stage | ✓ means |
+|---|---|
+| Code | The content is defined in `code_content` (⚠ if its code changed since the last report) |
+| Returned | In the writer's file, in an intact draft block, where it was in the last round |
+| Cleaned | Turned back into a bare placeholder |
+| Filled | Filled, in a draft block |
+| Rendered | The rendered document has output for it, with no R error |
+
+Each cell is ✓, ⚠ (worth a look), ✗ (a problem) or – (no file for that stage), with a note saying why. The report compares the writer's file with the document you sent in the last round, so it finds:
+
+* placeholders the writer deleted, with the text they used to sit between,
+* placeholders that moved, were copied, or whose output was swapped with another's,
+* output the writer replaced in Word, such as a pasted-over chart,
+* placeholders with no content defined, which would show as plain text, and content with no placeholder,
+* broken draft blocks, and deletions still pending in tracked changes.
+
+The table also shows each placeholder's rendered value, its heading and the text around it, so you can see at a glance that the right number is in the right sentence.
+
+Whether an output changed is told from a fingerprint: the image file for a plot, the text for anything else. Image files can change when the plot looks the same, for example on another computer or when Word compresses pictures, so a changed output is only ever a ⚠.
+
+You can also run the report yourself on any round folder:
+
+```{r}
+validation_report(content, round_dir = "_rounds/report_20261217_103000")
+```
+
+`report.csv` has one row per placeholder and stage, and each run is added to it. `report.html` is a table of the latest run, coloured by status. It needs the reactable and htmlwidgets packages.
 
 ## Related approaches
 
