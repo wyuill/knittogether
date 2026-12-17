@@ -9,7 +9,6 @@ define_content(
   placeholder_id,
   output_mode = c("inline", "chunk", "asis"),
   content,
-  content_type = NULL,
   chunk_options = list()
 )
 }
@@ -35,9 +34,6 @@ the code itself goes in as text. It isn't run.
 
 \item{content}{The code to insert, for example \code{{ plot(mtcars$wt, mtcars$mpg) }} or \code{nrow(mtcars)}. You can also pass it in
 from a function, or with \verb{!!}, for example inside \code{lapply()}.}
-
-\item{content_type}{Optional. A label for your own use, such as \code{"plot"}, \code{"table"} or \code{"qmd"}. It's kept with the content, but
-knittogether doesn't use it.}
 
 \item{chunk_options}{A named list of chunk options, used when \code{output_mode = "chunk"}. Any knitr option works, such as
 \code{echo = FALSE} or \code{fig.width = 7}. Three more options control how the chunk is written:

@@ -59,7 +59,6 @@ visible_spec <- define_content(
 	description = "Number of rows in mtcars (visible marker)",
 	placeholder_id = "visible",
 	output_mode = "inline",
-	content_type = "text",
 	content = {
 		nrow(mtcars)
 	}
@@ -68,7 +67,6 @@ invisible_spec <- define_content(
 	description = "A fixed string (hidden marker)",
 	placeholder_id = "invisible",
 	output_mode = "inline",
-	content_type = "text",
 	content = {
 		"first value"
 	}
@@ -77,7 +75,6 @@ nmtcars_spec <- define_content(
 	description = "Number of rows in mtcars",
 	placeholder_id = "nmtcars",
 	output_mode = "inline",
-	content_type = "text",
 	content = {
 		nrow(mtcars)
 	}
@@ -86,7 +83,6 @@ mtcarsplot_spec <- define_content(
 	description = "Plot of mtcars",
 	placeholder_id = "mtcarsplot",
 	output_mode = "chunk",
-	content_type = "plot",
 	content = {
 		plot(mtcars$wt, mtcars$mpg)
 	},
@@ -196,7 +192,7 @@ section("6. Refresh with a new value")
 refresh_map <- placeholder_map(
 	specs = list(
 		visible_spec,
-		define_content(placeholder_id = "invisible", output_mode = "inline", content_type = "text", content = {
+		define_content(placeholder_id = "invisible", output_mode = "inline", content = {
 			"refreshed value"
 		}),
 		nmtcars_spec,
@@ -290,7 +286,7 @@ spec <- define_content(placeholder_id = "x", output_mode = "chunk", content = {
 	a + 1
 })
 body <- .chunk_body(spec$content_expr)
-check("define_content works without description/content_type", is.null(spec$description))
+check("define_content works without a description", is.null(spec$description))
 check(
 	"a { } block is written one statement per line",
 	identical(strsplit(body, "\n", fixed = TRUE)[[1]], c("a <- 1", "a + 1"))

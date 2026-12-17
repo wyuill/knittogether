@@ -25,9 +25,6 @@
 #' @param content
 #'    The code to insert, for example `{ plot(mtcars$wt, mtcars$mpg) }` or `nrow(mtcars)`. You can also pass it in
 #'    from a function, or with `!!`, for example inside `lapply()`.
-#' @param content_type
-#'    Optional. A label for your own use, such as `"plot"`, `"table"` or `"qmd"`. It's kept with the content, but
-#'    knittogether doesn't use it.
 #' @param chunk_options
 #'    A named list of chunk options, used when `output_mode = "chunk"`. Any knitr option works, such as
 #'    `echo = FALSE` or `fig.width = 7`. Three more options control how the chunk is written:
@@ -58,7 +55,6 @@ define_content <- function(
 	placeholder_id,
 	output_mode = c("inline", "chunk", "asis"),
 	content,
-	content_type = NULL,
 	chunk_options = list()
 ) {
 	output_mode <- match.arg(output_mode)
@@ -87,7 +83,6 @@ define_content <- function(
 			placeholder_id = placeholder_id,
 			output_mode = output_mode,
 			content_expr = content_expr,
-			content_type = content_type,
 			chunk_options = chunk_options
 		),
 		class = c("content_spec", "list")

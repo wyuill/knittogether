@@ -59,7 +59,6 @@ test_that("define_content creates a valid content_spec with correct fields", {
 		content = {
 			plot(1:10)
 		},
-		content_type = "plot",
 		chunk_options = list(echo = FALSE, fig.width = 6)
 	)
 
@@ -67,7 +66,6 @@ test_that("define_content creates a valid content_spec with correct fields", {
 	expect_equal(spec$description, "Test plot")
 	expect_equal(spec$placeholder_id, "plot1")
 	expect_equal(spec$output_mode, "chunk")
-	expect_equal(spec$content_type, "plot")
 
 	# content_expr must be an unevaluated expression
 	expect_true(is.language(spec$content_expr))
@@ -76,7 +74,7 @@ test_that("define_content creates a valid content_spec with correct fields", {
 })
 
 test_that("define_content rejects invalid output_mode", {
-	expect_error(define_content("desc", "id", "WRONG", content = 1, content_type = "txt"), "one of")
+	expect_error(define_content("desc", "id", "WRONG", content = 1), "one of")
 })
 
 test_that("define_content stores string literal correctly in asis mode", {
@@ -84,8 +82,7 @@ test_that("define_content stores string literal correctly in asis mode", {
 		description = "literal",
 		placeholder_id = "include_qmd",
 		output_mode = "asis",
-		content = "{{< include file.qmd >}}",
-		content_type = "qmd"
+		content = "{{< include file.qmd >}}"
 	)
 
 	expect_equal(spec$output_mode, "asis")
@@ -97,8 +94,8 @@ test_that("define_content stores string literal correctly in asis mode", {
 # ------------------------------------------------------------
 
 test_that("placeholder_map builds correct slug → spec mapping", {
-	spec1 <- define_content("A", "slug1", "inline", content = 1, content_type = "txt")
-	spec2 <- define_content("B", "slug2", "asis", content = "abc", content_type = "txt")
+	spec1 <- define_content("A", "slug1", "inline", content = 1)
+	spec2 <- define_content("B", "slug2", "asis", content = "abc")
 
 	map <- placeholder_map(specs = list(spec1, spec2))
 
@@ -108,7 +105,7 @@ test_that("placeholder_map builds correct slug → spec mapping", {
 })
 
 test_that("placeholder_map includes scalars and spec slugs without collision", {
-	spec <- define_content("A", "slug1", "inline", content = 1, content_type = "txt")
+	spec <- define_content("A", "slug1", "inline", content = 1)
 
 	map <- placeholder_map(specs = list(spec), scalars = list(total = 42))
 
@@ -117,8 +114,8 @@ test_that("placeholder_map includes scalars and spec slugs without collision", {
 })
 
 test_that("placeholder_map errors when specs contain duplicates or scalar collisions", {
-	s1 <- define_content("one", "dup", "inline", content = 1, content_type = "txt")
-	s2 <- define_content("two", "dup", "chunk", content = 2, content_type = "txt")
+	s1 <- define_content("one", "dup", "inline", content = 1)
+	s2 <- define_content("two", "dup", "chunk", content = 2)
 
 	expect_error(placeholder_map(specs = list(s1, s2)), "more than once", class = "knittogether_error")
 	expect_error(placeholder_map(specs = list(s1), scalars = list(dup = 99)), "both", class = "knittogether_error")
@@ -156,8 +153,7 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 		"inline",
 		content = {
 			mean(1:3)
-		},
-		content_type = "txt"
+		}
 	)
 
 	spec_chunk <- define_content(
@@ -167,11 +163,10 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 		content = {
 			plot(1:3)
 		},
-		content_type = "plot",
 		chunk_options = list(echo = FALSE)
 	)
 
-	spec_asis <- define_content("asis test", "raw", "asis", content = "{{< include file.qmd >}}", content_type = "qmd")
+	spec_asis <- define_content("asis test", "raw", "asis", content = "{{< include file.qmd >}}")
 
 	# build code map
 	map <- placeholder_map(specs = list(spec_inline, spec_chunk, spec_asis), scalars = list(total = 42))
@@ -253,8 +248,7 @@ test_that("a chunk keeps its plain label, and copies used again get distinct lab
 		"chunk",
 		content = {
 			plot(1:3)
-		},
-		content_type = "plot"
+		}
 	)
 
 	out <- replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
@@ -282,10 +276,9 @@ test_that("as_child, child_dir and engine are not written as chunk options", {
 })
 
 # define_content() usability (NEW) ----
-test_that("define_content() works without description or content_type", {
+test_that("define_content() works without a description", {
 	spec <- define_content(placeholder_id = "p", output_mode = "inline", content = mean(1:3))
 	expect_null(spec$description)
-	expect_null(spec$content_type)
 	expect_identical(spec$content_expr, quote(mean(1:3)))
 })
 

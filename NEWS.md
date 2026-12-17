@@ -12,6 +12,7 @@
 * `define_content(output_mode = "inline")` errors on content that can't be written as one line of inline code, or that contains a backtick.
 * `accessibility_scan()` now returns its results visibly, so they print at the console.
 * `split_markdown()` now makes the first section a landing page by default (`landing = "first"`): it is written to the top of `output_dir` rather than to a folder of its own. Pass `landing = "none"` for the old layout.
+* `define_content()` no longer has a `content_type` argument. It was stored but never used, so remove it from your calls. If you passed it by position rather than by name, check the call: `chunk_options` now comes straight after `content`.
 
 ## New features
 * `run_workflow()` keeps a copy of every stage of each run in a folder of its own, `_rounds/<name>_<date>_<time>/` next to the Markdown file: the writer's file, the converted, cleaned and filled Markdown, and the images. The files it writes elsewhere are unchanged. New `rounds_dir` (`NULL` keeps no copies) and `round_name` control where the copies go, and new `render` renders the Quarto document that includes the filled Markdown and keeps a copy of the output. Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a project. Each run ends with a `validation_report()` in the round folder (new `report` argument).

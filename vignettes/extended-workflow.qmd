@@ -220,7 +220,6 @@ child <- knittogether::define_content(
   placeholder_id = "childqmd",
   output_mode = "chunk",
   content = "{{< include child_example.qmd >}}",
-  content_type = "plot",
   chunk_options = list(engine = "r", as_child = TRUE,
                        child_dir = "children", echo = FALSE, fig.width = 7))
 
@@ -230,7 +229,6 @@ plot <- knittogether::define_content(
   placeholder_id = "1x1plot",
   output_mode = "chunk",
   content = { plot(1, 1) },
-  content_type = "plot",
   chunk_options = list(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 7))
 
 # An inline value, worked out when the document renders
@@ -238,8 +236,7 @@ inline <- knittogether::define_content(
   description = "Number of rows in mtcars",
   placeholder_id = "mtcarsrows",
   output_mode = "inline",
-  content = { nrow(mtcars) },
-  content_type = "text")
+  content = { nrow(mtcars) })
 
 map <- knittogether::placeholder_map(
   specs = list(child, plot, inline),
