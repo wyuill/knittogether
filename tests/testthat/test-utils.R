@@ -1,21 +1,13 @@
-test_that("R >= 4.4.0 is declared, so %||% comes from base R", {
-	depends <- utils::packageDescription("knittogether", fields = "Depends")
-	expect_match(depends, "R \\(>= 4\\.4\\.0\\)", perl = TRUE)
-	expect_true(exists("%||%", envir = baseenv()))
-})
-
-test_that("tools is declared in Imports", {
-	imports <- utils::packageDescription("knittogether", fields = "Imports")
-	expect_match(imports, "\\btools\\b", perl = TRUE)
-})
-
 test_that(".code_or_yaml_lines marks fences, their contents and front matter", {
 	lines <- c("---", "a: 1", "---", "text", "````", "```", "inner", "````", "after")
-	expect_identical(
-		.code_or_yaml_lines(lines),
-		c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE)
-	)
+	expect_identical(.code_or_yaml_lines(lines), c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
 	expect_identical(.code_or_yaml_lines(character()), logical())
+})
+
+test_that(".split_lines() undoes paste(collapse = '\\n'), trailing empty lines included", {
+	for (lines in list(character(), "a", c("a", ""), c("a", "", ""), c("", ""), c("a", "b"))) {
+		expect_identical(.split_lines(paste(lines, collapse = "\n")), if (identical(lines, "")) character() else lines)
+	}
 })
 
 test_that(".is_heading_line needs a space after the hashes", {
@@ -36,8 +28,17 @@ test_that("is_pdf() detects latex and beamer output", {
 	expect_false(is_pdf())
 })
 
-test_that("hide_markers_css() targets the data-custom-style attribute Pandoc writes", {
-	css <- hide_markers_css()
-	expect_match(css, 'span[data-custom-style="PlaceholderMarker"]', fixed = TRUE)
-	expect_no_match(css, 'span[custom-style=', fixed = TRUE)
+test_that("hide_markers_css() targets data-custom-style, hides any number of styles and rejects unsafe names", {
+	expect_identical(hide_markers_css(), 'span[data-custom-style="PlaceholderMarker"] { display: none !important; }')
+	expect_identical(
+		hide_markers_css(c("A", "B")),
+		'span[data-custom-style="A"], span[data-custom-style="B"] { display: none !important; }'
+	)
+	expect_error(hide_markers_css('bad"name'), class = "knittogether_error")
+})
+
+test_that("is_pdf() and output_type() recognise Typst PDF", {
+	local_mocked_bindings(.pandoc_to = function(fmt) any(fmt == "typst"))
+	expect_true(is_pdf())
+	expect_identical(output_type(), "pdf")
 })

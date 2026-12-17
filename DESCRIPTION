@@ -1,39 +1,52 @@
 Package: knittogether
 Title: Reproducible Collaboration Between Quarto and Office
-Version: 0.1.5.2
+Version: 0.2.0
 Authors@R: c(
     person("Will", "Yuill", , "will.yuill@camden.gov.uk", role = c("cre", "aut"),
            comment = c(ORCID = "0009-0003-6270-4273")),
     person("Ben", "Kimpton", , "ben.kimpton@camden.gov.uk", role = "ctb"),
     person(given = "London Borough of Camden Public Health Intelligence (Health & Wellbeing)",
-           email = "publichealth.intel@camden.gov.uk", role = "cph")
+           email = "publichealth.intel@camden.gov.uk", role = "cph"),
+    person("Noam", "Ross", role = "cph",
+           comment = "Author of the redoc Lua filter adapted in inst/lua-filters/criticmarkup.lua")
   )
-Description: An R package designed to enable reproducible collaboration between data professionals and non-data colleagues, producing high-quality Quarto-based outputs without the usual friction.
+Description: Lets people who write in Microsoft Word or PowerPoint and people
+    who analyse data in R work on the same report without copying and pasting.
+    Writers type placeholders where R output should go. Word and PowerPoint
+    files are converted to Markdown with Pandoc, each placeholder is filled
+    with inline R code or a code chunk, and the result is rendered with Quarto
+    to Word, PowerPoint, HTML or PDF. Filled drafts can go back to the writer
+    and be brought in again as often as needed: the R output is turned back
+    into its placeholders and refreshed, while the writer's text, citations,
+    footnotes, tracked changes and slide breaks are kept.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Depends:
-    R (>= 4.4.0)
-Imports: 
+    R (>= 4.1.0)
+Imports:
     cli,
-    dplyr,
-    knitr,
-    magrittr,
     pandoc,
-    rlang,
+    rlang (>= 1.0.0),
     stringi,
     tools,
     utils
-Suggests: 
-    htmltools,
+Suggests:
+    diffobj,
+    htmlwidgets,
+    knitr,
     quarto,
     reactable,
-    readr,
-    rmarkdown,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3
-VignetteBuilder: quarto, knitr
-SystemRequirements: Pandoc (>= 3.8.3) is required to read in Microsoft PowerPoint. Functions involving the import and/or export of citations require Zotero (https://www.zotero.org/download) to be installed and running and the BetterBibTex addin (https://github.com/retorquere/zotero-better-bibtex/releases) is required. To export live citations to .docx format, a lua filter (https://retorque.re/zotero-better-bibtex/exporting/zotero.lua) is required and must be specified in the YAML of the .qmd.
-URL: https://wyuill.github.io/knittogether/
-Config/roxygen2/version: 8.1.0
+VignetteBuilder: quarto
+SystemRequirements: Pandoc (>= 3.8.3), to convert PowerPoint files.
+    Citations need Zotero (https://www.zotero.org/download/) with the Better
+    BibTeX add-on (https://retorque.re/zotero-better-bibtex/), and live
+    citations in Word output need its Lua filter
+    (https://retorque.re/zotero-better-bibtex/exporting/zotero.lua); see
+    vignette("citations").
+URL: https://wyuill.github.io/knittogether/, https://github.com/wyuill/knittogether
+BugReports: https://github.com/wyuill/knittogether/issues
+Config/roxygen2/version: 8.1.1

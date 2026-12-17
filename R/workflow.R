@@ -8,10 +8,65 @@
 #' as `placeholder_prefix` goes to both functions that use it). Anything you leave out uses that function's
 #' default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 #'
+#' The one exception is `clear_draft`, which defaults to `TRUE` here (it's `FALSE` in [clean_markdown()]). A
+#' document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks
+#' each one, and stops on a broken block (see `on_problem`) rather than filling around it.
+#' [replace_placeholders()] would refresh intact blocks anyway, but without that check. Clearing a document that
+#' has no draft blocks changes nothing, so the first round is unaffected.
+#'
 #' If `input_file` is a folder, the newest Word or PowerPoint file in it is used (see [latest_word_file()]).
+#'
+#' With `overwrite = FALSE`, `run_workflow()` checks before it starts that none of the Markdown files it will write
+#' already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
+#' and child files from `as_child` chunks are refreshed. A round folder that already has files isn't refreshed
+#' either (see "Round folders"): the run stops instead.
+#'
+#' @section Round folders:
+#' A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+#' `run_workflow()` keeps a copy of every stage of each round in a folder of its own, so you can see later what the
+#' writer sent back and what each step made of it.
+#'
+#' Running `run_workflow()` again on the same returned file, for example after fixing your code, is the same round.
+#' It refreshes that round's folder rather than starting a new one: each stage is made again, and the earlier
+#' copies are removed first, so nothing out of date is checked. `report.csv` is kept and the run is added to it.
+#' A returned file counts as the same if its content is identical, whatever it's called.
+#'
+#' By default the folder is `_rounds/<name>_<date>_<time>/` next to `markdown_file`, named after the time the
+#' round started, and holds:
+#'
+#' * `01_returned.docx` (or `.pptx`): the writer's file,
+#' * `02_converted.md`: the Markdown [convert_markdown()] wrote,
+#' * `media/`: the images it saved,
+#' * `03_cleaned.md`: the Markdown after [clean_markdown()],
+#' * `04_filled.md` (or `.qmd`): the Markdown after [replace_placeholders()],
+#' * `05_rendered.docx` (or another format): the rendered document, if `render` is given,
+#' * `report.csv` and `report.html`: the [validation_report()] for the round (see `report`).
+#'
+#' The files `run_workflow()` writes outside the round folder are the same as without it, so a Quarto document
+#' that includes `markdown_file` works as before. Quarto ignores folders whose names start with `_`, so the copies
+#' aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
+#' your project uses git you may want to add `_rounds/` to `.gitignore`.
 #'
 #' @param ... Named arguments for [convert_markdown()], [clean_markdown()] and [replace_placeholders()].
 #' @param base_name Optional. When `input_file` is a folder, only consider files whose names start with this text.
+#' @param rounds_dir
+#'    Folder to keep round folders in. A relative path is taken from the folder of `markdown_file`. Defaults to
+#'    `"_rounds"`. Use `NULL` to keep no copies.
+#' @param round_name
+#'    Name for this round's folder. Defaults to `NULL`, which names it after `markdown_file` and the time, for
+#'    example `report_20261217_103000`. A folder with this name that already has files is refreshed, as for a
+#'    round run again, with a warning if it held a different returned file. The report compares a named round with
+#'    the round that started before it, named or not.
+#' @param render
+#'    Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
+#'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`. If
+#'    Quarto isn't on PATH, the one that comes with RStudio or Positron is used.
+#'    Rendering can be slow, so it's off by default (`NULL`). You can also render yourself and copy the output into
+#'    the round folder.
+#' @param report
+#'    What [validation_report()] to make in the round folder at the end of the run: `"html"` (a CSV and an HTML
+#'    table), `"csv"` (the CSV only) or `"none"`. Defaults to the option `knittogether.report`, or `"html"` if it
+#'    isn't set. Needs a round folder, so nothing is made with `rounds_dir = NULL`.
 #'
 #' @examples
 #' \dontrun{
@@ -25,59 +80,130 @@
 #' )
 #' }
 #'
-#' @return The filled Markdown, invisibly, as a character string.
+#' @return The filled Markdown, invisibly, as a character vector with one element per line.
 #' @family workflow
 #' @export
-run_workflow <- function(..., base_name = NULL) {
+run_workflow <- function(
+	...,
+	base_name = NULL,
+	rounds_dir = "_rounds",
+	round_name = NULL,
+	render = NULL,
+	report = getOption("knittogether.report", "html")
+) {
+	report <- match.arg(report, c("html", "csv", "none"))
 	dots <- list(...)
-
-	# A misspelt argument (e.g. heading_ofset = TRUE) would otherwise be dropped without a word
-	known <- unique(c(
-		names(formals(convert_markdown)),
-		names(formals(clean_markdown)),
-		names(formals(replace_placeholders)),
-		"base_name"
-	))
-	arg_names <- names(dots)
-	if (length(dots) && (is.null(arg_names) || any(!nzchar(arg_names)))) {
-		stop("All arguments to `run_workflow()` must be named.", call. = FALSE)
+	# The arguments are passed on by name to three functions, so a misspelt one (heading_ofset = TRUE) would otherwise be
+	# dropped without a word, and the run would quietly use the default
+	arg_names <- names(dots) %||% rep("", length(dots))
+	if (any(!nzchar(arg_names))) {
+		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error")
 	}
+	known <- unlist(lapply(list(convert_markdown, clean_markdown, replace_placeholders), function(f) names(formals(f))))
 	unknown <- setdiff(arg_names, known)
 	if (length(unknown)) {
-		stop(
-			"Unrecognised argument(s) to `run_workflow()`: ",
-			paste0("`", unknown, "`", collapse = ", "),
-			". Check the spelling against `convert_markdown()`, `clean_markdown()` and `replace_placeholders()`.",
-			call. = FALSE
+		cli::cli_abort(
+			c(
+				"Unrecognised argument{?s} to {.fn run_workflow}: {.arg {unknown}}.",
+				"i" = "Check the spelling against {.fn convert_markdown}, {.fn clean_markdown} and {.fn replace_placeholders}."
+			),
+			class = "knittogether_error"
 		)
 	}
 
-	convert_args <- dots[names(dots) %in% names(formals(convert_markdown))]
-	clean_args <- dots[names(dots) %in% names(formals(clean_markdown))]
-	replace_args <- dots[names(dots) %in% names(formals(replace_placeholders))]
+	# These lists are read with [[ ]], never $: $ matches a partial name, so replace_args$output_file would return
+	# output_file_ext when only that was given
+	convert_args <- .args_for(convert_markdown, dots)
+	clean_args <- .args_for(clean_markdown, dots)
+	replace_args <- .args_for(replace_placeholders, dots)
+	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to, so a broken block stops the run
+	# before anything is filled around it
+	clean_args$clear_draft <- clean_args[["clear_draft"]] %||% TRUE
+	# Checked now rather than at step 3, so a mistake here stops the run before any file is written
+	if (!is.null(replace_args[["code_content"]])) {
+		.check_code_content(replace_args[["code_content"]])
+	}
 
-	# A folder as input means "the newest Word file in this folder"
-	if (!is.null(convert_args$input_file) && dir.exists(convert_args$input_file)) {
-		convert_args$input_file <- latest_word_file(convert_args$input_file, base_name = base_name)
+	# A folder as input means "the newest Word file in this folder", so the writer can save each version alongside
+	input <- convert_args[["input_file"]]
+	if (!is.null(input) && dir.exists(input)) {
+		convert_args$input_file <- latest_word_file(input, base_name = base_name)
+	}
+
+	# The file each step writes, which is the file the next step reads
+	markdown <- .arg_or_default(convert_args, "markdown_file", convert_markdown)
+	cleaned <- clean_args[["output_file"]] %||% markdown
+	filled <- .filled_path(cleaned, replace_args[["output_file"]], replace_args[["output_file_ext"]] %||% "md")
+
+	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
+	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
+	# files the run will write exist yet, then let the steps update them.
+	keep_files <- isFALSE(dots[["overwrite"]])
+	if (keep_files) {
+		lapply(unique(c(markdown, cleaned, filled)), check_overwrite, overwrite = FALSE)
+		convert_args$overwrite <- clean_args$overwrite <- replace_args$overwrite <- TRUE
+	}
+
+	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
+	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
+	round <- if (!is.null(rounds_dir)) {
+		.start_round(rounds_dir, round_name, markdown, convert_args[["input_file"]], overwrite = !keep_files)
 	}
 
 	# Step 1: convert writes markdown, which the later steps then read
-	markdown <- if (!is.null(convert_args$markdown_file)) {
-		convert_args$markdown_file
-	} else {
-		formals(convert_markdown)$markdown_file
-	}
 	convert_args$markdown_file <- markdown
 	do.call(convert_markdown, convert_args)
+	.save_stage(convert_args[["input_file"]], round, "returned")
+	.save_stage(markdown, round, "converted")
+	.save_media(.arg_or_default(convert_args, "media_base_dir", convert_markdown), round)
 
 	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
 	clean_args$markdown_file <- markdown
 	do.call(clean_markdown, clean_args)
-	cleaned <- if (!is.null(clean_args$output_file)) clean_args$output_file else markdown
+	.save_stage(cleaned, round, "cleaned")
 
 	# Step 3: replace reads the cleaned markdown
 	replace_args$markdown_file <- cleaned
 	output <- do.call(replace_placeholders, replace_args)
+	.save_stage(filled, round, "filled")
 
+	# Step 4 (optional): render the document that includes the filled markdown
+	if (!is.null(render)) {
+		.render_round(render, round)
+	}
+
+	# Step 5: check every placeholder through the stages of this round
+	if (!is.null(round)) {
+		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
+	}
+	if (!is.null(round) && !identical(report, "none")) {
+		# The report reads the stage files with the same prefix and markers they were filled with
+		replace_arg <- function(name) eval(.arg_or_default(replace_args, name, replace_placeholders))
+		validation_report(
+			code_content = replace_arg("code_content"),
+			round_dir = round,
+			html_file = if (identical(report, "html")) "report.html",
+			placeholder_prefix = replace_arg("placeholder_prefix"),
+			draft_mode_prefix = replace_arg("draft_mode_prefix"),
+			draft_mode_suffix = replace_arg("draft_mode_suffix")
+		)
+	}
 	invisible(output)
+}
+
+#' The arguments in `dots` that `fun` takes (internal)
+#' @keywords internal
+#' @noRd
+.args_for <- function(fun, dots) {
+	dots[names(dots) %in% names(formals(fun))]
+}
+
+#' An argument's value if given, otherwise the function's default (internal)
+#'
+#' Not `%||%`, because `NULL` can be a value someone chose: `media_base_dir = NULL` means "don't save images".
+#'
+#' @keywords internal
+#' @noRd
+.arg_or_default <- function(args, name, fun) {
+	if (name %in% names(args)) args[[name]] else formals(fun)[[name]]
 }

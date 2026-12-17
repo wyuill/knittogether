@@ -4,15 +4,40 @@
 \alias{run_workflow}
 \title{Convert, clean and fill a document in one call}
 \usage{
-run_workflow(..., base_name = NULL)
+run_workflow(
+  ...,
+  base_name = NULL,
+  rounds_dir = "_rounds",
+  round_name = NULL,
+  render = NULL,
+  report = getOption("knittogether.report", "html")
+)
 }
 \arguments{
 \item{...}{Named arguments for \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}}.}
 
 \item{base_name}{Optional. When \code{input_file} is a folder, only consider files whose names start with this text.}
+
+\item{rounds_dir}{Folder to keep round folders in. A relative path is taken from the folder of \code{markdown_file}. Defaults to
+\code{"_rounds"}. Use \code{NULL} to keep no copies.}
+
+\item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
+example \code{report_20261217_103000}. A folder with this name that already has files is refreshed, as for a
+round run again, with a warning if it held a different returned file. The report compares a named round with
+the round that started before it, named or not.}
+
+\item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
+\code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}. If
+Quarto isn't on PATH, the one that comes with RStudio or Positron is used.
+Rendering can be slow, so it's off by default (\code{NULL}). You can also render yourself and copy the output into
+the round folder.}
+
+\item{report}{What \code{\link[=validation_report]{validation_report()}} to make in the round folder at the end of the run: \code{"html"} (a CSV and an HTML
+table), \code{"csv"} (the CSV only) or \code{"none"}. Defaults to the option \code{knittogether.report}, or \code{"html"} if it
+isn't set. Needs a round folder, so nothing is made with \code{rounds_dir = NULL}.}
 }
 \value{
-The filled Markdown, invisibly, as a character string.
+The filled Markdown, invisibly, as a character vector with one element per line.
 }
 \description{
 Runs \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}} in turn. Each step reads the file the
@@ -22,8 +47,48 @@ Pass any argument the three functions take, by name, and it goes to whichever fu
 as \code{placeholder_prefix} goes to both functions that use it). Anything you leave out uses that function's
 default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
+The one exception is \code{clear_draft}, which defaults to \code{TRUE} here (it's \code{FALSE} in \code{\link[=clean_markdown]{clean_markdown()}}). A
+document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks
+each one, and stops on a broken block (see \code{on_problem}) rather than filling around it.
+\code{\link[=replace_placeholders]{replace_placeholders()}} would refresh intact blocks anyway, but without that check. Clearing a document that
+has no draft blocks changes nothing, so the first round is unaffected.
+
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
+
+With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts that none of the Markdown files it will write
+already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
+and child files from \code{as_child} chunks are refreshed. A round folder that already has files isn't refreshed
+either (see "Round folders"): the run stops instead.
 }
+\section{Round folders}{
+
+A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+\code{run_workflow()} keeps a copy of every stage of each round in a folder of its own, so you can see later what the
+writer sent back and what each step made of it.
+
+Running \code{run_workflow()} again on the same returned file, for example after fixing your code, is the same round.
+It refreshes that round's folder rather than starting a new one: each stage is made again, and the earlier
+copies are removed first, so nothing out of date is checked. \code{report.csv} is kept and the run is added to it.
+A returned file counts as the same if its content is identical, whatever it's called.
+
+By default the folder is \verb{_rounds/<name>_<date>_<time>/} next to \code{markdown_file}, named after the time the
+round started, and holds:
+\itemize{
+\item \verb{01_returned.docx} (or \code{.pptx}): the writer's file,
+\item \verb{02_converted.md}: the Markdown \code{\link[=convert_markdown]{convert_markdown()}} wrote,
+\item \verb{media/}: the images it saved,
+\item \verb{03_cleaned.md}: the Markdown after \code{\link[=clean_markdown]{clean_markdown()}},
+\item \verb{04_filled.md} (or \code{.qmd}): the Markdown after \code{\link[=replace_placeholders]{replace_placeholders()}},
+\item \verb{05_rendered.docx} (or another format): the rendered document, if \code{render} is given,
+\item \code{report.csv} and \code{report.html}: the \code{\link[=validation_report]{validation_report()}} for the round (see \code{report}).
+}
+
+The files \code{run_workflow()} writes outside the round folder are the same as without it, so a Quarto document
+that includes \code{markdown_file} works as before. Quarto ignores folders whose names start with \verb{_}, so the copies
+aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
+your project uses git you may want to add \verb{_rounds/} to \code{.gitignore}.
+}
+
 \examples{
 \dontrun{
 run_workflow(

@@ -21,13 +21,22 @@ insert_slide_break(
 \item{slide_levels}{Heading levels that already start a new slide. Defaults to \code{c(1, 2)}.}
 }
 \value{
-\code{text}, with a slide break added if it was longer than \code{limit}.
+\code{text}, with a slide break added if it was longer than \code{limit}. If \code{break_fun()} returns \code{NULL}, as
+\code{\link[=slide_break]{slide_break()}} does outside PowerPoint, \code{text} is returned unchanged.
 }
 \description{
-If \code{text} is longer than \code{limit} characters, adds one slide break at the best place before the limit. It looks,
-in order, for a heading that doesn't start a slide by itself (level 3 to 6 by default), the end of a sentence, a
-paragraph break or a space, and cuts at \code{limit} only if it finds none. A heading at the very start of \code{text} is
-ignored. \code{\link[=auto_slide_break]{auto_slide_break()}} repeats this until the whole text fits.
+If \code{text} is longer than \code{limit} characters, adds one slide break at the best place before the limit. It looks
+for these, in order, and breaks at the last one of the first kind it finds:
+\enumerate{
+\item A heading that starts a slide (level 1 or 2 by default).
+\item Any other heading.
+\item The end of a sentence.
+\item A paragraph break.
+\item A space.
+}
+
+If there's none of these, it cuts at \code{limit}. A heading at the very start of \code{text} is ignored, and a break never
+goes inside a code block. \code{\link[=auto_slide_break]{auto_slide_break()}} repeats this until all the text fits.
 }
 \examples{
 text <- paste(rep("A sentence of text.", 60), collapse = " ")

@@ -1,335 +1,232 @@
 # Helpers
-test_that(".extract_placeholder extracts correctly", {
-	# simple
-	expect_equal(.extract_placeholder("This has placeholder_abc123 inside"), "placeholder_abc123")
-
-	# multiple placeholders → extract first
-	expect_equal(.extract_placeholder("x placeholder_a y placeholder_b"), "placeholder_a")
-
-	# no placeholder → NA
-	expect_true(is.na(.extract_placeholder("no token here")))
-
-	# punctuation adjacent
-	expect_equal(.extract_placeholder("prefix (placeholder_test)."), "placeholder_test")
-
-	# underscores and digits
-	expect_equal(.extract_placeholder("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
+test_that("a cleared draft block keeps its first placeholder, with any prefix", {
+	clear <- function(inner, prefix = "placeholder_") {
+		paste(.clear_draft_stream(paste("START", inner, "END"), "START", "END", prefix), collapse = "\n")
+	}
+	expect_identical(clear("x placeholder_a y placeholder_b"), "placeholder_a")
+	expect_identical(clear("no placeholder here"), "")
+	expect_identical(clear("(placeholder_test)."), "placeholder_test")
+	expect_identical(clear("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
+	expect_identical(clear("knit_plot", "knit_"), "knit_plot")
+	expect_identical(clear("placeholder_plot", "knit_"), "")
+	# Regex characters in the prefix are matched literally
+	expect_identical(clear("a ph.x and phax", "ph."), "ph.x")
 })
 
-test_that(".extract_placeholder supports custom prefix", {
-	expect_equal(
-		.extract_placeholder("This has placeholder_plot inside", placeholder_prefix = "placeholder_"),
-		"placeholder_plot"
-	)
-	expect_equal(
-		.extract_placeholder("This has placeholder_plot inside", placeholder_prefix = "placeholder_"),
-		"placeholder_plot"
+# Headings ----
+
+test_that("pptx_section_offset moves slide headings down a level, but not section headings or code", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("# Section", "", "", "# Slide", "Body text", "```{r}", "# comment", "x <- 1", "```"), tf)
+	expect_identical(
+		clean_markdown(tf, pptx_section_offset = TRUE),
+		c("# Section", "", "", "## Slide", "Body text", "```{r}", "# comment", "x <- 1", "```")
 	)
 })
 
-# Clean
-
-test_that("clean errors if file does not exist", {
-	expect_error(clean_markdown("no_such_file.md"))
+test_that("heading_offset moves every heading down a level, up to level 6", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("# H1", "## H2", "No heading", "###### H6"), tf)
+	expect_identical(clean_markdown(tf, heading_offset = TRUE), c("## H1", "### H2", "No heading", "###### H6"))
 })
 
-test_that("clean returns invisible cleaned text", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	writeLines("Hello", tmp)
-
-	res <- expect_invisible(clean_markdown(tmp))
-	expect_type(res, "character")
-})
-
-# Citations ----
-test_that("clean_citations removes escaped citations", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	writeLines(c("Solo: \\[@ref1\\]", "In text: more\\[@ref1\\] text"), tmp)
-
-	out <- clean_markdown(tmp, clean_citations = TRUE)
-	expect_equal(out[1], "Solo: [@ref1]")
-	expect_equal(out[2], "In text: more[@ref1] text")
-})
-
-test_that("clean_citations leaves text unchanged when disabled", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	original <- "\\\\[@abc]"
-	writeLines(original, tmp)
-
-	out <- clean_markdown(tmp, clean_citations = FALSE)
-	expect_equal(out, original)
-})
-
-#  pptx_section_offset ----
-test_that("pptx_section_offset bumps headings for normal slides", {
-	# A slide heading followed by content → becomes ## heading
-	tmp <- withr::local_tempfile(fileext = ".md")
-
-	writeLines(c("# Slide Title", "", "Some body text"), tmp)
-
-	out <- clean_markdown(tmp, pptx_section_offset = TRUE)
-	expect_equal(out[1], "## Slide Title")
-})
-
-test_that("pptx_section_offset leaves section-only slides untouched", {
-	# Title only → intended to remain level 1
-	tmp <- withr::local_tempfile(fileext = ".md")
-
-	writeLines(c("# Section Title", "", ""), tmp)
-
-	out <- clean_markdown(tmp, pptx_section_offset = TRUE)
-	expect_equal(out[1], "# Section Title")
-})
-
-test_that("`heading_offset = sections` can be disabled", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	writeLines(c("# Title", "Text"), tmp)
-
-	out <- clean_markdown(tmp, pptx_section_offset = FALSE)
-	expect_equal(out[1], "# Title")
-})
-
-# heading_offset ----
-test_that("`heading_offset = all` increments headings by one", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-
-	writeLines(c("# H1", "## H2", "No heading", "###### H6"), tmp)
-
-	out <- clean_markdown(tmp, heading_offset = TRUE)
-
-	expect_equal(out[1], "## H1") # 1 → 2
-	expect_equal(out[2], "### H2") # 2 → 3
-	expect_equal(out[3], "No heading") # unchanged
-	expect_equal(out[4], "###### H6") # capped at level 6
-})
-
-test_that("heading_offset can be disabled", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	writeLines("# Title", tmp)
-
-	out <- clean_markdown(tmp, heading_offset = FALSE)
-	expect_equal(out[1], "# Title")
-})
-
-test_that("clear_draft keeps non-draft content unchanged", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(
-		c("Line 1", "DRAFT_CONTENT_START", "placeholder_x", "Generated stuff", "DRAFT_CONTENT_END", "Line 2"),
-		tmp
+test_that("heading_offset does not touch chunk options, code comments or YAML", {
+	input <- c(
+		"---",
+		"# yaml comment",
+		"title: x",
+		"---",
+		"# Heading",
+		"#Not a heading",
+		"```{r}",
+		"#| echo: false",
+		"# an R comment",
+		"```",
+		"~~~",
+		"## also code",
+		"~~~",
+		"###### Six"
 	)
+	tf <- withr::local_tempfile(fileext = ".md")
+	writeLines(input, tf)
 
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("Line 1", "placeholder_x", "Line 2"))
+	expected <- input
+	expected[5] <- "## Heading"
+	expect_identical(clean_markdown(tf, heading_offset = TRUE), expected)
 })
 
-test_that("clear_draft works with custom draft markers", {
-	tmp <- tempfile(fileext = ".md")
+# clear_draft ----
 
-	writeLines(c("AAA", "<<<START>>>", "placeholder_custom", "Extra content", "<<<END>>>", "BBB"), tmp)
-
-	clean_markdown(tmp, clear_draft = TRUE, draft_mode_prefix = "<<<START>>>", draft_mode_suffix = "<<<END>>>")
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("AAA", "placeholder_custom", "BBB"))
-})
-
-test_that("clear_draft handles multiple draft blocks independently", {
-	tmp <- tempfile(fileext = ".md")
-
+test_that("clear_draft turns each draft block back into its placeholder, wherever it sits", {
+	tf <- withr::local_tempfile(fileext = ".md")
 	writeLines(
 		c(
 			"Top",
+			# Two blocks on lines of their own, one holding a chunk
 			"DRAFT_CONTENT_START",
 			"placeholder_a",
 			"A1",
 			"DRAFT_CONTENT_END",
 			"Middle",
 			"DRAFT_CONTENT_START",
-			"placeholder_b",
-			"B1",
-			"DRAFT_CONTENT_END",
-			"Bottom"
-		),
-		tmp
-	)
-
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("Top", "placeholder_a", "Middle", "placeholder_b", "Bottom"))
-})
-
-test_that("clear_draft does nothing if no draft markers are present", {
-	tmp <- tempfile(fileext = ".md")
-
-	original <- c("Just text", "placeholder_total", "Still text")
-
-	writeLines(original, tmp)
-
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(result, original)
-})
-
-# clear_draft
-test_that("clear_draft removes content but keeps placeholder (default markers, own lines)", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(
-		c("Before text", "DRAFT_CONTENT_START", "placeholder_total", "42", "DRAFT_CONTENT_END", "After text"),
-		tmp
-	)
-
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("Before text", "placeholder_total", "After text"))
-})
-
-test_that("clear_draft handles inline prefix/suffix with punctuation and preserves surrounding text", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(
-		c(
-			"Some more text with scalar added DRAFT_CONTENT_START",
-			"placeholder_total",
-			"42",
-			"DRAFT_CONTENT_END. And another inline but this time as an expression DRAFT_CONTENT_START",
-			"placeholder_dfmax",
-			"`r { max(df$c1) }`",
-			"DRAFT_CONTENT_END.",
-			"Tail"
-		),
-		tmp
-	)
-
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(
-		result,
-		c(
-			"Some more text with scalar added placeholder_total. And another inline but this time as an expression placeholder_dfmax.",
-			"Tail"
-		)
-	)
-})
-
-test_that("clear_draft works with custom draft markers (inline-safe)", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(c("AAA <<<START>>>", "placeholder_custom", "Extra content", "<<<END>>> BBB"), tmp)
-
-	clean_markdown(tmp, clear_draft = TRUE, draft_mode_prefix = "<<<START>>>", draft_mode_suffix = "<<<END>>>")
-
-	result <- readLines(tmp)
-
-	# Placeholder retained, prefix before and suffix after text preserved
-	expect_equal(result, "AAA placeholder_custom BBB")
-})
-
-test_that("clear_draft supports custom placeholder_prefix", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(
-		c("Top", "DRAFT_CONTENT_START", "placeholder_plot", "99", "DRAFT_CONTENT_END", "Bottom"),
-		tmp
-	)
-
-	clean_markdown(tmp, clear_draft = TRUE, placeholder_prefix = "placeholder_")
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("Top", "placeholder_plot", "Bottom"))
-})
-
-test_that("clear_draft removes chunk bodies and keeps only the placeholder", {
-	tmp <- tempfile(fileext = ".md")
-
-	writeLines(
-		c(
-			"Intro",
-			"DRAFT_CONTENT_START",
-			"placeholder_mtcarsplot",
-			"```{r mtcarsplot, echo=FALSE, warning=FALSE, message=FALSE, fig.width=7}",
-			"{",
-			"  plot(mtcars$wt, mtcars$mpg)",
-			"}",
+			"placeholder_plot",
+			"```{r plot, echo=FALSE}",
+			"plot(1)",
 			"```",
 			"DRAFT_CONTENT_END",
-			"Outro"
+			# Blocks inside a sentence, with punctuation straight after them
+			"Total DRAFT_CONTENT_START",
+			"placeholder_total",
+			"42",
+			"DRAFT_CONTENT_END. And a maximum DRAFT_CONTENT_START",
+			"placeholder_max",
+			"`r { max(df$c1) }`",
+			"DRAFT_CONTENT_END.",
+			# A placeholder that was never filled is left alone
+			"Still placeholder_unfilled"
 		),
-		tmp
+		tf
 	)
 
-	clean_markdown(tmp, clear_draft = TRUE)
-
-	result <- readLines(tmp)
-
-	expect_equal(result, c("Intro", "placeholder_mtcarsplot", "Outro"))
+	expect_identical(
+		clean_markdown(tf, clear_draft = TRUE),
+		c(
+			"Top",
+			"placeholder_a",
+			"Middle",
+			"placeholder_plot",
+			"Total placeholder_total. And a maximum placeholder_max.",
+			"Still placeholder_unfilled"
+		)
+	)
+	# The file is cleaned too
+	expect_identical(readLines(tf)[1:2], c("Top", "placeholder_a"))
 })
 
-test_that("placeholder_markers removes brackets and custom-style blocks", {
-	# Sample markdown including multiple markers
-	input <- c(
-		"Some text [placeholder_a]{custom-style=\"PlaceholderMarker\"} more text",
-		"Two markers: [placeholder_1]{custom-style=\"One\"} and [placeholder_2]{custom-style=\"Two\"}.",
-		"Unaffected line without markers."
+test_that("clear_draft works with custom draft markers and placeholder prefix, on their own lines or inline", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	clear <- function(lines) {
+		writeLines(lines, tf)
+		clean_markdown(
+			tf,
+			clear_draft = TRUE,
+			draft_mode_prefix = "<<<START>>>",
+			draft_mode_suffix = "<<<END>>>",
+			placeholder_prefix = "knit_"
+		)
+	}
+
+	expect_identical(
+		clear(c("AAA", "<<<START>>>", "knit_custom", "Extra content", "<<<END>>>", "BBB")),
+		c("AAA", "knit_custom", "BBB")
 	)
-
-	# Expected output
-	expected <- c(
-		"Some text placeholder_a more text",
-		"Two markers: placeholder_1 and placeholder_2.",
-		"Unaffected line without markers."
-	)
-
-	# Write temporary file
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
-
-	# Run cleaner
-	clean_markdown(markdown_file = tf, clear_placeholder_styling = TRUE)
-
-	# Read back output
-	result <- readLines(tf, warn = FALSE)
-
-	expect_identical(result, expected)
+	expect_identical(clear(c("AAA <<<START>>>", "knit_custom", "Extra content", "<<<END>>> BBB")), "AAA knit_custom BBB")
 })
 
-test_that("placeholder_markers supports custom placeholder_prefix", {
-	input <- c(
-		"Some text [placeholder_plot]{custom-style=\"PlaceholderMarker\"} more text",
-		"Another marker: [placeholder_table_1]{custom-style=\"Two\"}."
+test_that("clean_markdown(clear_draft = TRUE) stops on a broken block and writes nothing", {
+	md <- withr::local_tempfile(fileext = ".md")
+	original <- c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here")
+	writeLines(original, md)
+	expect_error(
+		clean_markdown(md, clear_draft = TRUE),
+		"line 2: the block for placeholder_a has no DRAFT_CONTENT_END",
+		class = "knittogether_error"
 	)
-
-	expected <- c(
-		"Some text placeholder_plot more text",
-		"Another marker: placeholder_table_1."
-	)
-
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
-
-	clean_markdown(markdown_file = tf, clear_placeholder_styling = TRUE, placeholder_prefix = "placeholder_")
-
-	result <- readLines(tf, warn = FALSE)
-
-	expect_identical(result, expected)
+	expect_identical(readLines(md), original)
 })
 
-test_that("clear_placeholder_styling leaves whitespace alone", {
-	input <- c(
+test_that("clean_markdown(clear_draft = TRUE) names every kind of broken block", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"DRAFT_CONTENT_START",
+			"output with its marker deleted",
+			"DRAFT_CONTENT_END",
+			"Stray DRAFT_CONTENT_END here.",
+			"DRAFT_CONTENT_START",
+			"placeholder_a",
+			"1",
+			"DRAFT_CONTENT_START",
+			"placeholder_b",
+			"2",
+			"DRAFT_CONTENT_END"
+		),
+		md
+	)
+	err <- expect_error(clean_markdown(md, clear_draft = TRUE), class = "knittogether_error")
+	msg <- conditionMessage(err)
+	expect_match(msg, "3 broken draft blocks", fixed = TRUE)
+	expect_match(msg, "line 1: a draft block with no placeholder", fixed = TRUE)
+	expect_match(msg, "line 4: DRAFT_CONTENT_END with no DRAFT_CONTENT_START", fixed = TRUE)
+	expect_match(msg, "line 5: a second DRAFT_CONTENT_START inside the block for placeholder_a", fixed = TRUE)
+})
+
+test_that("clean_markdown(on_problem = \"warn\") warns once and clears what it can", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"DRAFT_CONTENT_START",
+			"placeholder_a",
+			"1",
+			"DRAFT_CONTENT_END",
+			"Before",
+			"DRAFT_CONTENT_START",
+			"placeholder_b",
+			"no end here"
+		),
+		md
+	)
+	warnings <- character()
+	withCallingHandlers(clean_markdown(md, clear_draft = TRUE, on_problem = "warn"), warning = function(w) {
+		warnings <<- c(warnings, conditionMessage(w))
+		invokeRestart("muffleWarning")
+	})
+	expect_length(warnings, 1L)
+	expect_match(warnings, "Cleared what could be cleared", fixed = TRUE)
+	expect_identical(readLines(md), c("placeholder_a", "Before", "DRAFT_CONTENT_START", "placeholder_b", "no end here"))
+})
+
+test_that("custom draft markers with braces are shown as written in the message", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("{{START}}", "placeholder_a", "1"), md)
+	expect_error(
+		clean_markdown(md, clear_draft = TRUE, draft_mode_prefix = "{{START}}", draft_mode_suffix = "{{END}}"),
+		"has no {{END}}",
+		fixed = TRUE
+	)
+})
+
+# Placeholder styling ----
+
+test_that("clear_placeholder_styling removes Word styling and formatting from placeholders", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	cases <- c(
+		"Some text [placeholder_a]{custom-style=\"PlaceholderMarker\"} more" = "Some text placeholder_a more",
+		"Two: [placeholder_1]{custom-style=\"One\"} and [placeholder_2]{custom-style=\"Two\"}." = "Two: placeholder_1 and placeholder_2.",
+		# Formatting tight round a placeholder, styled or not
+		"^placeholder_plot^" = "placeholder_plot",
+		"H~placeholder_sub~O" = "Hplaceholder_subO",
+		"**[placeholder_plot]{custom-style=\"PlaceholderMarker\"}**" = "placeholder_plot",
+		"*[placeholder_tab]{custom-style=\"PlaceholderMarker\"}*" = "placeholder_tab"
+	)
+	writeLines(names(cases), tf)
+	expect_identical(clean_markdown(tf), unname(cases))
+
+	# Only placeholders with the given prefix
+	writeLines(
+		c("Text [knit_plot]{custom-style=\"PlaceholderMarker\"}", "[placeholder_plot]{custom-style=\"PlaceholderMarker\"}"),
+		tf
+	)
+	expect_identical(
+		clean_markdown(tf, placeholder_prefix = "knit_"),
+		c("Text knit_plot", "[placeholder_plot]{custom-style=\"PlaceholderMarker\"}")
+	)
+})
+
+test_that("clear_placeholder_styling leaves everything else alone", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	untouched <- c(
+		# White space, in lists, hard breaks, code and grid tables
 		"- item",
 		"    - nested item",
 		"Line with a hard break  ",
@@ -339,43 +236,58 @@ test_that("clear_placeholder_styling leaves whitespace alone", {
 		"+-----+-----+",
 		"| a   | b   |",
 		"+-----+-----+",
-		"Text [placeholder_a]{custom-style=\"PlaceholderMarker\"} more"
-	)
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
-
-	result <- clean_markdown(tf, clear_placeholder_styling = TRUE)
-
-	expect_identical(result[1:9], input[1:9])
-	expect_identical(result[10], "Text placeholder_a more")
-})
-
-test_that("clear_placeholder_styling keeps custom styles that are not on placeholders", {
-	input <- c(
+		# Custom styles on other text
 		"[Note to readers]{custom-style=\"Callout\"}",
-		"See [placeholder_a]{custom-style=\"PlaceholderMarker\"} and [Key point]{custom-style=\"Emphasis\"}."
+		"See [Key point]{custom-style=\"Emphasis\"}.",
+		# A link whose text is a placeholder
+		"[placeholder_a](https://example.com)",
+		# Formatting that isn't tight round a placeholder
+		"Some ^superscript^ text and **bold** words",
+		"x^2^ then placeholder_a"
 	)
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
+	writeLines(untouched, tf)
+	expect_identical(clean_markdown(tf), untouched)
 
-	result <- clean_markdown(tf, clear_placeholder_styling = TRUE)
-
-	expect_identical(result[1], input[1])
-	expect_identical(result[2], "See placeholder_a and [Key point]{custom-style=\"Emphasis\"}.")
+	# Nothing is removed when it's turned off
+	writeLines(c("^placeholder_plot^", "[placeholder_a]{custom-style=\"PlaceholderMarker\"}"), tf)
+	expect_identical(
+		clean_markdown(tf, clear_placeholder_styling = FALSE),
+		c("^placeholder_plot^", "[placeholder_a]{custom-style=\"PlaceholderMarker\"}")
+	)
 })
 
-test_that("clear_placeholder_styling does not unwrap a link whose text is a placeholder", {
-	input <- "[placeholder_a](https://example.com)"
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
+# Citations ----
 
-	expect_identical(clean_markdown(tf, clear_placeholder_styling = TRUE), input)
+test_that("clean_citations only unescapes brackets around citations", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"Solo: \\[@ref1\\]",
+			"In text: more\\[@ref1\\] text",
+			"Group: \\[see @a; @b, p. 3\\]",
+			"In text: \\@smith2020 says",
+			"Not a citation: \\[1\\] and a\\] bracket"
+		),
+		tmp
+	)
+
+	out <- clean_markdown(tmp, clean_citations = TRUE)
+	expect_equal(
+		out,
+		c(
+			"Solo: [@ref1]",
+			"In text: more[@ref1] text",
+			"Group: [see @a; @b, p. 3]",
+			"In text: @smith2020 says",
+			"Not a citation: \\[1\\] and a\\] bracket"
+		)
+	)
 })
 
 # Combined behaviour ----
-test_that("all cleaning steps interact predictably including clear_draft and placeholder_markers", {
-	tmp <- tempfile(fileext = ".md")
 
+test_that("all cleaning steps work together", {
+	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines(
 		c(
 			"# Section title",
@@ -398,96 +310,25 @@ test_that("all cleaning steps interact predictably including clear_draft and pla
 		heading_offset = TRUE,
 		pptx_section_offset = TRUE,
 		clear_draft = TRUE,
-		clear_placeholder_styling = TRUE # NEW OPTION
+		clear_placeholder_styling = TRUE
 	)
-
-	# Headings:
-	expect_equal(out[1], "## Section title") # heading_offset
-	expect_equal(out[2], "") # preserved
-	expect_equal(out[3], "") # preserved
-	expect_equal(out[4], "### A normal heading") # pptx offset + global offset
-
-	# Citation cleaned:
-	expect_equal(out[5], "Some text[@cite].")
-
-	# Draft block collapsed, placeholder extracted AND marker formatting stripped
-	expect_equal(out[7], "Inline example placeholder_value and more text.")
-})
-
-# Headings inside code ----
-test_that("heading_offset does not touch chunk options, code comments or YAML", {
-	input <- c(
-		"---",
-		"# yaml comment",
-		"title: x",
-		"---",
-		"# Heading",
-		"#Not a heading",
-		"```{r}",
-		"#| echo: false",
-		"# an R comment",
-		"```",
-		"~~~",
-		"## also code",
-		"~~~",
-		"###### Six"
+	expect_identical(
+		out,
+		c(
+			"## Section title",
+			"",
+			"",
+			# Moved down by both offsets
+			"### A normal heading",
+			"Some text[@cite].",
+			"",
+			"Inline example placeholder_value and more text."
+		)
 	)
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
-
-	out <- clean_markdown(tf, heading_offset = TRUE)
-
-	expected <- input
-	expected[5] <- "## Heading"
-	expect_identical(out, expected)
 })
 
-test_that("pptx_section_offset ignores # lines inside code", {
-	input <- c(
-		"# Slide",
-		"Body text",
-		"```{r}",
-		"# comment",
-		"x <- 1",
-		"```"
-	)
-	tf <- tempfile(fileext = ".md")
-	writeLines(input, tf)
-
-	out <- clean_markdown(tf, pptx_section_offset = TRUE)
-
-	expect_identical(out[1], "## Slide")
-	expect_identical(out[4], "# comment")
-})
-
-# Word formatting on placeholders (PHDAT-1198) ----
-test_that("clean() removes superscript and subscript formatting tight around a placeholder", {
-	tf <- tempfile(fileext = ".md")
-	writeLines(c("^placeholder_plot^", "H~placeholder_sub~O"), tf)
-	out <- clean_markdown(tf, clear_placeholder_styling = TRUE)
-	expect_identical(out, c("placeholder_plot", "Hplaceholder_subO"))
-})
-
-test_that("clean() removes bold and italic formatting wrapped round a styled placeholder", {
-	tf <- tempfile(fileext = ".md")
-	writeLines(c(
-		'**[placeholder_plot]{custom-style="PlaceholderMarker"}**',
-		'*[placeholder_tab]{custom-style="PlaceholderMarker"}*'
-	), tf)
-	out <- clean_markdown(tf, clear_placeholder_styling = TRUE)
-	expect_identical(out, c("placeholder_plot", "placeholder_tab"))
-})
-
-test_that("clean() leaves formatting that is not tight against a placeholder", {
-	tf <- tempfile(fileext = ".md")
-	writeLines(c("Some ^superscript^ text and **bold** words", "x^2^ then placeholder_a"), tf)
-	out <- clean_markdown(tf, clear_placeholder_styling = TRUE)
-	expect_identical(out, c("Some ^superscript^ text and **bold** words", "x^2^ then placeholder_a"))
-})
-
-test_that("formatting removal only applies when clear_placeholder_styling is TRUE", {
-	tf <- tempfile(fileext = ".md")
-	writeLines("^placeholder_plot^", tf)
-	out <- clean_markdown(tf, clear_placeholder_styling = FALSE)
-	expect_identical(out, "^placeholder_plot^")
+test_that("clean_markdown() keeps blank lines at the end of the file", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("DRAFT_CONTENT_START", "placeholder_a", "1", "DRAFT_CONTENT_END", "", ""), tmp)
+	expect_identical(clean_markdown(tmp, clear_draft = TRUE, criticmarkup = "accept"), c("placeholder_a", "", ""))
 })

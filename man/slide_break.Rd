@@ -7,14 +7,15 @@
 slide_break()
 }
 \value{
-\code{"---"}, or \code{NULL} in HTML output.
+\code{"---"} in PowerPoint output, otherwise \code{NULL}.
 }
 \description{
-Returns \verb{---}, which starts a new slide, when the document isn't being rendered to HTML. In HTML it returns
-nothing, so the same document can render to both. Use it in inline code, \code{`r slide_break()`}, or as the
-\code{break_fun} of \code{\link[=auto_slide_break]{auto_slide_break()}}.
+Returns \verb{---}, which starts a new slide, when the document is being rendered to PowerPoint. In every other
+format, including Word and HTML, it returns nothing, so the same document can render to all of them. Use it in
+inline code, \code{`r slide_break()`}, or as the \code{break_fun} of \code{\link[=auto_slide_break]{auto_slide_break()}}.
 }
 \examples{
+# Outside a PowerPoint render this returns NULL
 slide_break()
 }
 \seealso{

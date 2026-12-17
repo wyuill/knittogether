@@ -30,20 +30,24 @@ test_that("latest_word_file() filters by base_name", {
 test_that("latest_word_file() only considers the requested extensions", {
 	dir <- withr::local_tempdir()
 	make_file(dir, "notes.txt", as.POSIXct("2026-07-01 10:00:00", tz = "UTC"))
+	make_file(dir, "report.docx", as.POSIXct("2026-03-01 10:00:00", tz = "UTC"))
 	make_file(dir, "deck.pptx", as.POSIXct("2026-01-01 10:00:00", tz = "UTC"))
-	expect_identical(basename(latest_word_file(dir)), "deck.pptx")
+	expect_identical(basename(latest_word_file(dir)), "report.docx")
 	expect_identical(basename(latest_word_file(dir, ext = "pptx")), "deck.pptx")
 })
 
 test_that("latest_word_file() errors clearly when nothing matches", {
 	dir <- withr::local_tempdir()
-	expect_error(latest_word_file(dir), "No docx or pptx file found")
-	expect_error(latest_word_file(file.path(dir, "missing")), "Folder not found")
+	expect_error(latest_word_file(dir), "No docx or pptx file found", class = "knittogether_error")
+	expect_error(latest_word_file(file.path(dir, "missing")), "Folder not found", class = "knittogether_error")
 })
 
 test_that("timestamped_path() stamps the name with the time", {
-	p <- timestamped_path(file.path(tempdir(), "report.docx"),
-		time = as.POSIXct("2026-11-27 09:30:15", tz = "UTC"), format = "%Y%m%d_%H%M%S")
+	p <- timestamped_path(
+		file.path(tempdir(), "report.docx"),
+		time = as.POSIXct("2026-11-27 09:30:15", tz = "UTC"),
+		format = "%Y%m%d_%H%M%S"
+	)
 	expect_identical(basename(p), "report_20261127_093015.docx")
 })
 

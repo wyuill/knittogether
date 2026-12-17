@@ -7,8 +7,8 @@
 accessibility_scan(lines, output = NULL)
 }
 \arguments{
-\item{lines}{The text to check: a character vector with one line per element, a single string with line breaks,
-or an \code{htmltools::HTML()} object.}
+\item{lines}{The text to check, Markdown or rendered HTML: a character vector with one line per element, a single
+string with line breaks, or an \code{htmltools::HTML()} object.}
 
 \item{output}{Optional. A path to save the results to as a CSV file. Defaults to \code{NULL}.}
 }
@@ -20,13 +20,28 @@ Scans Markdown or HTML for images and tables a screen reader user couldn't make 
 \itemize{
 \item An image inside a figure needs a descriptive caption. Its alt text isn't checked, because the caption is what
 gets read out.
-\item An image outside a figure needs descriptive alt text.
-\item A table needs a descriptive caption: a Markdown \verb{Table:} line, an HTML \verb{<caption>} or an \code{aria-label}.
-\item \code{reactable} and \code{ggiraph} widgets need a descriptive caption.
+\item An image outside a figure needs descriptive alt text. In Markdown this is the text in \verb{![...]} or a
+\code{fig-alt} attribute.
+\item A table needs a descriptive caption: a Markdown \verb{Table:} or \code{:} caption line before or after it, an HTML
+\verb{<caption>} or an \code{aria-label}.
+\item \code{reactable} and \code{ggiraph} widgets need a descriptive caption or label. In rendered HTML that's a \verb{<figure>}
+with a \verb{<figcaption>}, a \verb{<caption>} or an \code{aria-label}. In Markdown or Quarto source, where the widget is
+still code, a chunk that calls \code{reactable()} or \code{girafe()} needs a \code{fig-cap}, \code{fig-alt} or \code{tbl-cap} option.
 }
 
 Missing text, and text that says nothing about the content such as "Figure 1" or "Img 4", are both reported.
+
+Images and HTML are checked everywhere, including inside code chunks, because code often writes them, for example
+an \verb{<img>} tag in a raw HTML block. Markdown tables and caption lines inside code chunks are ignored, since they
+aren't rendered as tables.
 }
 \examples{
 accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs.png)"))
 }
+\seealso{
+Other checking:
+\code{\link[=check_markers]{check_markers()}},
+\code{\link[=diff_drafts]{diff_drafts()}},
+\code{\link[=validation_report]{validation_report()}}
+}
+\concept{checking}

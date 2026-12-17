@@ -10,6 +10,7 @@ convert_markdown(
   media_base_dir = ".",
   pandoc_args = NULL,
   pandoc_version = "default",
+  track_changes = c("accept", "reject", "all"),
   verbose = FALSE,
   overwrite = TRUE
 )
@@ -22,12 +23,27 @@ convert_markdown(
 \item{media_base_dir}{Folder to save images in. Pandoc creates a \verb{media/} folder inside it, but only if the document has images.
 Defaults to \code{"."}, the working directory. Use \code{NULL} to skip saving images.}
 
-\item{pandoc_args}{Extra Pandoc arguments, as a string or character vector, for example \code{"--wrap=none"}, or \code{"-t gfm"} for tables
-with long text. Some Markdown flavours add escaping to citations, which \code{clean_markdown(clean_citations = TRUE)}
-removes. Defaults to \code{NULL}.}
+\item{pandoc_args}{Extra Pandoc arguments, as a string or character vector. For example, \code{"--wrap=none"} keeps each paragraph on
+one line, and \code{"-t gfm"} suits tables with long text. They're passed to Pandoc as written, so quote any path in
+them yourself. Some Markdown flavours escape citations, which \code{clean_markdown(clean_citations = TRUE)} undoes.
+Defaults to \code{NULL}.}
 
 \item{pandoc_version}{Which Pandoc to use, passed to \code{pandoc::pandoc_run()}. Defaults to \code{"default"}. If that Pandoc is missing or
-older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead.}
+older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead. It's
+found where those are usually installed, so this works from a plain R session or \code{Rscript} too.}
+
+\item{track_changes}{What to do with tracked changes and comments in a Word document:
+\itemize{
+\item \code{"accept"} (the default) applies every tracked change, as Word's "Accept All" would. Comments are dropped.
+\item \code{"reject"} undoes every tracked change. Comments are dropped.
+\item \code{"all"} keeps the changes and comments for you to review, written as
+\href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}: \verb{\{++added++\}}, \verb{\{--deleted--\}},
+and \verb{\{==commented text==\}\{>>Author: comment<<\}}. Resolve them before rendering with
+\code{clean_markdown(criticmarkup = "accept")} or \code{"reject"}, or by editing the Markdown.
+}
+
+This approach, and the Lua filter that writes the CriticMarkup, are adapted from the
+\href{https://github.com/tribalxg/redoc}{redoc} package by Noam Ross.}
 
 \item{verbose}{Logical. If \code{TRUE}, print the Pandoc command and where images were saved. Defaults to \code{FALSE}.}
 
@@ -46,6 +62,9 @@ citations, and saving the images into a \verb{media/} folder. Run \code{\link[=c
 \dontrun{
 convert_markdown("draft.docx", markdown_file = "draft.md")
 convert_markdown("slides.pptx", markdown_file = "slides.md", media_base_dir = "slides")
+
+# Keep the writer's tracked changes and comments for review
+convert_markdown("draft.docx", markdown_file = "draft.md", track_changes = "all")
 }
 
 }

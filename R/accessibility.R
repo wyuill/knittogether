@@ -5,379 +5,268 @@
 #'
 #' * An image inside a figure needs a descriptive caption. Its alt text isn't checked, because the caption is what
 #'   gets read out.
-#' * An image outside a figure needs descriptive alt text.
-#' * A table needs a descriptive caption: a Markdown `Table:` line, an HTML `<caption>` or an `aria-label`.
-#' * `reactable` and `ggiraph` widgets need a descriptive caption.
+#' * An image outside a figure needs descriptive alt text. In Markdown this is the text in `![...]` or a
+#'   `fig-alt` attribute.
+#' * A table needs a descriptive caption: a Markdown `Table:` or `:` caption line before or after it, an HTML
+#'   `<caption>` or an `aria-label`.
+#' * `reactable` and `ggiraph` widgets need a descriptive caption or label. In rendered HTML that's a `<figure>`
+#'   with a `<figcaption>`, a `<caption>` or an `aria-label`. In Markdown or Quarto source, where the widget is
+#'   still code, a chunk that calls `reactable()` or `girafe()` needs a `fig-cap`, `fig-alt` or `tbl-cap` option.
 #'
 #' Missing text, and text that says nothing about the content such as "Figure 1" or "Img 4", are both reported.
 #'
-#' @param lines The text to check: a character vector with one line per element, a single string with line breaks,
-#'   or an `htmltools::HTML()` object.
+#' Images and HTML are checked everywhere, including inside code chunks, because code often writes them, for example
+#' an `<img>` tag in a raw HTML block. Markdown tables and caption lines inside code chunks are ignored, since they
+#' aren't rendered as tables.
+#'
+#' @param lines The text to check, Markdown or rendered HTML: a character vector with one line per element, a single
+#'   string with line breaks, or an `htmltools::HTML()` object.
 #' @param output Optional. A path to save the results to as a CSV file. Defaults to `NULL`.
 #' @return A data frame with one row per problem and columns `kind`, `line`, `src`, `issue` and `snippet`.
 #' @examples
 #' accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs.png)"))
+#' @family checking
 #' @export
 accessibility_scan <- function(lines, output = NULL) {
-	requireNamespace("stringi", quietly = TRUE)
-
-	# ---- Normalize input -------------------------------------------------------
-	if (!is.character(lines)) {
-		lines <- as.character(lines)
-	}
-	# If one big blob, split to lines for stable line numbers
-	if (length(lines) == 1L && grepl("\n", lines, fixed = TRUE)) {
-		lines <- strsplit(lines, "\n", fixed = TRUE)[[1]]
-	}
 	lines <- as.character(lines)
+	# One string with line breaks (an htmltools::HTML() object, or a file read whole) is split, so the line numbers
+	# reported point somewhere useful
+	if (length(lines) == 1L && grepl("\n", lines, fixed = TRUE)) {
+		lines <- .split_lines(lines)
+	}
+	# HTML elements and Markdown images can span lines, so they're searched for in the whole text and their position
+	# turned back into a line number
 	text <- paste(lines, collapse = "\n")
+	line_starts <- .line_starts(lines)
+	line_at <- function(pos) findInterval(pos, line_starts)
+	# Inside a <figure>, the <figcaption> is what a screen reader announces, so it takes the place of an image's alt
+	# text or a widget's label
+	figure_at <- .locate(text, "<figure[^>]*>.*?</figure>")
+	captions <- .tag_text(stringi::stri_sub(text, figure_at[, 1], figure_at[, 2]), "figcaption")
+	figures <- data.frame(start = figure_at[, 1], stop = figure_at[, 2], captioned = !.is_generic_text(captions))
 
-	# ---- Helpers ---------------------------------------------------------------
-	norm_chr <- function(x) {
-		x[is.na(x)] <- ""
-		x
-	}
-
-	# text judged "generic" if empty/whitespace OR "Figure 1", "Fig. 2", "Table 3", "Img 4", "Plot 5"
-	safe_is_non_descriptive <- function(txt) {
-		# Normalize
-		txt <- as.character(txt)
-		txt[is.na(txt)] <- ""
-
-		# Trim (including NBSP), collapse internal whitespace
-		txt <- stringi::stri_trim_both(txt)
-		txt <- stringi::stri_replace_all_regex(txt, "\\s+", " ")
-
-		# Empty/whitespace = non‑descriptive
-		empty <- txt == ""
-
-		# Generic labels like: "Figure 1", "Fig 1", "Fig.1", "Table 2", "Img 3", etc.
-		# Accept optional dot after the word and optional trailing '.' or ':' after the number.
-		generic <- stringi::stri_detect_regex(txt, "^(?i)(figure|fig|table|tbl|image|img|plot)\\.?\\s*\\d+\\s*[:\\.]?$")
-		generic[is.na(generic)] <- FALSE
-
-		empty | generic
-	}
-
-	to_line <- function(offset) {
-		# 1-based line number from character offset in `text`
-		stringi::stri_count_fixed(substr(text, 1, offset), "\n") + 1L
-	}
-
-	# ---- Strict FIGURE parsing (no proximity windows) -------------------------
-	# Find all <figure>…</figure> blocks and their ranges; extract first <figcaption>
-	fig_opts <- stringi::stri_opts_regex(dotall = TRUE) # allow '.' to match newlines
-	fig_locs <- stringi::stri_locate_all_regex(text, "<figure[^>]*>.*?</figure>", opts_regex = fig_opts)[[1]]
-	figure_info <- NULL
-
-	if (!is.null(dim(fig_locs)) && nrow(fig_locs) > 0) {
-		figs <- substring(text, fig_locs[, 1], fig_locs[, 2])
-
-		figure_info <- lapply(seq_along(figs), function(i) {
-			blk <- figs[i]
-			start <- fig_locs[i, 1]
-			stop <- fig_locs[i, 2]
-
-			# caption (first)
-			cap <- stringi::stri_match_first_regex(blk, "<figcaption[^>]*>(.*?)</figcaption>", opts_regex = fig_opts)
-			cap_txt <- norm_chr(cap)[2]
-			cap_ok <- nzchar(cap_txt) && !safe_is_non_descriptive(cap_txt)
-
-			# all <img> inside this figure
-			imgs_in_fig <- stringi::stri_locate_all_regex(blk, "<img\\b[^>]*?>")[[1]]
-			if (!is.null(dim(imgs_in_fig)) && nrow(imgs_in_fig) > 0) {
-				# translate local offsets to global offsets in `text`
-				img_starts <- start + imgs_in_fig[, 1] - 1L
-			} else {
-				img_starts <- integer(0)
-			}
-
-			list(start = start, stop = stop, caption_ok = cap_ok, img_starts = img_starts)
-		})
-	}
-
-	# Fast predicates for images/widgets:
-	is_inside_any_figure <- function(pos) {
-		if (is.null(figure_info) || is.na(pos)) {
-			return(FALSE)
-		}
-		any(
-			vapply(
-				figure_info,
-				function(fi) {
-					if (any(is.na(c(fi$start, fi$stop)))) {
-						return(FALSE)
-					}
-					pos >= fi$start && pos <= fi$stop
-				},
-				logical(1)
-			),
-			na.rm = TRUE
-		)
-	}
-
-	is_inside_good_figure <- function(pos) {
-		if (is.null(figure_info) || is.na(pos)) {
-			return(FALSE)
-		}
-		any(
-			vapply(
-				figure_info,
-				function(fi) {
-					if (any(is.na(c(fi$start, fi$stop, fi$caption_ok)))) {
-						return(FALSE)
-					}
-					fi$caption_ok && pos >= fi$start && pos <= fi$stop
-				},
-				logical(1)
-			),
-			na.rm = TRUE
-		)
-	}
-
-	# ---- 1) Markdown images ----------------------------------------------------
-	md_pat <- "!\\[([^\\]]*)]\\(([^)]+)\\)(?:\\{[^}]*\\})?"
-	md_imgs <- stringi::stri_extract_all_regex(text, md_pat)[[1]]
-	md_locs <- stringi::stri_locate_all_regex(text, md_pat)[[1]]
-
-	md_rows <- NULL
-	if (!is.null(dim(md_locs)) && nrow(md_locs) > 0) {
-		md_alt <- vapply(
-			md_imgs,
-			function(m) norm_chr(stringi::stri_match_first_regex(m, "!\\[([^\\]]*)]"))[2],
-			character(1)
-		)
-		md_src <- vapply(
-			md_imgs,
-			function(m) norm_chr(stringi::stri_match_first_regex(m, "\\(([^)]+)\\)"))[2],
-			character(1)
-		)
-		bad <- safe_is_non_descriptive(md_alt)
-
-		if (isTRUE(any(bad))) {
-			locs <- md_locs[bad, , drop = FALSE][, 1]
-			md_lines <- vapply(locs, to_line, integer(1))
-			md_rows <- data.frame(
-				kind = "image-md",
-				line = md_lines,
-				src = md_src[bad],
-				issue = "missing-or-generic-alt",
-				snippet = substr(md_imgs[bad], 1, 180),
-				stringsAsFactors = FALSE
-			)
-		}
-	}
-
-	# ---- 2) HTML images --------------------------------------------------------
-	html_img_pat <- "<img\\b[^>]*?>" # supports <img ...> and <img ... />
-	html_imgs <- stringi::stri_extract_all_regex(text, html_img_pat)[[1]]
-	html_locs <- stringi::stri_locate_all_regex(text, html_img_pat)[[1]]
-
-	html_rows <- NULL
-	if (!is.null(dim(html_locs)) && nrow(html_locs) > 0) {
-		# Extract alt=""
-		html_alt <- vapply(
-			html_imgs,
-			function(tag) {
-				m <- stringi::stri_match_first_regex(tag, "alt\\s*=\\s*(['\"])(.*?)\\1")
-				norm_chr(m)[3]
-			},
-			character(1)
-		)
-
-		img_pos <- html_locs[, 1]
-		in_fig <- vapply(img_pos, is_inside_any_figure, logical(1))
-		in_good <- vapply(img_pos, is_inside_good_figure, logical(1))
-
-		# Images in GOOD figures → OK (caption overrides alt)
-		# Images in figures WITHOUT good caption → FAIL (caption issue)
-		fail_caption <- in_fig & !in_good
-
-		# Images OUTSIDE figures → must have descriptive alt
-		fail_alt <- !in_fig & safe_is_non_descriptive(html_alt)
-
-		bad <- fail_caption | fail_alt
-		if (isTRUE(any(bad))) {
-			locs <- html_locs[bad, , drop = FALSE][, 1]
-			html_lines <- vapply(locs, to_line, integer(1))
-
-			issues <- ifelse(fail_caption[bad], "missing-or-generic-caption", "missing-or-generic-alt")
-
-			html_rows <- data.frame(
-				kind = "image-html",
-				line = html_lines,
-				src = "", # (extracting HTML src is optional; add if you need)
-				issue = issues,
-				snippet = substr(html_imgs[bad], 1, 180),
-				stringsAsFactors = FALSE
-			)
-		}
-	}
-
-	# ---- 3) Markdown tables ----------------------------------------------------
-	# =========================================================
-	# 3) MARKDOWN TABLES  (flag at most once per table block)
-	# =========================================================
-
-	.scan_is_table_line <- function(ln) {
-		# Pipe tables or grid tables
-		stringi::stri_detect_regex(ln, "^\\s*\\|") | stringi::stri_detect_regex(ln, "^\\s*\\+")
-	}
-
-	.scan_md_tables_blocked <- function(lines, safe_is_non_descriptive) {
-		n <- length(lines)
-		i <- 1L
-		out <- list()
-
-		while (i <= n) {
-			# Find the next potential table line
-			if (!isTRUE(.scan_is_table_line(lines[i]))) {
-				i <- i + 1L
-				next
-			}
-
-			# We are at the first line of a (possibly) contiguous table block.
-			# Ensure it's the FIRST line of the block (previous nonblank not a table line).
-			j_prev <- i - 1L
-			while (j_prev >= 1L && !stringi::stri_detect_regex(lines[j_prev], "\\S")) {
-				j_prev <- j_prev - 1L
-			}
-			is_first_of_block <- (j_prev < 1L) || !isTRUE(.scan_is_table_line(lines[j_prev]))
-
-			if (!is_first_of_block) {
-				# If it's not the first line, skip ahead to the end-of-block fast.
-				i <- i + 1L
-				next
-			}
-
-			# Identify block end
-			j_end <- i
-			while (j_end + 1L <= n && isTRUE(.scan_is_table_line(lines[j_end + 1L]))) {
-				j_end <- j_end + 1L
-			}
-
-			# Determine caption line just above the block (skip blank lines)
-			cap <- ""
-			j_cap <- i - 1L
-			while (j_cap >= 1L && !stringi::stri_detect_regex(lines[j_cap], "\\S")) {
-				j_cap <- j_cap - 1L
-			}
-			if (j_cap >= 1L && isTRUE(stringi::stri_detect_regex(lines[j_cap], "^\\s*Table:"))) {
-				cap <- sub("^\\s*Table:\\s*", "", lines[j_cap])
-			}
-
-			# Flag once per block: if caption missing or generic
-			if (!(nzchar(cap) && !safe_is_non_descriptive(cap))) {
-				out[[length(out) + 1L]] <- data.frame(
-					kind = "table-md",
-					line = i, # first line of this table block
-					src = "",
-					issue = "missing-or-generic-caption",
-					snippet = substr(lines[i], 1, 180),
-					stringsAsFactors = FALSE
-				)
-			}
-
-			# Advance i to end of block + 1
-			i <- j_end + 1L
-		}
-
-		if (length(out) == 0L) {
-			return(NULL)
-		} else {
-			do.call(rbind, out)
-		}
-	}
-
-	md_table_rows <- .scan_md_tables_blocked(lines, safe_is_non_descriptive)
-
-	# ---- 4) HTML tables --------------------------------------------------------
-	html_table_pat <- "<table[^>]*>.*?</table>"
-	html_tables <- stringi::stri_extract_all_regex(text, html_table_pat, opts_regex = fig_opts)[[1]]
-	html_locs_t <- stringi::stri_locate_all_regex(text, html_table_pat, opts_regex = fig_opts)[[1]]
-
-	html_table_rows <- NULL
-	if (!is.null(dim(html_locs_t)) && nrow(html_locs_t) > 0) {
-		html_table_rows <- do.call(
-			rbind,
-			lapply(seq_len(nrow(html_locs_t)), function(i) {
-				tbl <- substring(text, html_locs_t[i, 1], html_locs_t[i, 2])
-
-				cap <- stringi::stri_match_first_regex(tbl, "<caption[^>]*>(.*?)</caption>")
-				cap <- norm_chr(cap)[2]
-				aria <- stringi::stri_match_first_regex(tbl, "aria-label\\s*=\\s*(['\"])(.*?)\\1")
-				aria <- norm_chr(aria)[3]
-
-				if ((nzchar(cap) && !safe_is_non_descriptive(cap)) || (nzchar(aria) && !safe_is_non_descriptive(aria))) {
-					return(NULL)
-				}
-
-				data.frame(
-					kind = "table-html",
-					line = to_line(html_locs_t[i, 1]),
-					src = "",
-					issue = "missing-or-generic-caption",
-					snippet = substr(tbl, 1, 180),
-					stringsAsFactors = FALSE
-				)
-			})
-		)
-	}
-
-	# ---- 5) reactable blocks ---------------------------------------------------
-	react_pat <- "<div[^>]*class=[\"'][^\"']*reactable[^\"']*[\"'][^>]*>.*?</div>"
-	react_locs <- stringi::stri_locate_all_regex(text, react_pat, opts_regex = fig_opts)[[1]]
-
-	react_rows <- NULL
-	if (!is.null(dim(react_locs)) && nrow(react_locs) > 0) {
-		react_rows <- do.call(
-			rbind,
-			lapply(seq_len(nrow(react_locs)), function(i) {
-				div <- substring(text, react_locs[i, 1], react_locs[i, 2])
-
-				cap <- stringi::stri_match_first_regex(div, "<caption[^>]*>(.*?)</caption>")
-				cap <- norm_chr(cap)[2]
-				aria <- stringi::stri_match_first_regex(div, "aria-label\\s*=\\s*(['\"])(.*?)\\1")
-				aria <- norm_chr(aria)[3]
-
-				if ((nzchar(cap) && !safe_is_non_descriptive(cap)) || (nzchar(aria) && !safe_is_non_descriptive(aria))) {
-					return(NULL)
-				}
-
-				data.frame(
-					kind = "reactable",
-					line = to_line(react_locs[i, 1]),
-					src = "",
-					issue = "missing-or-generic-caption",
-					snippet = substr(div, 1, 180),
-					stringsAsFactors = FALSE
-				)
-			})
-		)
-	}
-
-	# ---- Combine & clean -------------------------------------------------------
-	df <- do.call(rbind, Filter(Negate(is.null), list(md_rows, html_rows, md_table_rows, html_table_rows, react_rows)))
-
-	if (!is.null(df) && nrow(df) > 0L) {
-		df <- df[!is.na(df$line) & nzchar(df$kind) & nzchar(df$issue), , drop = FALSE]
-	}
-
-	if (is.null(df) || nrow(df) == 0L) {
-		df <- data.frame(
-			kind = character(),
-			line = integer(),
-			src = character(),
-			issue = character(),
-			snippet = character()
-		)
-	} else {
-		df <- df[order(df$line, df$kind), , drop = FALSE]
-	}
+	found <- rbind(
+		.scan_md_images(text, line_at),
+		.scan_html_images(text, line_at, figures),
+		.scan_md_tables(lines),
+		.scan_html_tables(text, line_at),
+		.scan_widgets(text, line_at, figures),
+		# Before rendering, a widget is still code, so the chunk's caption options are checked instead
+		.scan_widget_chunks(lines)
+	)
+	found <- found[order(found$line, found$kind), , drop = FALSE]
+	rownames(found) <- NULL
 
 	if (!is.null(output)) {
-		utils::write.csv(df, output, row.names = FALSE)
+		utils::write.csv(found, output, row.names = FALSE)
 	}
+	found
+}
 
-	invisible(df)
+# Helpers: shared ----
+
+#' Is text missing, or a label that says nothing about the content? (internal)
+#'
+#' "Figure 1", "Fig. 2", "Table 3:" or "Img 4" tell a screen reader user that there's a picture or table, but not
+#' what it shows, so they count as missing.
+#'
+#' @keywords internal
+#' @noRd
+.is_generic_text <- function(txt) {
+	txt <- as.character(txt)
+	txt[is.na(txt)] <- ""
+	# stri_trim_both() also trims non-breaking spaces, which Word puts in captions
+	txt <- stringi::stri_replace_all_regex(stringi::stri_trim_both(txt), "\\s+", " ")
+	generic <- stringi::stri_detect_regex(txt, "^(?i)(figure|fig|table|tbl|image|img|plot)\\.?\\s*\\d+\\s*[:\\.]?$")
+	!nzchar(txt) | (generic %in% TRUE)
+}
+
+#' Rows of the results table (internal)
+#'
+#' Every check reports the same columns, so they can be combined with `rbind()`. Zero-length arguments give zero rows.
+#'
+#' @keywords internal
+#' @noRd
+.problem_rows <- function(kind, line, issue, snippet, src = "") {
+	n <- length(line)
+	data.frame(
+		kind = rep_len(as.character(kind), n),
+		line = as.integer(line),
+		src = rep_len(as.character(src), n),
+		issue = rep_len(as.character(issue), n),
+		snippet = substr(snippet, 1, 180),
+		stringsAsFactors = FALSE
+	)
+}
+
+#' Start and end of each match of a pattern in the text (internal)
+#'
+#' `(?s)` is on, so `.` matches a line break: HTML elements are often written over several lines.
+#'
+#' @return A two-column matrix, with no rows if nothing matches.
+#' @keywords internal
+#' @noRd
+.locate <- function(text, pattern) {
+	stringi::stri_locate_all_regex(text, pattern, omit_no_match = TRUE, dotall = TRUE)[[1]]
+}
+
+#' The value of an HTML or Pandoc attribute, such as `alt="..."`, or `""` (internal)
+#' @keywords internal
+#' @noRd
+.attr_value <- function(x, name) {
+	value <- stringi::stri_match_first_regex(x, paste0(name, "\\s*=\\s*(['\"])(.*?)\\1"))[, 3]
+	ifelse(is.na(value), "", value)
+}
+
+#' The text inside the first `<tag>...</tag>`, or `""` (internal)
+#' @keywords internal
+#' @noRd
+.tag_text <- function(x, tag) {
+	value <- stringi::stri_match_first_regex(x, paste0("<", tag, "[^>]*>(.*?)</", tag, ">"), dotall = TRUE)[, 2]
+	ifelse(is.na(value), "", value)
+}
+
+#' Which positions fall inside one of the figures (internal)
+#' @keywords internal
+#' @noRd
+.in_figure <- function(pos, figures) {
+	vapply(pos, function(p) any(figures$start <= p & figures$stop >= p), logical(1))
+}
+
+# Helpers: one check each ----
+
+#' Markdown images without descriptive alt text (internal)
+#' @keywords internal
+#' @noRd
+.scan_md_images <- function(text, line_at) {
+	pattern <- "!\\[([^\\]]*)]\\(([^)]+)\\)(?:\\{[^}]*\\})?"
+	locs <- .locate(text, pattern)
+	images <- stringi::stri_sub(text, locs[, 1], locs[, 2])
+	parts <- stringi::stri_match_first_regex(images, pattern)
+	# Quarto's fig-alt attribute, as in ![](plot.png){fig-alt="..."}, gives alt text separately from the caption, so
+	# either one is enough
+	attrs <- stringi::stri_match_first_regex(images, "\\{([^}]*)\\}$")[, 2]
+	bad <- .is_generic_text(parts[, 2]) & .is_generic_text(.attr_value(attrs, "fig-alt"))
+	.problem_rows("image-md", line_at(locs[bad, 1]), "missing-or-generic-alt", images[bad], src = parts[bad, 3])
+}
+
+#' HTML images without descriptive alt text, or in a figure without a descriptive caption (internal)
+#' @keywords internal
+#' @noRd
+.scan_html_images <- function(text, line_at, figures) {
+	locs <- .locate(text, "<img\\b[^>]*?>")
+	tags <- stringi::stri_sub(text, locs[, 1], locs[, 2])
+	in_figure <- .in_figure(locs[, 1], figures)
+	in_captioned <- .in_figure(locs[, 1], figures[figures$captioned, , drop = FALSE])
+	fail_caption <- in_figure & !in_captioned
+	fail_alt <- !in_figure & .is_generic_text(.attr_value(tags, "alt"))
+	bad <- fail_caption | fail_alt
+	issue <- ifelse(fail_caption[bad], "missing-or-generic-caption", "missing-or-generic-alt")
+	.problem_rows("image-html", line_at(locs[bad, 1]), issue, tags[bad], src = .attr_value(tags[bad], "src"))
+}
+
+#' Markdown tables without a descriptive caption (internal)
+#'
+#' Pandoc reads a caption from a paragraph starting `Table:` or `:` just before or just after the table. Tables in
+#' code chunks are skipped, as they're shown as code, not as tables.
+#'
+#' @keywords internal
+#' @noRd
+.scan_md_tables <- function(lines) {
+	n <- length(lines)
+	in_code <- .code_or_yaml_lines(lines)
+	# Pipe table rows start with |. Grid tables also have border lines such as +-----+=====+, but a line starting
+	# with "+ " is a list item, not a table.
+	is_table <- !in_code & (grepl("^\\s*\\|", lines) | grepl("^\\s*\\+[-=:+]+\\s*$", lines))
+
+	# Each run of table lines, and the non-blank lines either side of it (0 or n + 1 if there's none)
+	runs <- rle(is_table)
+	ends <- cumsum(runs$lengths)
+	starts <- ends - runs$lengths + 1L
+	starts <- starts[runs$values]
+	ends <- ends[runs$values]
+	idx <- seq_len(n)
+	nonblank <- grepl("\\S", lines)
+	prev_nonblank <- c(0L, cummax(ifelse(nonblank, idx, 0L)))[starts]
+	next_nonblank <- c(rev(cummin(rev(ifelse(nonblank, idx, n + 1L)))), n + 1L)[ends + 1L]
+
+	# A table separated from the one before it only by blank lines is counted as part of it, so the pair is reported
+	# once rather than twice
+	first_of_block <- !c(FALSE, is_table)[prev_nonblank + 1L]
+	caption_lines <- grepl("^\\s*(Table)?:\\s", lines) & !in_code
+	captions <- c("", ifelse(caption_lines, sub("^\\s*(Table)?:\\s*", "", lines), ""), "")
+	caption <- ifelse(nzchar(captions[prev_nonblank + 1L]), captions[prev_nonblank + 1L], captions[next_nonblank + 1L])
+
+	bad <- first_of_block & .is_generic_text(caption)
+	.problem_rows("table-md", starts[bad], "missing-or-generic-caption", lines[starts[bad]])
+}
+
+#' HTML tables without a descriptive caption or label (internal)
+#' @keywords internal
+#' @noRd
+.scan_html_tables <- function(text, line_at) {
+	locs <- .locate(text, "<table[^>]*>.*?</table>")
+	tables <- stringi::stri_sub(text, locs[, 1], locs[, 2])
+	labelled <- !.is_generic_text(.tag_text(tables, "caption")) | !.is_generic_text(.attr_value(tables, "aria-label"))
+	.problem_rows("table-html", line_at(locs[!labelled, 1]), "missing-or-generic-caption", tables[!labelled])
+}
+
+#' reactable and ggiraph widgets in rendered HTML without a caption or label (internal)
+#' @keywords internal
+#' @noRd
+.scan_widgets <- function(text, line_at, figures) {
+	captioned_figures <- figures[figures$captioned, , drop = FALSE]
+	rows <- lapply(c("reactable", "girafe"), function(widget) {
+		# htmlwidgets give their container the widget's name as a class: "reactable html-widget", "girafe html-widget"
+		locs <- .locate(text, paste0("<div[^>]*class=[\"'][^\"']*\\b", widget, "\\b[^\"']*[\"'][^>]*>"))
+		tags <- stringi::stri_sub(text, locs[, 1], locs[, 2])
+		# A caption would be inside the widget's container, so look as far as the next closing div. The 2000 character
+		# cap keeps this quick on large widgets, whose data is inlined as JSON.
+		inside <- stringi::stri_sub(text, locs[, 1], pmin(nchar(text), locs[, 2] + 2000L))
+		inside <- sub("(?s)</div>.*$", "", inside, perl = TRUE)
+		labelled <- !.is_generic_text(.attr_value(tags, "aria-label")) |
+			!.is_generic_text(.tag_text(inside, "caption")) |
+			.in_figure(locs[, 1], captioned_figures)
+		kind <- if (widget == "girafe") "ggiraph" else widget
+		.problem_rows(kind, line_at(locs[!labelled, 1]), "missing-or-generic-caption", tags[!labelled])
+	})
+	do.call(rbind, rows)
+}
+
+#' Widget chunks without a caption option (internal)
+#'
+#' Looks for code chunks that call `reactable()` or `girafe()` and checks they set a descriptive `fig-cap`,
+#' `fig-alt` or `tbl-cap`, either as `#|` options or in the chunk header (`fig.cap=`, `fig.alt=`, `tbl.cap=`).
+#'
+#' @param lines Character vector of lines.
+#' @keywords internal
+#' @noRd
+.scan_widget_chunks <- function(lines) {
+	in_code <- .code_or_yaml_lines(lines)
+	is_header <- in_code & grepl("^ {0,3}(`{3,}|~{3,})\\s*\\{", lines)
+	header_pattern <- "(fig[-.]cap|fig[-.]alt|tbl[-.]cap)\\s*[:=]\\s*(['\"]?)(.*?)\\2\\s*(,|\\}|$)"
+	rows <- lapply(which(is_header), function(start) {
+		# The chunk runs until the run of code lines ends, or the next chunk starts
+		end <- start
+		while (end < length(lines) && in_code[end + 1L] && !is_header[end + 1L]) {
+			end <- end + 1L
+		}
+		header <- lines[start]
+		body <- lines[.seq2(start + 1L, end)]
+		code <- paste(body, collapse = "\n")
+		widget <- regmatches(code, regexpr("\\b(reactable|girafe)(?=\\s*\\()", code, perl = TRUE))
+		if (!length(widget)) {
+			return(NULL)
+		}
+		yaml_options <- regmatches(body, regexpr("^#\\|\\s*(fig-cap|fig-alt|tbl-cap)\\s*:.*$", body))
+		yaml_values <- trimws(gsub("^['\"]|['\"]$", "", trimws(sub("^#\\|\\s*[a-z-]+\\s*:", "", yaml_options))))
+		header_options <- regmatches(header, gregexpr(header_pattern, header, perl = TRUE))[[1]]
+		header_values <- sub(header_pattern, "\\3", header_options, perl = TRUE)
+		if (any(!.is_generic_text(c(yaml_values, header_values)))) {
+			return(NULL)
+		}
+		kind <- paste0(if (widget == "girafe") "ggiraph" else widget, "-chunk")
+		.problem_rows(kind, start, "missing-or-generic-caption", header)
+	})
+	do.call(rbind, c(list(.problem_rows(character(), integer(), character(), character())), rows))
 }
