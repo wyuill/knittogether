@@ -503,15 +503,20 @@ split_markdown <- function(
 #' @noRd
 .relative_path <- function(from, to) {
 	parts <- function(x) {
-		# normalizePath() leaves a relative path that doesn't exist yet as it is on Linux and macOS, so make it absolute
-		# first, or it can't be compared with a folder that is already absolute
+		# normalizePath() leaves a path that doesn't exist yet as it is on Linux and macOS, and doesn't expand short
+		# Windows names (RUNNER~1) or symlinks (macOS's /var -> /private/var) in it. So make it absolute, then normalise
+		# its longest part that does exist and add the rest back. Both folders then spell their shared part the same way.
 		if (!grepl("^(/|\\\\|[A-Za-z]:|~)", x)) {
-			# getwd() is normalised on its own: on Windows it can be a short 8.3 name (RUNNER~1) that normalizePath()
-			# only expands for a path that exists, which would stop it matching the long name of the other folder
-			x <- file.path(normalizePath(getwd(), winslash = "/"), x)
+			x <- file.path(getwd(), x)
+		}
+		x <- gsub("\\\\", "/", path.expand(x))
+		rest <- character()
+		while (!file.exists(x) && dirname(x) != x) {
+			rest <- c(basename(x), rest)
+			x <- dirname(x)
 		}
 		x <- normalizePath(x, winslash = "/", mustWork = FALSE)
-		strsplit(x, "/", fixed = TRUE)[[1]]
+		strsplit(paste(c(sub("/$", "", x), rest), collapse = "/"), "/", fixed = TRUE)[[1]]
 	}
 	from_parts <- parts(from)
 	to_parts <- parts(to)
