@@ -77,6 +77,32 @@ plot, the text for anything else. Image files can change when the plot looks the
 when Word compresses pictures), so a changed output is only ever a \code{warn}.
 }
 
+\section{Placeholders used more than once}{
+
+Each use of a placeholder is a row of its own (column \code{occurrence}). Uses are matched with the same use in the
+previous round by the words right next to them (up to eight on each side), keeping their order, rather than by
+their position alone. So if the writer deletes the second of three, it's the second that is reported missing,
+with the text it used to sit between, and the other two are \code{ok}.
+
+A use counts as moved only when the word right next to it changed on both sides. An edit elsewhere in the
+sentence isn't flagged, but the new text around it is shown in \code{context_now}.
+
+Two uses with the same words around them (the same phrase in two table cells, say) can't be told apart, and are
+matched in order. The same goes when the text around them was rewritten as well. The number reported missing is
+then right, but the row may point at the wrong use.
+}
+
+\section{Columns}{
+
+\code{placeholder}, \code{id} and \code{occurrence} say which use the row is about; \code{description} and \code{code} come from
+\code{code_content}; \code{code_status} to \code{rendered_status} are the stages above, and \code{overall} the worst of them;
+\code{value} is its output in the rendered document (empty if there's no rendered stage); \code{fingerprint} is that
+output's fingerprint and \code{output_changed} whether it differs from the previous round's rendered document;
+\code{location} is the heading it sits under; \code{context_before} and \code{context_after} are the text either side of it in
+the previous round (or the earliest stage there is), and \code{context_now} the text around it in the writer's file,
+given only when that's different; \code{notes} says why a stage isn't \code{ok}.
+}
+
 \examples{
 \dontrun{
 validation_report(content, round_dir = "_rounds/report_20261217_103000")

@@ -338,6 +338,8 @@ The table also shows each placeholder's rendered value, its heading and the text
 
 Whether an output changed is told from a fingerprint: the image file for a plot, the text for anything else. Image files can change when the plot looks the same, for example on another computer or when Word compresses pictures, so a changed output is only ever a ⚠.
 
+A placeholder can be used more than once, for example a total quoted in the summary and again in the results. The report matches each use with the same use in the last round by the words right next to it, not by its position in the document. If the writer deletes the second of three, the second is reported missing, with the text it used to sit between, and the other two are ✓. A placeholder counts as moved only when the words right next to it changed on both sides; an edit elsewhere in the sentence just shows up in the text around it. Two uses with the same words around them, such as the same phrase in two table cells, can't be told apart, so they're matched in order: the number reported missing is right, but the row may point at the wrong one.
+
 You can also run the report yourself on any round folder:
 
 ```{r}

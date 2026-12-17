@@ -26,6 +26,28 @@
 #' plot, the text for anything else. Image files can change when the plot looks the same (on another computer, or
 #' when Word compresses pictures), so a changed output is only ever a `warn`.
 #'
+#' @section Placeholders used more than once:
+#' Each use of a placeholder is a row of its own (column `occurrence`). Uses are matched with the same use in the
+#' previous round by the words right next to them (up to eight on each side), keeping their order, rather than by
+#' their position alone. So if the writer deletes the second of three, it's the second that is reported missing,
+#' with the text it used to sit between, and the other two are `ok`.
+#'
+#' A use counts as moved only when the word right next to it changed on both sides. An edit elsewhere in the
+#' sentence isn't flagged, but the new text around it is shown in `context_now`.
+#'
+#' Two uses with the same words around them (the same phrase in two table cells, say) can't be told apart, and are
+#' matched in order. The same goes when the text around them was rewritten as well. The number reported missing is
+#' then right, but the row may point at the wrong use.
+#'
+#' @section Columns:
+#' `placeholder`, `id` and `occurrence` say which use the row is about; `description` and `code` come from
+#' `code_content`; `code_status` to `rendered_status` are the stages above, and `overall` the worst of them;
+#' `value` is its output in the rendered document (empty if there's no rendered stage); `fingerprint` is that
+#' output's fingerprint and `output_changed` whether it differs from the previous round's rendered document;
+#' `location` is the heading it sits under; `context_before` and `context_after` are the text either side of it in
+#' the previous round (or the earliest stage there is), and `context_now` the text around it in the writer's file,
+#' given only when that's different; `notes` says why a stage isn't `ok`.
+#'
 #' @inheritParams replace_placeholders
 #' @param code_content
 #'    The content for each placeholder, as made by [placeholder_map()].
