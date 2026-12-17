@@ -28,8 +28,10 @@ a chunk are checked to be on a line of their own. Run this check on a file whose
 cleared, or on the writer's first draft.}
 }
 \value{
-A data frame with one row per problem and columns \code{line} (where the problem starts), \code{issue} and
-\code{snippet}. It has no rows if nothing is wrong.
+A data frame with one row per problem and columns \code{line}, \code{issue} and
+\code{snippet}. A problem with a draft block is reported on the line where the block starts, even when the stray
+marker is further down, since that's the block the writer needs to look at. A block can have more than one
+problem. It has no rows if nothing is wrong.
 }
 \description{
 Checks a Markdown file for draft blocks that \code{\link[=clean_markdown]{clean_markdown()}} can't turn back into placeholders. This happens
@@ -44,7 +46,7 @@ stops clearing at this block and leaves the rest of the file unchanged.
 \item \code{"end-without-start"}: a \code{draft_mode_suffix} with no \code{draft_mode_prefix} before it. It is left in the text.
 \item \code{"nested-start"}: a second \code{draft_mode_prefix} before the first block has ended. The two blocks are treated as
 one, and only the first placeholder is kept.
-\item \code{"no-placeholder"}: a complete block with no placeholder in it, usually because the marker was deleted. The
+\item \code{"no-placeholder"}: a block with no placeholder in it, usually because the marker was deleted. The
 block is removed with nothing to fill it again.
 \item \code{"chunk-not-alone"}, only if you give \code{code_content}: a placeholder filled with a code chunk that shares its
 line with other text, for example inside a sentence, heading or table cell. knitr only runs a chunk that starts

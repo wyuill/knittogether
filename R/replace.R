@@ -310,7 +310,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		cli::cli_abort("{.file {path}} already exists and {.code overwrite = FALSE}.", class = "knittogether_error")
 	}
 
-	child_text <- c(paste0("```", .chunk_header(slug, chunk_options)), .chunk_body(expr), "```")
+	child_text <- .format_chunk_expr(expr, slug, chunk_options)
 
 	writeLines(child_text, path, useBytes = TRUE)
 

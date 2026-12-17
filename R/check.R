@@ -13,7 +13,7 @@
 #' * `"end-without-start"`: a `draft_mode_suffix` with no `draft_mode_prefix` before it. It is left in the text.
 #' * `"nested-start"`: a second `draft_mode_prefix` before the first block has ended. The two blocks are treated as
 #'   one, and only the first placeholder is kept.
-#' * `"no-placeholder"`: a complete block with no placeholder in it, usually because the marker was deleted. The
+#' * `"no-placeholder"`: a block with no placeholder in it, usually because the marker was deleted. The
 #'   block is removed with nothing to fill it again.
 #' * `"chunk-not-alone"`, only if you give `code_content`: a placeholder filled with a code chunk that shares its
 #'   line with other text, for example inside a sentence, heading or table cell. knitr only runs a chunk that starts
@@ -27,8 +27,10 @@
 #'    a chunk are checked to be on a line of their own. Run this check on a file whose draft blocks have been
 #'    cleared, or on the writer's first draft.
 #'
-#' @return A data frame with one row per problem and columns `line` (where the problem starts), `issue` and
-#'   `snippet`. It has no rows if nothing is wrong.
+#' @return A data frame with one row per problem and columns `line`, `issue` and
+#'   `snippet`. A problem with a draft block is reported on the line where the block starts, even when the stray
+#'   marker is further down, since that's the block the writer needs to look at. A block can have more than one
+#'   problem. It has no rows if nothing is wrong.
 #' @examples
 #' md <- tempfile(fileext = ".md")
 #' writeLines(c(
@@ -54,80 +56,26 @@ check_markers <- function(
 	.check_file(markdown_file)
 	lines <- readLines(markdown_file, warn = FALSE)
 
-	# Work on the whole text, so blocks are found by character position: several one-line blocks can share a line,
-	# and a chunk block spans several lines
-	text <- paste(lines, collapse = "\n")
-	line_starts <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
-	line_of <- function(pos) findInterval(pos, line_starts)
-
-	find <- function(marker, type) {
-		pos <- gregexpr(marker, text, fixed = TRUE)[[1]]
-		if (pos[1] == -1) {
-			return(NULL)
-		}
-		data.frame(pos = as.integer(pos), len = nchar(marker), type = type, stringsAsFactors = FALSE)
-	}
-	events <- rbind(
-		data.frame(pos = integer(), len = integer(), type = character(), stringsAsFactors = FALSE),
-		find(draft_mode_prefix, "start"),
-		find(draft_mode_suffix, "end")
+	# Blocks are paired by .parse_stage(), the same reader clean_markdown() and the validation report use, so all three
+	# agree on what counts as broken. A block can have more than one problem, and each is its own row.
+	blocks <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+	block_issues <- strsplit(blocks$problem, "; ", fixed = TRUE)
+	issues <- data.frame(
+		line = rep(blocks$line, lengths(block_issues)),
+		issue = as.character(unlist(block_issues)),
+		stringsAsFactors = FALSE
 	)
-	events <- events[order(events$pos), , drop = FALSE]
 
-	problems <- list()
-	add <- function(line, issue) {
-		problems[[length(problems) + 1L]] <<- data.frame(
-			line = line,
-			issue = issue,
-			snippet = substr(lines[line], 1, 120),
-			stringsAsFactors = FALSE
-		)
+	# Chunk placeholders that share their line with other text. Only checked when code_content says which placeholders
+	# are chunks: an inline placeholder in a sentence is fine.
+	chunk_ids <- names(Filter(function(s) inherits(s, "content_spec") && identical(s$output_mode, "chunk"), code_content))
+	for (id in chunk_ids) {
+		misplaced <- .chunk_placement_problems(lines, paste0(placeholder_prefix, id))
+		issues <- rbind(issues, data.frame(line = misplaced$line, issue = rep("chunk-not-alone", nrow(misplaced))))
 	}
 
-	token_re <- .token_pattern(placeholder_prefix)
-	open <- NULL
-	for (k in seq_len(nrow(events))) {
-		ev <- events[k, ]
-		if (ev$type == "start") {
-			if (!is.null(open)) {
-				add(line_of(ev$pos), "nested-start")
-			} else {
-				open <- ev
-			}
-		} else if (is.null(open)) {
-			add(line_of(ev$pos), "end-without-start")
-		} else {
-			# Only the text between this block's own markers
-			inner <- substr(text, open$pos + open$len, ev$pos - 1L)
-			if (!grepl(token_re, inner, perl = TRUE)) {
-				add(line_of(open$pos), "no-placeholder")
-			}
-			open <- NULL
-		}
-	}
-	if (!is.null(open)) {
-		add(line_of(open$pos), "start-without-end")
-	}
-
-	# Chunk placeholders that share their line with other text
-	for (id in names(code_content)) {
-		spec <- code_content[[id]]
-		if (inherits(spec, "content_spec") && identical(spec$output_mode, "chunk")) {
-			misplaced <- .chunk_placement_problems(lines, paste0(placeholder_prefix, id))
-			for (ln in misplaced$line) {
-				add(ln, "chunk-not-alone")
-			}
-		}
-	}
-
-	out <- do.call(
-		rbind,
-		c(
-			list(data.frame(line = integer(), issue = character(), snippet = character(), stringsAsFactors = FALSE)),
-			problems
-		)
-	)
-	out <- out[order(out$line), , drop = FALSE]
+	out <- issues[order(issues$line), , drop = FALSE]
+	out$snippet <- substr(lines[out$line], 1, 120)
 	rownames(out) <- NULL
 
 	if (nrow(out) == 0) {

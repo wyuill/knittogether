@@ -391,6 +391,29 @@
 	list(hash = rlang::hash(trimws(gsub("\\s+", " ", raw))), note = "")
 }
 
+#' Broken draft blocks, one row each (internal)
+#'
+#' `.parse_stage()` gives a row per placeholder, so a block with two placeholders in it (as a nested block has) would
+#' be reported twice. Stray end markers have no block, so each keeps its own row.
+#'
+#' @param lines Character vector, one element per line.
+#' @inheritParams .parse_stage
+#' @return The `.parse_stage()` rows for broken blocks, with `line` set to where the block starts.
+#' @noRd
+.broken_blocks <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
+	occurrences <- .parse_stage(
+		lines,
+		placeholder_prefix = placeholder_prefix,
+		draft_mode_prefix = draft_mode_prefix,
+		draft_mode_suffix = draft_mode_suffix
+	)
+	broken <- occurrences[nzchar(occurrences$problem), , drop = FALSE]
+	broken <- broken[is.na(broken$block) | !duplicated(broken$block), , drop = FALSE]
+	# The start marker is what the writer has to find and fix, so point at it rather than at the placeholder
+	broken$line <- ifelse(is.na(broken$block_line), broken$line, broken$block_line)
+	broken
+}
+
 #' Broken draft blocks, as messages for clean_markdown() (internal)
 #'
 #' @param lines Character vector, one element per line.
@@ -398,33 +421,26 @@
 #' @return A character vector named `"x"`, one cli bullet per broken block (empty if none).
 #' @noRd
 .draft_problems <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
-	st <- .parse_stage(
-		lines,
-		placeholder_prefix = placeholder_prefix,
-		draft_mode_prefix = draft_mode_prefix,
-		draft_mode_suffix = draft_mode_suffix
-	)
-	st <- st[nzchar(st$problem), , drop = FALSE]
-	# One message per block: a nested block has a row for each placeholder in it
-	st <- st[is.na(st$block) | !duplicated(st$block), , drop = FALSE]
-	if (!nrow(st)) {
+	broken <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+	if (!nrow(broken)) {
 		return(character())
 	}
 
-	msgs <- vapply(seq_len(nrow(st)), function(i) {
-		r <- st[i, ]
-		problems <- strsplit(r$problem, "; ", fixed = TRUE)[[1]]
-		what <- if (is.na(r$token)) "a draft block" else paste0("the block for ", r$token)
-		parts <- vapply(problems, function(p) {
-			switch(p,
+	msgs <- vapply(seq_len(nrow(broken)), function(i) {
+		block <- broken[i, ]
+		problems <- strsplit(block$problem, "; ", fixed = TRUE)[[1]]
+		what <- if (is.na(block$token)) "a draft block" else paste0("the block for ", block$token)
+		# Each message says what clearing would do to the writer's text, which is why it matters
+		parts <- vapply(problems, function(problem) {
+			switch(problem,
 				"start-without-end" = paste0(what, " has no ", draft_mode_suffix, ", so it and everything after it can't be cleared"),
 				"nested-start" = paste0("a second ", draft_mode_prefix, " inside ", what, ", so the two blocks would be cleared as one"),
 				"no-placeholder" = "a draft block with no placeholder (its marker was deleted), so its content can't be refilled",
 				"end-without-start" = paste0(draft_mode_suffix, " with no ", draft_mode_prefix, " before it"),
-				p
+				problem
 			)
 		}, character(1))
-		paste0("line ", if (is.na(r$block_line)) r$line else r$block_line, ": ", paste(parts, collapse = "; "))
+		paste0("line ", block$line, ": ", paste(parts, collapse = "; "))
 	}, character(1))
 
 	# cli reads braces as code, and the markers are the user's own text

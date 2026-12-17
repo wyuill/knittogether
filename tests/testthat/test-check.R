@@ -32,13 +32,13 @@ test_that("check_markers() reports each kind of problem with its line", {
 		"DRAFT_CONTENT_END",
 		"DRAFT_CONTENT_START", # 5: start, then a nested start
 		"placeholder_a",
-		"DRAFT_CONTENT_START", # 7: nested start
+		"DRAFT_CONTENT_START", # 7: nested start, reported at the start of its block (5)
 		"DRAFT_CONTENT_END",
 		"DRAFT_CONTENT_START", # 9: start without end
 		"placeholder_b"
 	))
 	out <- suppressMessages(check_markers(md))
-	expect_equal(out$line, c(1, 2, 7, 9))
+	expect_equal(out$line, c(1, 2, 5, 9))
 	expect_equal(out$issue, c("end-without-start", "no-placeholder", "nested-start", "start-without-end"))
 })
 
