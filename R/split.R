@@ -506,7 +506,9 @@ split_markdown <- function(
 		# normalizePath() leaves a relative path that doesn't exist yet as it is on Linux and macOS, so make it absolute
 		# first, or it can't be compared with a folder that is already absolute
 		if (!grepl("^(/|\\\\|[A-Za-z]:|~)", x)) {
-			x <- file.path(getwd(), x)
+			# getwd() is normalised on its own: on Windows it can be a short 8.3 name (RUNNER~1) that normalizePath()
+			# only expands for a path that exists, which would stop it matching the long name of the other folder
+			x <- file.path(normalizePath(getwd(), winslash = "/"), x)
 		}
 		x <- normalizePath(x, winslash = "/", mustWork = FALSE)
 		strsplit(x, "/", fixed = TRUE)[[1]]

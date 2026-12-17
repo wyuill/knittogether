@@ -226,7 +226,13 @@ validation_report <- function(
 
 	# Convert the rendered Word or PowerPoint file
 	md <- file.path(dir, paste0(name, ".md"))
-	media <- normalizePath(file.path(dir, paste0(name, "_media")), winslash = "/", mustWork = FALSE)
+	media <- file.path(dir, paste0(name, "_media"))
+	# Absolute, so the image links Pandoc writes into the Markdown work from any folder. normalizePath() only makes a
+	# folder that doesn't exist yet absolute on Windows.
+	if (!.is_absolute_path(media)) {
+		media <- file.path(normalizePath(getwd(), winslash = "/"), media)
+	}
+	media <- normalizePath(media, winslash = "/", mustWork = FALSE)
 	tryCatch(
 		{
 			convert_markdown(office[[1]], markdown_file = md, media_base_dir = media)
