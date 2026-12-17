@@ -11,6 +11,7 @@ clean_markdown(
   pptx_section_offset = FALSE,
   heading_offset = FALSE,
   clear_draft = FALSE,
+  on_problem = c("error", "warn"),
   draft_mode_prefix = "DRAFT_CONTENT_START",
   draft_mode_suffix = "DRAFT_CONTENT_END",
   clear_placeholder_styling = TRUE,
@@ -48,6 +49,14 @@ become the page title in HTML. Applied after \code{pptx_section_offset}. Default
 \code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must match the one used to fill the draft:
 otherwise no placeholder is found and the draft content is removed with nothing to refill. Defaults to
 \code{FALSE}.}
+
+\item{on_problem}{What to do when \code{clear_draft = TRUE} finds a broken draft block (the problems \code{\link[=check_markers]{check_markers()}} reports: a
+start with no end, an end with no start, a nested start, or a block whose marker was deleted):
+\itemize{
+\item \code{"error"} (the default) stops and writes nothing, naming each broken block.
+\item \code{"warn"} warns, then clears the blocks that can be cleared. A block with no end, and everything after it, is
+left as it is; a block with no marker is removed.
+}}
 
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}

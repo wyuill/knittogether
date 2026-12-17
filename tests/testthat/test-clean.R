@@ -118,11 +118,60 @@ test_that("clear_draft handles multiple draft blocks independently", {
 	expect_equal(result, c("Top", "placeholder_a", "Middle", "placeholder_b", "Bottom"))
 })
 
-test_that("clean_markdown(clear_draft = TRUE) warns about a block with no end marker", {
+test_that("clean_markdown(clear_draft = TRUE) stops on a broken block and writes nothing", {
 	md <- withr::local_tempfile(fileext = ".md")
-	writeLines(c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"), md)
-	expect_warning(clean_markdown(md, clear_draft = TRUE), "but no")
-	expect_equal(readLines(md), c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here"))
+	original <- c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here")
+	writeLines(original, md)
+	expect_error(
+		clean_markdown(md, clear_draft = TRUE),
+		"line 2: the block for placeholder_a has no DRAFT_CONTENT_END",
+		class = "knittogether_error"
+	)
+	expect_identical(readLines(md), original)
+})
+
+test_that("clean_markdown(clear_draft = TRUE) names every kind of broken block", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"DRAFT_CONTENT_START", "output with its marker deleted", "DRAFT_CONTENT_END",
+			"Stray DRAFT_CONTENT_END here.",
+			"DRAFT_CONTENT_START", "placeholder_a", "1", "DRAFT_CONTENT_START", "placeholder_b", "2", "DRAFT_CONTENT_END"
+		),
+		md
+	)
+	err <- expect_error(clean_markdown(md, clear_draft = TRUE), class = "knittogether_error")
+	msg <- conditionMessage(err)
+	expect_match(msg, "3 broken draft blocks", fixed = TRUE)
+	expect_match(msg, "line 1: a draft block with no placeholder", fixed = TRUE)
+	expect_match(msg, "line 4: DRAFT_CONTENT_END with no DRAFT_CONTENT_START", fixed = TRUE)
+	expect_match(msg, "line 5: a second DRAFT_CONTENT_START inside the block for placeholder_a", fixed = TRUE)
+})
+
+test_that("clean_markdown(on_problem = \"warn\") warns once and clears what it can", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("DRAFT_CONTENT_START", "placeholder_a", "1", "DRAFT_CONTENT_END", "Before", "DRAFT_CONTENT_START", "placeholder_b", "no end here"), md)
+	warnings <- character()
+	withCallingHandlers(
+		clean_markdown(md, clear_draft = TRUE, on_problem = "warn"),
+		warning = function(w) {
+			warnings <<- c(warnings, conditionMessage(w))
+			invokeRestart("muffleWarning")
+		}
+	)
+	expect_length(warnings, 1L)
+	expect_match(warnings, "Cleared what could be cleared", fixed = TRUE)
+	expect_identical(readLines(md), c("placeholder_a", "Before", "DRAFT_CONTENT_START", "placeholder_b", "no end here"))
+})
+
+test_that("custom draft markers with braces are shown as written in the message", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("{{START}}", "placeholder_a", "1"), md)
+	expect_error(
+		clean_markdown(md, clear_draft = TRUE, draft_mode_prefix = "{{START}}", draft_mode_suffix = "{{END}}"),
+		"has no {{END}}",
+		fixed = TRUE
+	)
 })
 
 test_that("clear_draft does nothing if no draft markers are present", {

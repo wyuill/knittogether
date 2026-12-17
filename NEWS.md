@@ -5,6 +5,7 @@
 * The `%>%` re-export is removed. Use the base pipe `|>`, or load magrittr yourself.
 * `clean_markdown()` no longer has a default for `markdown_file`.
 * Errors are now raised with `cli::cli_abort()` and have the class `knittogether_error`. Their wording has changed, so code that matches error messages may need updating.
+* `clean_markdown(clear_draft = TRUE)` now stops, writing nothing, when it finds a broken draft block (a start with no end, an end with no start, a nested start, or a block whose marker was deleted), and names each one by line. Clearing such a block could lose R output or the writer's text without a trace. New `on_problem = "warn"` gives the old behaviour: a warning, then the blocks that can be cleared are cleared.
 * The validation log written by `replace_placeholders(validation_path = )` is now a `validation_report()`, with different columns: one row per placeholder and stage, with a status and a note. An existing log with the old columns is moved to `.bak` and a new one started. The HTML version is written with reactable and htmlwidgets rather than rendered with Quarto, so it no longer needs Quarto and takes about a second instead of several.
 * In draft mode, an inline value's draft block is now written on one line (`DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`) instead of four. Chunk blocks are unchanged. Drafts made with earlier versions can still be cleared and stripped.
 * `define_content(output_mode = "inline")` errors on content that can't be written as one line of inline code, or that contains a backtick.

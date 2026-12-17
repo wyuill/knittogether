@@ -24,6 +24,7 @@
 #'   * `id`: the placeholder without its prefix,
 #'   * `occurrence`: 1 for the first time this token appears, 2 for the second, and so on,
 #'   * `line`: the line it is on,
+#'   * `block_line`: the line its draft block starts on (`NA` if it is not in one),
 #'   * `block`: the number of the draft block it is in, or `NA` if it is not in one,
 #'   * `is_marker`: `TRUE` if it is the first placeholder in its block (the one the block is cleared back to),
 #'   * `marker_first`: `TRUE` if nothing but white space comes between the start marker and this marker,
@@ -233,6 +234,7 @@
 			id = if (is.na(token)) NA_character_ else substring(token, nchar(placeholder_prefix) + 1L),
 			occurrence = NA_integer_,
 			line = line_of(pos),
+			block_line = if (is.na(block)) NA_integer_ else line_of(blocks$start[block]),
 			block = block,
 			is_marker = !is.na(token) && !is.na(block) && identical(marker_of[block], token) &&
 				identical(tokens$pos[which(tok_block == block)[1]], pos),
@@ -289,6 +291,7 @@
 		id = character(),
 		occurrence = integer(),
 		line = integer(),
+		block_line = integer(),
 		block = integer(),
 		is_marker = logical(),
 		marker_first = logical(),
@@ -333,7 +336,7 @@
 				stack[(level + 1L):6L] <- NA_character_
 			}
 		}
-		out[i] <- paste(stack[!is.na(stack)], collapse = " › ")
+		out[i] <- paste(stack[!is.na(stack)], collapse = " \u203a ")
 	}
 	out
 }
@@ -386,4 +389,46 @@
 		return(list(hash = rlang::hash(paste(words, collapse = " ")), note = ""))
 	}
 	list(hash = rlang::hash(trimws(gsub("\\s+", " ", raw))), note = "")
+}
+
+#' Broken draft blocks, as messages for clean_markdown() (internal)
+#'
+#' @param lines Character vector, one element per line.
+#' @inheritParams .parse_stage
+#' @return A character vector named `"x"`, one cli bullet per broken block (empty if none).
+#' @noRd
+.draft_problems <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
+	st <- .parse_stage(
+		lines,
+		placeholder_prefix = placeholder_prefix,
+		draft_mode_prefix = draft_mode_prefix,
+		draft_mode_suffix = draft_mode_suffix
+	)
+	st <- st[nzchar(st$problem), , drop = FALSE]
+	# One message per block: a nested block has a row for each placeholder in it
+	st <- st[is.na(st$block) | !duplicated(st$block), , drop = FALSE]
+	if (!nrow(st)) {
+		return(character())
+	}
+
+	msgs <- vapply(seq_len(nrow(st)), function(i) {
+		r <- st[i, ]
+		problems <- strsplit(r$problem, "; ", fixed = TRUE)[[1]]
+		what <- if (is.na(r$token)) "a draft block" else paste0("the block for ", r$token)
+		parts <- vapply(problems, function(p) {
+			switch(p,
+				"start-without-end" = paste0(what, " has no ", draft_mode_suffix, ", so it and everything after it can't be cleared"),
+				"nested-start" = paste0("a second ", draft_mode_prefix, " inside ", what, ", so the two blocks would be cleared as one"),
+				"no-placeholder" = "a draft block with no placeholder (its marker was deleted), so its content can't be refilled",
+				"end-without-start" = paste0(draft_mode_suffix, " with no ", draft_mode_prefix, " before it"),
+				p
+			)
+		}, character(1))
+		paste0("line ", if (is.na(r$block_line)) r$line else r$block_line, ": ", paste(parts, collapse = "; "))
+	}, character(1))
+
+	# cli reads braces as code, and the markers are the user's own text
+	msgs <- gsub("}", "}}", gsub("{", "{{", msgs, fixed = TRUE), fixed = TRUE)
+	names(msgs) <- rep("x", length(msgs))
+	msgs
 }

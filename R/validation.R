@@ -606,7 +606,7 @@ validation_report <- function(
 			location = latest("heading"),
 			context_before = ctx_then[1],
 			context_after = ctx_then[2],
-			context_now = if (!identical(ctx_now, ctx_then)) paste(ctx_now[1], "▮", ctx_now[2]) else NA_character_,
+			context_now = if (!identical(ctx_now, ctx_then)) paste(ctx_now[1], "\u25ae", ctx_now[2]) else NA_character_,
 			notes = paste(
 				unlist(Map(function(s, n) if (nzchar(n)) paste0(s, ": ", n), names(note), note)),
 				collapse = "; "
@@ -762,7 +762,7 @@ draft_blocks_in <- function(df) any(!is.na(df$block))
 		cli::cli_warn("Skipping the HTML report: it needs the {.pkg reactable} and {.pkg htmlwidgets} packages.")
 		return(invisible(NULL))
 	}
-	symbol <- c(ok = "✓", warn = "⚠", problem = "✗", not_run = "–")
+	symbol <- c(ok = "\u2713", warn = "\u26a0", problem = "\u2717", not_run = "\u2013")
 	colour <- c(ok = "#e6f4ea", warn = "#fff4e0", problem = "#fde7e9", not_run = "#f2f2f2")
 	stage_names <- c(code = "Code", returned = "Returned", cleaned = "Cleaned", filled = "Filled", rendered = "Rendered")
 
@@ -773,7 +773,7 @@ draft_blocks_in <- function(df) any(!is.na(df$block))
 	shown$context <- ifelse(
 		is.na(shown$context_before) & is.na(shown$context_after),
 		NA_character_,
-		paste(shown$context_before, "▮", shown$context_after)
+		paste(shown$context_before, "\u25ae", shown$context_after)
 	)
 	shown$context_before <- NULL
 	shown$context_after <- NULL

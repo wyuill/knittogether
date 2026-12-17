@@ -41,6 +41,12 @@
 #'    [replace_placeholders()] to fill again. `placeholder_prefix` must match the one used to fill the draft:
 #'    otherwise no placeholder is found and the draft content is removed with nothing to refill. Defaults to
 #'    `FALSE`.
+#' @param on_problem
+#'    What to do when `clear_draft = TRUE` finds a broken draft block (the problems [check_markers()] reports: a
+#'    start with no end, an end with no start, a nested start, or a block whose marker was deleted):
+#'    * `"error"` (the default) stops and writes nothing, naming each broken block.
+#'    * `"warn"` warns, then clears the blocks that can be cleared. A block with no end, and everything after it, is
+#'      left as it is; a block with no marker is removed.
 #' @param clear_placeholder_styling
 #'    Logical. If `TRUE` (the default), remove the Word style and any bold, italic, superscript or subscript from
 #'    placeholders, so `[placeholder_total]{custom-style="PlaceholderMarker"}` becomes `placeholder_total`. Only
@@ -80,6 +86,7 @@ clean_markdown <- function(
 	pptx_section_offset = FALSE,
 	heading_offset = FALSE,
 	clear_draft = FALSE,
+	on_problem = c("error", "warn"),
 	draft_mode_prefix = "DRAFT_CONTENT_START",
 	draft_mode_suffix = "DRAFT_CONTENT_END",
 	clear_placeholder_styling = TRUE,
@@ -88,6 +95,7 @@ clean_markdown <- function(
 	overwrite = TRUE
 ) {
 	criticmarkup <- match.arg(criticmarkup)
+	on_problem <- match.arg(on_problem)
 
 	if (!file.exists(markdown_file)) {
 		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
@@ -100,9 +108,34 @@ clean_markdown <- function(
 		text <- .resolve_criticmarkup(text, criticmarkup)
 	}
 
-	# Draft mode
+	# Draft mode. Broken draft blocks are found first: clearing them would lose R output or writer's text without a
+	# trace, so by default nothing is written until they are fixed.
 	if (isTRUE(clear_draft)) {
-		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix = placeholder_prefix)
+		problems <- .draft_problems(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+		if (length(problems)) {
+			msg <- c(
+				"Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:",
+				problems
+			)
+			if (identical(on_problem, "error")) {
+				cli::cli_abort(
+					c(
+						msg,
+						"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
+						">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
+					),
+					class = "knittogether_error"
+				)
+			}
+			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
+		}
+		text <- .clear_draft_stream(
+			text,
+			draft_mode_prefix,
+			draft_mode_suffix,
+			placeholder_prefix = placeholder_prefix,
+			warn = !length(problems)
+		)
 	}
 
 	# Placeholder styling
@@ -202,7 +235,13 @@ clean_markdown <- function(
 #' @return Character vector of cleaned lines.
 #' @keywords internal
 #' @noRd
-.clear_draft_stream <- function(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix = "placeholder_") {
+.clear_draft_stream <- function(
+	lines,
+	draft_mode_prefix,
+	draft_mode_suffix,
+	placeholder_prefix = "placeholder_",
+	warn = TRUE
+) {
 	txt <- paste(lines, collapse = "\n")
 
 	repeat {
@@ -220,12 +259,14 @@ clean_markdown <- function(
 		# find the first suffix AFTER the prefix
 		e_pos <- regexpr(draft_mode_suffix, after_start, fixed = TRUE)
 		if (e_pos[1] == -1) {
-			# Malformed (no closing suffix): leave the rest of the text as it is, but say so
-			cli::cli_warn(c(
-				"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
-				"i" = "That block and everything after it were left unchanged.",
-				">" = "Run {.fn check_markers} on the file to find the problem."
-			))
+			# Malformed (no closing suffix): leave the rest of the text as it is, but say so (unless the caller has)
+			if (warn) {
+				cli::cli_warn(c(
+					"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
+					"i" = "That block and everything after it were left unchanged.",
+					">" = "Run {.fn check_markers} on the file to find the problem."
+				))
+			}
 			break
 		}
 
