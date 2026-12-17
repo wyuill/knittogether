@@ -15,11 +15,11 @@ rendered <- stage(doc(block("total", "42")))
 code <- .code_table(placeholder_map(scalars = list(total = 42)))
 
 # The report for the stages above, with any of them replaced (or set to NULL) through `...`
-build <- function(..., code_table = code, prev_hash = character(), previous_kind = "rendered") {
+build <- function(..., code_table = code, previous_kind = "rendered") {
 	stages <- list(previous = previous, returned = returned, cleaned = cleaned, filled = filled, rendered = rendered)
 	given <- list(...)
 	stages[names(given)] <- given
-	.build_report(stages, code_table, prev_hash, previous_kind)
+	.build_report(stages, code_table, previous_kind)
 }
 statuses <- function(report, row = 1L) {
 	unlist(report[row, c("code_status", "returned_status", "cleaned_status", "filled_status", "rendered_status")], use.names = FALSE)
@@ -150,10 +150,17 @@ test_that("a placeholder with no content, and content with no placeholder, are p
 	expect_match(unused$notes, "content defined but the placeholder isn't in the document", fixed = TRUE)
 })
 
-test_that("changed code is flagged against the last report", {
-	old <- c(total = rlang::hash("41"))
-	expect_identical(build(prev_hash = old)$code_status, "warn")
-	expect_identical(build(prev_hash = c(total = code$code_hash))$code_status, "ok")
+test_that("changed code is flagged against the latest run in the last report", {
+	csv <- withr::local_tempfile(fileext = ".csv")
+	# A report CSV with one row per run, named by its time
+	code_after <- function(...) {
+		runs <- c(...)
+		utils::write.csv(data.frame(time = names(runs), id = "total", stage = "code", code_hash = runs), csv, row.names = FALSE)
+		.code_table(placeholder_map(scalars = list(total = 42)), previous_reports = csv)
+	}
+	old <- rlang::hash("41")
+	expect_identical(build(code_table = code_after("1" = code$code_hash, "2" = old))$code_status, "warn")
+	expect_identical(build(code_table = code_after("1" = old, "2" = code$code_hash))$code_status, "ok")
 })
 
 test_that("two outputs swapped in Word are flagged as swapped", {

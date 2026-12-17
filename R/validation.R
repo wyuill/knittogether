@@ -106,9 +106,32 @@ validation_report <- function(
 		)
 	}
 
-	# Every stage is read with the same parser, so a placeholder can be followed from one stage to the next.
-	# A stage with no file is NULL, and its column says "not run".
-	files <- .report_files(round_dir, returned, cleaned, filled, rendered, previous)
+	# Step 1: find the stage files. Files given directly win, and the rest are looked for in the round folder.
+	files <- list(previous = previous, returned = returned, cleaned = cleaned, filled = filled, rendered = rendered)
+	previous_kind <- if (!is.null(previous)) "rendered"
+	if (!is.null(round_dir)) {
+		if (!dir.exists(round_dir)) {
+			cli::cli_abort("Round folder not found: {.file {round_dir}}", class = "knittogether_error")
+		}
+		files$returned <- files$returned %||% .round_file(round_dir, "converted")
+		files$cleaned <- files$cleaned %||% .round_file(round_dir, "cleaned")
+		files$filled <- files$filled %||% .round_file(round_dir, "filled")
+		files$rendered <- files$rendered %||% .round_file(round_dir, "rendered")
+		# The previous round is the base for spotting a missing or moved placeholder. Only a rendered document has
+		# outputs to compare with, so its render is used if it has one, and otherwise its filled Markdown.
+		previous_round <- if (is.null(files$previous)) .previous_round(round_dir)
+		if (!is.null(previous_round)) {
+			found <- list(rendered = .round_file(previous_round, "rendered"), filled = .round_file(previous_round, "filled"))
+			found <- Filter(Negate(is.null), found)
+			if (length(found)) {
+				files$previous <- found[[1]]
+				previous_kind <- names(found)[1]
+			}
+		}
+	}
+
+	# Step 2: read every stage with the same parser, so a placeholder can be followed from one stage to the next. A
+	# stage with no file is NULL, and its column says "not run".
 	read <- function(path) {
 		if (is.null(path)) {
 			return(NULL)
@@ -124,16 +147,16 @@ validation_report <- function(
 	}
 	stages <- lapply(files, read)
 
-	# To say whose code changed since the last report, the code hashes it saved are needed: from the report about to be
-	# overwritten here, or else the one in the previous round's folder
-	code <- .code_table(code_content)
+	# Step 3: the code for each placeholder. To say whose code changed since the last report, the code hashes it saved
+	# are needed: from the report about to be added to here, or else the one in the previous round's folder.
 	csv_path <- if (!is.null(output_dir) && !is.null(csv_file)) file.path(output_dir, basename(csv_file))
-	prev_csv <- if (!is.null(files$previous)) file.path(dirname(files$previous), basename(csv_file %||% "report.csv"))
-	prev_hash <- .previous_code_hashes(c(csv_path, prev_csv))
+	previous_csv <- if (!is.null(files$previous)) file.path(dirname(files$previous), basename(csv_file %||% "report.csv"))
+	code <- .code_table(code_content, previous_reports = c(csv_path, previous_csv))
 
-	report <- .build_report(stages, code, prev_hash, previous_kind = attr(files, "previous_kind"))
+	# Step 4: follow each placeholder through the stages
+	report <- .build_report(stages, code, previous_kind)
 
-	# The CSV is for keeping and comparing between rounds; the HTML is for reading
+	# Step 5: write it. The CSV is for keeping and comparing between rounds; the HTML is for reading.
 	if (!is.null(output_dir)) {
 		dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 		if (!is.null(csv_file)) {
@@ -163,43 +186,12 @@ validation_report <- function(
 # Stages in the order they happen. "previous" is the comparison base, not a column of the report.
 .report_stages <- c("returned", "cleaned", "filled", "rendered")
 
-#' Find the stage files for a report (internal)
-#'
-#' Files given directly win; the rest are looked for in the round folder. A rendered .docx or .pptx with no Markdown
-#' is converted. The previous round's rendered Markdown is preferred, then its filled Markdown.
-#'
-#' @return A named list of paths (or `NULL`s), with attribute `previous_kind`: `"rendered"`, `"filled"` or `NULL`.
-#' @noRd
-.report_files <- function(round_dir, returned, cleaned, filled, rendered, previous) {
-	files <- list(previous = previous, returned = returned, cleaned = cleaned, filled = filled, rendered = rendered)
-	previous_kind <- if (!is.null(previous)) "rendered"
-
-	if (!is.null(round_dir)) {
-		if (!dir.exists(round_dir)) {
-			cli::cli_abort("Round folder not found: {.file {round_dir}}", class = "knittogether_error")
-		}
-		files$returned <- files$returned %||% .round_file(round_dir, "converted")
-		files$cleaned <- files$cleaned %||% .round_file(round_dir, "cleaned")
-		files$filled <- files$filled %||% .round_file(round_dir, "filled")
-		files$rendered <- files$rendered %||% .rendered_markdown(round_dir)
-
-		prev <- if (is.null(files$previous)) .previous_round(round_dir)
-		if (!is.null(prev)) {
-			# Rendered first: only a rendered document has outputs to compare with
-			found <- Filter(Negate(is.null), list(rendered = .rendered_markdown(prev), filled = .round_file(prev, "filled")))
-			if (length(found)) {
-				files$previous <- found[[1]]
-				previous_kind <- names(found)[[1]]
-			}
-		}
-	}
-	attr(files, "previous_kind") <- previous_kind
-	files
-}
-
 #' A stage's file in a round folder, or `NULL` (internal)
 #'
-#' Names in `.round_files` without an extension may be .md or .qmd, depending on the round's `qmd` setting.
+#' Names in `.round_files` without an extension may be .md or .qmd, depending on the round's `qmd` setting. The
+#' rendered document is kept as Word or PowerPoint, so the first time it's checked it's converted to
+#' `05_rendered.md`, with its images in `05_rendered_media/`. A conversion that fails is a warning, and the stage is
+#' left out.
 #' @noRd
 .round_file <- function(dir, stage) {
 	name <- .round_files[[stage]]
@@ -208,27 +200,21 @@ validation_report <- function(
 		return(if (file.exists(path)) path)
 	}
 	hits <- list.files(dir, pattern = paste0("^", name, "\\.(md|qmd)$"), full.names = TRUE)
-	if (length(hits)) hits[[1]]
-}
-
-#' The rendered document of a round, as Markdown (internal)
-#'
-#' Uses `05_rendered.md` if it exists, otherwise converts `05_rendered.docx` or `.pptx` into it, with its images in
-#' `05_rendered_media/`. A conversion that fails is a warning, and the stage is skipped.
-#'
-#' @return The path to the Markdown, or `NULL`.
-#' @noRd
-.rendered_markdown <- function(round_dir) {
-	md <- file.path(round_dir, paste0(.round_files$rendered, ".md"))
-	if (file.exists(md)) {
-		return(md)
+	if (length(hits)) {
+		return(hits[[1]])
 	}
-	office <- file.path(round_dir, paste0(.round_files$rendered, c(".docx", ".pptx")))
+	if (stage != "rendered") {
+		return(NULL)
+	}
+
+	# No Markdown yet, so convert the Word or PowerPoint render
+	office <- file.path(dir, paste0(name, c(".docx", ".pptx")))
 	office <- office[file.exists(office)]
 	if (!length(office)) {
 		return(NULL)
 	}
-	media <- normalizePath(file.path(round_dir, paste0(.round_files$rendered, "_media")), winslash = "/", mustWork = FALSE)
+	md <- file.path(dir, paste0(name, ".md"))
+	media <- normalizePath(file.path(dir, paste0(name, "_media")), winslash = "/", mustWork = FALSE)
 	tryCatch(
 		{
 			convert_markdown(office[[1]], markdown_file = md, media_base_dir = media)
@@ -244,14 +230,15 @@ validation_report <- function(
 	)
 }
 
-#' Description, code preview and code hash for each placeholder in `code_content` (internal)
+#' The code for each placeholder in `code_content`, and whether it changed since the last report (internal)
+#'
+#' @param previous_reports CSV reports to read the last run's code hashes from, in order of preference. The first one
+#'   that has them is used, and files that don't exist are skipped.
+#' @return A data frame with `id`, `description`, `code`, `code_hash`, and `code_changed`: `TRUE` when the last report
+#'   had a different hash for it.
 #' @noRd
-.code_table <- function(code_content) {
-	ids <- names(code_content)
-	if (!length(ids)) {
-		return(data.frame(id = character(), description = character(), code = character(), code_hash = character()))
-	}
-	rows <- lapply(ids, function(id) {
+.code_table <- function(code_content, previous_reports = NULL) {
+	rows <- lapply(names(code_content), function(id) {
 		val <- code_content[[id]]
 		if (inherits(val, "content_spec") || (is.list(val) && !is.null(val$content_expr))) {
 			code <- if (is.null(val$content_expr)) "" else deparse1(val$content_expr, collapse = "\n", width.cutoff = 500L)
@@ -260,48 +247,29 @@ validation_report <- function(
 			code <- paste(as.character(val), collapse = " ")
 			desc <- NA_character_
 		}
-		data.frame(
-			id = id,
-			description = as.character(desc),
-			code = code,
-			code_hash = rlang::hash(code),
-			stringsAsFactors = FALSE
-		)
+		data.frame(id = id, description = as.character(desc), code = code, code_hash = rlang::hash(code))
 	})
-	do.call(rbind, rows)
-}
+	empty <- data.frame(id = character(), description = character(), code = character(), code_hash = character())
+	code <- do.call(rbind, c(list(empty), rows))
 
-#' Each placeholder's code hash from the last report (internal)
-#'
-#' The CSV report keeps a row for every run, so only the latest run's hashes are used: those are what the code is
-#' compared with to say whether it changed.
-#'
-#' @param paths CSV reports to look in, in order of preference. Missing files are skipped.
-#' @return A named character vector: code hash by placeholder ID.
-#' @noRd
-.previous_code_hashes <- function(paths) {
-	for (path in paths) {
-		if (is.null(path) || !file.exists(path)) {
-			next
-		}
-		log <- tryCatch(
-			utils::read.csv(path, stringsAsFactors = FALSE, colClasses = "character"),
-			error = function(e) NULL
-		)
+	# The CSV report keeps a row for every run. Only the latest run's hashes are what the code is compared with.
+	last_hashes <- character()
+	for (path in Filter(file.exists, previous_reports)) {
+		log <- tryCatch(utils::read.csv(path, colClasses = "character"), error = function(e) NULL)
 		if (is.null(log) || !all(c("time", "id", "stage", "code_hash") %in% names(log))) {
 			next
 		}
 		log <- log[log$stage == "code" & nzchar(log$code_hash) & !is.na(log$id), , drop = FALSE]
-		if (!nrow(log)) {
-			next
+		if (nrow(log)) {
+			log <- log[log$time == max(log$time), , drop = FALSE]
+			log <- log[!duplicated(log$id), , drop = FALSE]
+			last_hashes <- log$code_hash
+			names(last_hashes) <- log$id
+			break
 		}
-		log <- log[log$time == max(log$time), , drop = FALSE]
-		log <- log[!duplicated(log$id), , drop = FALSE]
-		hashes <- log$code_hash
-		names(hashes) <- log$id
-		return(hashes)
 	}
-	character()
+	code$code_changed <- !is.na(last_hashes[code$id]) & last_hashes[code$id] != code$code_hash
+	code
 }
 
 #' Words of a string, lower case (internal)
@@ -330,38 +298,14 @@ validation_report <- function(
 	)
 }
 
-#' How alike the surroundings of two occurrences are, from 0 to about 1 (internal)
-#'
-#' Mostly it counts the matching words right next to the placeholder, working outward on each side, because those
-#' are what tell two uses of the same placeholder apart. The words they share overall count for a little, to break
-#' ties.
-#'
-#' @param a,b Lists with `before` and `after`.
-#' @noRd
-.context_similarity <- function(a, b, k = 8L) {
-	adj <- .adjacent_match(a$before, a$after, b$before, b$after, k)
-	wa <- unique(c(.words(a$before), .words(a$after)))
-	wb <- unique(c(.words(b$before), .words(b$after)))
-	overlap <- if (!length(wa) && !length(wb)) 1 else length(intersect(wa, wb)) / length(union(wa, wb))
-	(adj$before + adj$after) / (2 * k) + 0.1 * overlap
-}
-
-#' Has a placeholder moved? The words right next to it changed on both sides (internal)
-#'
-#' Text edited on one side only isn't counted as a move. The report shows the new text around it, without a warning.
-#' @noRd
-.moved <- function(before_then, after_then, before_now, after_now) {
-	adj <- .adjacent_match(before_then, after_then, before_now, after_now, k = 1L)
-	# A side with no text in either version (the start or end of the document) hasn't changed
-	same_before <- adj$before > 0L || (!length(.words(before_then)) && !length(.words(before_now)))
-	same_after <- adj$after > 0L || (!length(.words(after_then)) && !length(.words(after_now)))
-	!same_before && !same_after
-}
-
 #' Pair the occurrences of one placeholder in two stages, keeping their order (internal)
 #'
 #' An alignment that keeps order and pairs the occurrences whose context is most alike, so when the middle one of
 #' three is deleted, the third still pairs with the third.
+#'
+#' How alike two contexts are is mostly the number of matching words right next to the placeholder, counted outward on
+#' each side, because those are what tell two uses of the same placeholder apart. The words they share overall count
+#' for a little, to break ties.
 #'
 #' @param a,b Data frames with `before` and `after` context of the occurrences in each stage, in document order.
 #' @return An integer vector of length `nrow(b)`: the row of `a` each is paired with, or `NA`.
@@ -373,7 +317,19 @@ validation_report <- function(
 	if (!n || !m) {
 		return(out)
 	}
-	sim <- outer(seq_len(n), seq_len(m), Vectorize(function(i, j) .context_similarity(a[i, ], b[j, ])))
+	k <- 8L
+	similarity <- function(i, j) {
+		adjacent <- .adjacent_match(a$before[i], a$after[i], b$before[j], b$after[j], k)
+		words_a <- unique(c(.words(a$before[i]), .words(a$after[i])))
+		words_b <- unique(c(.words(b$before[j]), .words(b$after[j])))
+		all_words <- union(words_a, words_b)
+		# Two empty contexts, such as two placeholders alone in a table cell, are alike
+		shared <- if (length(all_words)) length(intersect(words_a, words_b)) / length(all_words) else 1
+		(adjacent$before + adjacent$after) / (2 * k) + 0.1 * shared
+	}
+	sim <- outer(seq_len(n), seq_len(m), Vectorize(similarity))
+	# score[i + 1, j + 1] is the best total for the first i of `a` and the first j of `b`. Each pair adds 1 plus how alike
+	# it is, so as many as possible are paired, and the most alike of those.
 	score <- matrix(0, n + 1L, m + 1L)
 	for (i in seq_len(n)) {
 		for (j in seq_len(m)) {
@@ -381,6 +337,7 @@ validation_report <- function(
 			score[i + 1L, j + 1L] <- max(pair, score[i, j + 1L], score[i + 1L, j])
 		}
 	}
+	# Walk back from the end to read off the pairs that made the best total
 	i <- n
 	j <- m
 	while (i > 0 && j > 0) {
@@ -402,12 +359,11 @@ validation_report <- function(
 #'
 #' @param stages Named list of `.parse_stage()` results (or `NULL`s): previous, returned, cleaned, filled, rendered.
 #' @param code `.code_table()` result.
-#' @param prev_hash Code hashes from the last report.
 #' @param previous_kind `"rendered"` or `"filled"`: what the previous stage is, which decides whether outputs can be
 #'   compared with it.
 #' @return A data frame with one row per placeholder occurrence.
 #' @noRd
-.build_report <- function(stages, code, prev_hash = character(), previous_kind = NULL) {
+.build_report <- function(stages, code, previous_kind = NULL) {
 	paired <- .pair_occurrences(stages, code$id)
 	rows <- paired$rows
 	stage_run <- function(stage) !is.null(stages[[stage]])
@@ -423,7 +379,24 @@ validation_report <- function(
 	)
 
 	out <- lapply(seq_len(nrow(rows)), function(r) {
-		.report_row(.occurrence(r, rows, paired$match, stages), code, prev_hash, context)
+		# The row's occurrence in each stage, read through `get()` and `has()` so the status rules needn't know how the
+		# pairing is stored. A value from a stage the placeholder isn't in is NA.
+		occ <- list(
+			id = rows$id[r],
+			get = function(stage, col) {
+				k <- paired$match[[stage]][r]
+				if (is.null(stages[[stage]]) || is.na(k)) NA else stages[[stage]][[col]][k]
+			},
+			has = function(stage) !is.null(stages[[stage]]) && !is.na(paired$match[[stage]][r]),
+			# Other placeholders whose output in the previous round is this one's output now. Two charts swapped in Word
+			# each look merely "changed" on their own; naming the other one says what actually happened.
+			swapped_with = function(fingerprint) {
+				previous <- paired$match$previous
+				others <- which(!is.na(previous) & seq_along(previous) != r)
+				unique(rows$id[others[stages$previous$fingerprint[previous[others]] %in% fingerprint]])
+			}
+		)
+		.report_row(occ, code, context)
 	})
 	report <- do.call(rbind, c(list(.empty_report()), out))
 
@@ -483,40 +456,24 @@ validation_report <- function(
 	list(rows = rows, match = match)
 }
 
-#' Accessors for one report row's occurrence in each stage (internal)
-#'
-#' @return A list with `id`, `get(stage, col)` (the value in that stage, or `NA` if it isn't there), `has(stage)`
-#'   and `swapped_with(fingerprint)`.
-#' @noRd
-.occurrence <- function(r, rows, match, stages) {
-	force(r)
-	list(
-		id = rows$id[r],
-		get = function(stage, col) {
-			k <- match[[stage]][r]
-			if (is.null(stages[[stage]]) || is.na(k)) NA else stages[[stage]][[col]][k]
-		},
-		has = function(stage) !is.null(stages[[stage]]) && !is.na(match[[stage]][r]),
-		# Other placeholders whose output in the previous round is this one's output now. Two charts swapped in Word
-		# each look merely "changed" on their own; naming the other one says what actually happened.
-		swapped_with = function(fingerprint) {
-			others <- which(!is.na(match$previous) & seq_along(match$previous) != r)
-			hits <- others[stages$previous$fingerprint[match$previous[others]] %in% fingerprint]
-			unique(rows$id[hits])
-		}
-	)
-}
-
 #' One row of the report (internal)
 #' @noRd
-.report_row <- function(occ, code, prev_hash, context) {
+.report_row <- function(occ, code, context) {
 	id <- occ$id
-	defined <- id %in% code$id
 	all_stages <- c("previous", .report_stages)
-	in_doc <- any(vapply(all_stages, occ$has, logical(1)))
+	# [1] gives NA for a placeholder with no content defined
+	code_row <- code[code$id == id, , drop = FALSE]
+	defined <- nrow(code_row) > 0
+	code_status <- if (!defined) {
+		.status("problem", "no content defined: the placeholder will show as plain text")
+	} else if (code_row$code_changed[1]) {
+		.status("warn", "code changed since the last report")
+	} else {
+		.status("ok")
+	}
 	statuses <- list(
-		code = .status_code(id, code, prev_hash),
-		returned = .status_returned(occ, context, in_doc),
+		code = code_status,
+		returned = .status_returned(occ, context, in_doc = any(vapply(all_stages, occ$has, logical(1)))),
 		cleaned = .status_cleaned(occ, context),
 		filled = .status_filled(occ, context, defined),
 		rendered = .status_rendered(occ, context)
@@ -536,8 +493,17 @@ validation_report <- function(
 	fingerprint_now <- occ$get("rendered", "fingerprint")
 	fingerprint_then <- occ$get("previous", "fingerprint")
 	comparable <- identical(context$previous_kind, "rendered") && !is.na(fingerprint_now) && !is.na(fingerprint_then)
-	# [1] gives NA for a placeholder with no content defined
-	code_row <- code[code$id == id, , drop = FALSE]
+	# A plot's text is its image path, which tells the reader nothing, so its caption is shown instead
+	image <- occ$get("rendered", "image")
+	caption <- occ$get("rendered", "caption")
+	value <- if (is.na(image)) {
+		substr(occ$get("rendered", "output_text"), 1L, 120L)
+	} else {
+		paste0("[image] ", if (is.na(caption)) basename(image) else caption)
+	}
+	# The heading from the latest stage, because the writer may have moved the placeholder to another section
+	headings <- vapply(rev(all_stages), function(stage) as.character(occ$get(stage, "heading")), "", USE.NAMES = FALSE)
+	location <- headings[!is.na(headings) & nzchar(headings)][1]
 
 	data.frame(
 		placeholder = id,
@@ -552,46 +518,16 @@ validation_report <- function(
 		filled_status = status[["filled"]],
 		rendered_status = status[["rendered"]],
 		overall = if (any(status == "problem")) "problem" else if (any(status == "warn")) "warn" else "ok",
-		value = .rendered_value(occ),
+		value = value,
 		output_changed = if (comparable) !identical(fingerprint_now, fingerprint_then) else NA,
 		fingerprint = as.character(fingerprint_now),
-		location = .latest_heading(occ, all_stages),
+		location = location,
 		context_before = context_then[1],
 		context_after = context_then[2],
 		context_now = if (!identical(context_now, context_then)) paste(context_now[1], "\u25ae", context_now[2]) else NA_character_,
 		notes = paste(paste0(names(note), ": ", note)[nzchar(note)], collapse = "; "),
 		stringsAsFactors = FALSE
 	)
-}
-
-#' The placeholder's output in the rendered document, short enough for a table cell (internal)
-#'
-#' A plot's text is its image path, which tells the reader nothing, so its caption is shown instead.
-#' @noRd
-.rendered_value <- function(occ) {
-	if (!occ$has("rendered")) {
-		return(NA_character_)
-	}
-	image <- occ$get("rendered", "image")
-	if (is.na(image)) {
-		return(substr(occ$get("rendered", "output_text"), 1L, 120L))
-	}
-	caption <- occ$get("rendered", "caption")
-	paste0("[image] ", if (!is.na(caption)) caption else basename(image))
-}
-
-#' The heading the placeholder sits under, from the latest stage that has one (internal)
-#'
-#' The latest stage, because the writer may have moved the placeholder to another section.
-#' @noRd
-.latest_heading <- function(occ, stages) {
-	for (stage in rev(stages)) {
-		heading <- occ$get(stage, "heading")
-		if (!is.na(heading) && nzchar(heading)) {
-			return(heading)
-		}
-	}
-	NA_character_
 }
 
 # Helpers: the status of each stage ----
@@ -608,18 +544,6 @@ validation_report <- function(
 #' @noRd
 .fp_changed <- function(a, b) {
 	!is.na(a) && !is.na(b) && !identical(a, b)
-}
-
-#' Code: is content defined for the placeholder, and has its code changed? (internal)
-#' @noRd
-.status_code <- function(id, code, prev_hash) {
-	if (!id %in% code$id) {
-		return(.status("problem", "no content defined: the placeholder will show as plain text"))
-	}
-	if (!is.na(prev_hash[id]) && !identical(unname(prev_hash[id]), code$code_hash[code$id == id])) {
-		return(.status("warn", "code changed since the last report"))
-	}
-	.status("ok")
 }
 
 #' Returned: is the placeholder still in an intact draft block, where it was? (internal)
@@ -665,14 +589,17 @@ validation_report <- function(
 #' What the writer changed about a placeholder since the previous round (internal)
 #' @noRd
 .changes_since_previous <- function(occ, previous_kind) {
-	warns <- character()
-	moved <- .moved(
-		occ$get("previous", "context_before"), occ$get("previous", "context_after"),
-		occ$get("returned", "context_before"), occ$get("returned", "context_after")
-	)
-	if (moved) {
-		warns <- "moved: the text on both sides of it changed"
-	}
+	before_then <- occ$get("previous", "context_before")
+	after_then <- occ$get("previous", "context_after")
+	before_now <- occ$get("returned", "context_before")
+	after_now <- occ$get("returned", "context_after")
+	# It has moved when the word right next to it changed on both sides. Text edited on one side only isn't counted as
+	# a move: the report shows the new text around it, without a warning. A side with no text in either version (the
+	# start or end of the document) hasn't changed.
+	adjacent <- .adjacent_match(before_then, after_then, before_now, after_now, k = 1L)
+	same_before <- adjacent$before > 0L || (!length(.words(before_then)) && !length(.words(before_now)))
+	same_after <- adjacent$after > 0L || (!length(.words(after_then)) && !length(.words(after_now)))
+	warns <- if (!same_before && !same_after) "moved: the text on both sides of it changed" else character()
 	# Outputs can only be compared with a rendered document: a filled file holds code, not output
 	if (!identical(previous_kind, "rendered")) {
 		return(warns)
