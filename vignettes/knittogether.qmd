@@ -286,7 +286,7 @@ Set `overwrite = FALSE` if you'd rather get an error than overwrite an existing 
 
 ## Running every step at once
 
-`run_workflow()` runs convert, clean and replace in one call. Give it any argument the three functions take. Each step uses the previous step's output. If you give a folder as `input_file`, it uses the newest Word or PowerPoint file in it, and `base_name` narrows the choice to files whose names start with that text.
+`run_workflow()` runs convert, clean and replace in one call. Give it any argument the three functions take. Each step uses the previous step's output. If you give a folder as `input_file`, it uses the newest Word or PowerPoint file in it, and `base_name` narrows the choice to files whose names start with that text. Unlike `clean_markdown()`, it clears the last round's draft blocks by default (`clear_draft = TRUE`); a document with no draft blocks is left as it is.
 
 ```{r}
 run_workflow(
@@ -295,7 +295,6 @@ run_workflow(
   markdown_file = "report.md",
   placeholder_prefix = "placeholder_",
   heading_offset = TRUE,
-  clear_draft = TRUE,
   code_content = content,
   render = "report.qmd"
 )

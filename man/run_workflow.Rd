@@ -44,6 +44,11 @@ Pass any argument the three functions take, by name, and it goes to whichever fu
 as \code{placeholder_prefix} goes to both functions that use it). Anything you leave out uses that function's
 default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
+The one exception is \code{clear_draft}, which defaults to \code{TRUE} here (it's \code{FALSE} in \code{\link[=clean_markdown]{clean_markdown()}}). A
+document coming back from a writer usually holds the draft blocks of the last round, and filling it without
+clearing them first puts new blocks inside the old ones. Clearing a document that has no draft blocks changes
+nothing, so the first round is unaffected. Pass \code{clear_draft = FALSE} to keep the old blocks.
+
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
 
 With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts that none of the Markdown files it will write

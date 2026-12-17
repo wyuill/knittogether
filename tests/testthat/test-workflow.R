@@ -126,6 +126,32 @@ test_that("run_workflow() overwrites the markdown in place when no output_file i
 	expect_identical(readLines(raw), "Total: 42")
 })
 
+test_that("run_workflow() clears the last round's draft blocks unless clear_draft = FALSE", {
+	dir <- withr::local_tempdir()
+	local_mocked_bindings(
+		convert_markdown = function(input_file, markdown_file = "markdown_output.md", media_base_dir = ".", ...) {
+			writeLines(c("Total: DRAFT_CONTENT_START placeholder_total 41 DRAFT_CONTENT_END"), markdown_file)
+			invisible(markdown_file)
+		},
+		.package = "knittogether"
+	)
+	run <- function(...) {
+		run_workflow(
+			input_file = file.path(dir, "draft.docx"),
+			markdown_file = file.path(dir, "work.md"),
+			code_content = list(total = "42"),
+			draft_mode = FALSE,
+			marker_mode = "off",
+			rounds_dir = NULL,
+			...
+		)
+	}
+
+	expect_identical(run(), "Total: 42")
+	# Without clearing, the old block stays and the placeholder inside it is filled in place
+	expect_identical(run(clear_draft = FALSE), "Total: DRAFT_CONTENT_START 42 41 DRAFT_CONTENT_END")
+})
+
 test_that("run_workflow(overwrite = FALSE) runs when its files don't exist yet, and stops when they do", {
 	skip_if_not(pandoc::pandoc_available())
 	tmp <- withr::local_tempdir()

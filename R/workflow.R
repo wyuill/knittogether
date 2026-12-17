@@ -8,6 +8,11 @@
 #' as `placeholder_prefix` goes to both functions that use it). Anything you leave out uses that function's
 #' default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 #'
+#' The one exception is `clear_draft`, which defaults to `TRUE` here (it's `FALSE` in [clean_markdown()]). A
+#' document coming back from a writer usually holds the draft blocks of the last round, and filling it without
+#' clearing them first puts new blocks inside the old ones. Clearing a document that has no draft blocks changes
+#' nothing, so the first round is unaffected. Pass `clear_draft = FALSE` to keep the old blocks.
+#'
 #' If `input_file` is a folder, the newest Word or PowerPoint file in it is used (see [latest_word_file()]).
 #'
 #' With `overwrite = FALSE`, `run_workflow()` checks before it starts that none of the Markdown files it will write
@@ -100,6 +105,8 @@ run_workflow <- function(
 
 	convert_args <- dots[names(dots) %in% names(formals(convert_markdown))]
 	clean_args <- dots[names(dots) %in% names(formals(clean_markdown))]
+	# Unlike clean_markdown(), clear the last round's draft blocks unless told not to
+	clean_args$clear_draft <- clean_args$clear_draft %||% TRUE
 	replace_args <- dots[names(dots) %in% names(formals(replace_placeholders))]
 
 	# A folder as input means "the newest Word file in this folder"
