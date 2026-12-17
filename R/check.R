@@ -6,29 +6,36 @@
 #' Markdown before `clean_markdown(clear_draft = TRUE)`, and fix any problems it finds in the Word document or the
 #' Markdown.
 #'
-#' It reports four kinds of problem:
+#' It reports these problems:
 #'
-#' * `"start-without-end"`: a `draft_mode_prefix` line with no `draft_mode_suffix` after it. `clean_markdown()`
+#' * `"start-without-end"`: a `draft_mode_prefix` with no `draft_mode_suffix` after it. `clean_markdown()`
 #'   stops clearing at this block and leaves the rest of the file unchanged.
 #' * `"end-without-start"`: a `draft_mode_suffix` with no `draft_mode_prefix` before it. It is left in the text.
 #' * `"nested-start"`: a second `draft_mode_prefix` before the first block has ended. The two blocks are treated as
 #'   one, and only the first placeholder is kept.
 #' * `"no-placeholder"`: a complete block with no placeholder in it, usually because the marker was deleted. The
 #'   block is removed with nothing to fill it again.
+#' * `"chunk-not-alone"`, only if you give `code_content`: a placeholder filled with a code chunk that shares its
+#'   line with other text, for example inside a sentence, heading or table cell. knitr only runs a chunk that starts
+#'   on a line of its own, so the chunk wouldn't run.
 #'
 #' @inheritParams clean_markdown
 #' @param markdown_file
 #'    Path to the Markdown file to check.
+#' @param code_content
+#'    Optional. The content for each placeholder, as made by [placeholder_map()]. If given, placeholders filled with
+#'    a chunk are checked to be on a line of their own. Run this check on a file whose draft blocks have been
+#'    cleared, or on the writer's first draft.
 #'
 #' @return A data frame with one row per problem and columns `line` (where the problem starts), `issue` and
 #'   `snippet`. It has no rows if nothing is wrong.
 #' @examples
 #' md <- tempfile(fileext = ".md")
 #' writeLines(c(
-#'   "Total: DRAFT_CONTENT_START",
-#'   "[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
-#'   "`r nrow(mtcars)`",
-#'   "DRAFT_CONTENT_END",
+#'   paste(
+#'     "Total: DRAFT_CONTENT_START",
+#'     "[placeholder_total]{custom-style=\"PlaceholderMarker\"} 32 DRAFT_CONTENT_END"
+#'   ),
 #'   "",
 #'   "DRAFT_CONTENT_START",
 #'   "A block whose marker was deleted",
@@ -41,33 +48,33 @@ check_markers <- function(
 	markdown_file,
 	placeholder_prefix = "placeholder_",
 	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END"
+	draft_mode_suffix = "DRAFT_CONTENT_END",
+	code_content = NULL
 ) {
 	if (!file.exists(markdown_file)) {
 		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
 	}
 	lines <- readLines(markdown_file, warn = FALSE)
 
-	# Every start and end marker, in the order they appear
+	# Work on the whole text, so blocks are found by character position: several one-line blocks can share a line,
+	# and a chunk block spans several lines
+	text <- paste(lines, collapse = "\n")
+	line_starts <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+	line_of <- function(pos) findInterval(pos, line_starts)
+
 	find <- function(marker, type) {
-		hits <- gregexpr(marker, lines, fixed = TRUE)
-		do.call(
-			rbind,
-			lapply(seq_along(hits), function(i) {
-				pos <- hits[[i]]
-				if (pos[1] == -1) {
-					return(NULL)
-				}
-				data.frame(line = i, col = as.integer(pos), type = type, stringsAsFactors = FALSE)
-			})
-		)
+		pos <- gregexpr(marker, text, fixed = TRUE)[[1]]
+		if (pos[1] == -1) {
+			return(NULL)
+		}
+		data.frame(pos = as.integer(pos), len = nchar(marker), type = type, stringsAsFactors = FALSE)
 	}
 	events <- rbind(
-		data.frame(line = integer(), col = integer(), type = character(), stringsAsFactors = FALSE),
+		data.frame(pos = integer(), len = integer(), type = character(), stringsAsFactors = FALSE),
 		find(draft_mode_prefix, "start"),
 		find(draft_mode_suffix, "end")
 	)
-	events <- events[order(events$line, events$col), , drop = FALSE]
+	events <- events[order(events$pos), , drop = FALSE]
 
 	problems <- list()
 	add <- function(line, issue) {
@@ -85,23 +92,34 @@ check_markers <- function(
 		ev <- events[k, ]
 		if (ev$type == "start") {
 			if (!is.null(open)) {
-				add(ev$line, "nested-start")
+				add(line_of(ev$pos), "nested-start")
 			} else {
 				open <- ev
 			}
 		} else if (is.null(open)) {
-			add(ev$line, "end-without-start")
+			add(line_of(ev$pos), "end-without-start")
 		} else {
-			# The text between this block's markers, which may span lines
-			inner <- paste(lines[open$line:ev$line], collapse = "\n")
+			# Only the text between this block's own markers
+			inner <- substr(text, open$pos + open$len, ev$pos - 1L)
 			if (!grepl(token_re, inner, perl = TRUE)) {
-				add(open$line, "no-placeholder")
+				add(line_of(open$pos), "no-placeholder")
 			}
 			open <- NULL
 		}
 	}
 	if (!is.null(open)) {
-		add(open$line, "start-without-end")
+		add(line_of(open$pos), "start-without-end")
+	}
+
+	# Chunk placeholders that share their line with other text
+	for (id in names(code_content)) {
+		spec <- code_content[[id]]
+		if (.is_content_spec(spec) && identical(spec$output_mode, "chunk")) {
+			misplaced <- .chunk_placement_problems(lines, paste0(placeholder_prefix, id))
+			for (ln in misplaced$line) {
+				add(ln, "chunk-not-alone")
+			}
+		}
 	}
 
 	out <- do.call(
@@ -115,9 +133,9 @@ check_markers <- function(
 	rownames(out) <- NULL
 
 	if (nrow(out) == 0) {
-		cli::cli_inform(c("v" = "No problems found with the draft blocks in {.file {markdown_file}}."))
+		cli::cli_inform(c("v" = "No problems found in {.file {markdown_file}}."))
 	} else {
-		cli::cli_inform(c("!" = "Found {nrow(out)} problem{?s} with the draft blocks in {.file {markdown_file}}."))
+		cli::cli_inform(c("!" = "Found {nrow(out)} problem{?s} in {.file {markdown_file}}."))
 	}
 	out
 }
@@ -176,4 +194,48 @@ diff_drafts <- function(
 	}
 
 	diffobj::diffChr(read(old), read(new), tar.banner = basename(old), cur.banner = basename(new), ...)
+}
+
+#' Find chunk placeholders that share their line with other text (internal)
+#'
+#' knitr only runs a chunk whose fence starts a line, so a chunk placeholder must be on a line of its own. Used by
+#' [replace_placeholders()] to warn and by [check_markers()] to report.
+#'
+#' @param lines Character vector of lines.
+#' @param token The full placeholder, e.g. `"placeholder_plot"`.
+#' @return A data frame with `line`, `where` (`"heading"`, `"table"` or `"text"`) and `snippet`, one row per line
+#'   where the placeholder isn't alone.
+#' @keywords internal
+#' @noRd
+.chunk_placement_problems <- function(lines, token) {
+	token_re <- .token_regex(token)
+	hits <- which(grepl(token_re, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
+	alone <- trimws(lines[hits]) == token
+	hits <- hits[!alone]
+
+	where <- ifelse(
+		grepl("^#{1,6}[ \t]", lines[hits]),
+		"heading",
+		ifelse(grepl("^\\s*[|+]", lines[hits]), "table", "text")
+	)
+	data.frame(line = hits, where = where, snippet = substr(lines[hits], 1, 120), stringsAsFactors = FALSE)
+}
+
+#' Warn about chunk placeholders that won't run (internal)
+#'
+#' @keywords internal
+#' @noRd
+.warn_chunk_placement <- function(problems, token) {
+	if (!nrow(problems)) {
+		return(invisible())
+	}
+	places <- sprintf("line %d (%s)", problems$line, problems$where)
+	cli::cli_warn(
+		c(
+			"!" = "{.val {token}} is filled with a code chunk, but it shares its line with other text at {places}.",
+			"i" = "knitr only runs a chunk that starts on a line of its own, so this chunk won't run.",
+			">" = "Put the placeholder on a line of its own in the document, or use {.code output_mode = \"inline\"}."
+		),
+		class = "knittogether_chunk_placement"
+	)
 }

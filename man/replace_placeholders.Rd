@@ -78,16 +78,23 @@ Code isn't run here. It's written into the Markdown as inline R or a chunk, and 
 document.
 
 Each piece of content is written with a marker naming its placeholder (see \code{marker_mode}) and, in draft mode,
-wrapped in draft markers:
+wrapped in draft markers. A chunk's block is written over several lines:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{DRAFT_CONTENT_START
 <marker>
-<content>
+<chunk>
 DRAFT_CONTENT_END
 }\if{html}{\out{</div>}}
 
+An inline value's block is written on one line, \verb{DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END}, so a
+placeholder in a heading or table cell doesn't break it.
+
 Together these let \code{\link[=clean_markdown]{clean_markdown()}} turn the content back into its placeholder when the document returns from
 Word, so it can be filled again. \code{vignette("knittogether")} explains the round trip.
+
+A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
+text, for example inside a sentence, heading or table cell, a warning names the line. The placeholder is still
+filled, so fix the document and run again.
 }
 \examples{
 \dontrun{

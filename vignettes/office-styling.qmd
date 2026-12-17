@@ -83,4 +83,4 @@ The package includes a Word document that already has these styles:
 system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
 ```
 
-Think about whether hiding helps the people editing the document. Text you can't see is easy to delete by accident, and a deleted marker means that output can't be refreshed. For HTML output, `hide_markers_css()` hides the markers in the same way.
+Think about whether hiding helps the people editing the document. Text you can't see is easy to delete by accident, and a deleted marker means that output can't be refreshed. For HTML output, `hide_markers_css()` hides the markers in the same way. If you've given the hidden marker style your own name with `placeholder_style_hidden`, pass the same name: `hide_markers_css("MyMarkerStyle")`.

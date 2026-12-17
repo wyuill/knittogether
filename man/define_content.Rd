@@ -22,9 +22,12 @@ is in the right place.}
 
 \item{output_mode}{How the content goes in:
 \itemize{
-\item \code{"inline"} writes inline R code, \code{`r <content>`}, for a value inside a sentence.
+\item \code{"inline"} writes inline R code, \code{`r <content>`}, for a value inside a sentence, heading or table cell.
+The code is written on one line, so a \code{{ }} block becomes \code{{ a; b }}. Code that can't be written that way,
+or that contains a backtick, is an error: work out the value first and pass it as \code{content}.
 \item \code{"chunk"} writes a code chunk on its own line, for plots, tables or anything longer. The chunk is R unless
-you set \code{chunk_options$engine}.
+you set \code{chunk_options$engine}. A chunk only runs if its placeholder is on a line of its own in the
+document, not inside a sentence, heading or table cell. \code{\link[=replace_placeholders]{replace_placeholders()}} warns if it isn't.
 \item \code{"asis"} writes text exactly as given. If \code{content} is a string it's inserted as it is; otherwise the code
 itself is inserted as text, not its result.
 }}

@@ -5,14 +5,19 @@
 #'
 #' * An image inside a figure needs a descriptive caption. Its alt text isn't checked, because the caption is what
 #'   gets read out.
-#' * An image outside a figure needs descriptive alt text.
-#' * A table needs a descriptive caption: a Markdown `Table:` line, an HTML `<caption>` or an `aria-label`.
-#' * `reactable` and `ggiraph` widgets need a descriptive caption.
+#' * An image outside a figure needs descriptive alt text. In Markdown this is the text in `![...]` or a
+#'   `fig-alt` attribute.
+#' * A table needs a descriptive caption: a Markdown `Table:` or `:` caption line before or after it, an HTML
+#'   `<caption>` or an `aria-label`.
+#' * `reactable` and `ggiraph` widgets need a descriptive caption or label. In rendered HTML that's a `<figure>`
+#'   with a `<figcaption>`, a `<caption>` or an `aria-label`. In Markdown or Quarto source, where the widget is
+#'   still code, a chunk that calls `reactable()` or `girafe()` needs a `fig-cap`, `fig-alt` or `tbl-cap` option.
 #'
 #' Missing text, and text that says nothing about the content such as "Figure 1" or "Img 4", are both reported.
+#' Lines inside code chunks are only checked for those widget options.
 #'
-#' @param lines The text to check: a character vector with one line per element, a single string with line breaks,
-#'   or an `htmltools::HTML()` object.
+#' @param lines The text to check, Markdown or rendered HTML: a character vector with one line per element, a single
+#'   string with line breaks, or an `htmltools::HTML()` object.
 #' @param output Optional. A path to save the results to as a CSV file. Defaults to `NULL`.
 #' @return A data frame with one row per problem and columns `kind`, `line`, `src`, `issue` and `snippet`.
 #' @examples
@@ -151,7 +156,13 @@ accessibility_scan <- function(lines, output = NULL) {
 			function(m) norm_chr(stringi::stri_match_first_regex(m, "\\(([^)]+)\\)"))[2],
 			character(1)
 		)
-		bad <- safe_is_non_descriptive(md_alt)
+		# Quarto's fig-alt attribute, as in ![](plot.png){fig-alt="..."}, gives alt text separately from the caption
+		md_fig_alt <- vapply(
+			md_imgs,
+			function(m) norm_chr(stringi::stri_match_first_regex(m, "\\{[^}]*fig-alt\\s*=\\s*(['\"])(.*?)\\1"))[3],
+			character(1)
+		)
+		bad <- safe_is_non_descriptive(md_alt) & safe_is_non_descriptive(md_fig_alt)
 
 		if (isTRUE(any(bad))) {
 			locs <- md_locs[bad, , drop = FALSE][, 1]
@@ -218,9 +229,23 @@ accessibility_scan <- function(lines, output = NULL) {
 	# 3) MARKDOWN TABLES  (flag at most once per table block)
 	# =========================================================
 
+	in_code <- .code_or_yaml_lines(lines)
+
 	.scan_is_table_line <- function(ln) {
-		# Pipe tables or grid tables
-		stringi::stri_detect_regex(ln, "^\\s*\\|") | stringi::stri_detect_regex(ln, "^\\s*\\+")
+		# Pipe table rows start with |. Grid tables also have border lines such as +-----+=====+, but a line
+		# starting with "+ " is a list item, not a table.
+		stringi::stri_detect_regex(ln, "^\\s*\\|") | stringi::stri_detect_regex(ln, "^\\s*\\+[-=:+]+\\s*$")
+	}
+
+	# Pandoc reads a caption from a paragraph starting "Table:" or ":" just before or just after the table
+	.scan_caption_at <- function(j) {
+		if (j < 1L || j > length(lines) || in_code[j]) {
+			return("")
+		}
+		if (isTRUE(stringi::stri_detect_regex(lines[j], "^\\s*(Table)?:\\s"))) {
+			return(sub("^\\s*(Table)?:\\s*", "", lines[j]))
+		}
+		""
 	}
 
 	.scan_md_tables_blocked <- function(lines, safe_is_non_descriptive) {
@@ -230,7 +255,7 @@ accessibility_scan <- function(lines, output = NULL) {
 
 		while (i <= n) {
 			# Find the next potential table line
-			if (!isTRUE(.scan_is_table_line(lines[i]))) {
+			if (in_code[i] || !isTRUE(.scan_is_table_line(lines[i]))) {
 				i <- i + 1L
 				next
 			}
@@ -255,14 +280,18 @@ accessibility_scan <- function(lines, output = NULL) {
 				j_end <- j_end + 1L
 			}
 
-			# Determine caption line just above the block (skip blank lines)
-			cap <- ""
-			j_cap <- i - 1L
-			while (j_cap >= 1L && !stringi::stri_detect_regex(lines[j_cap], "\\S")) {
-				j_cap <- j_cap - 1L
+			# Caption line just above or just below the block (skipping blank lines)
+			j_before <- i - 1L
+			while (j_before >= 1L && !stringi::stri_detect_regex(lines[j_before], "\\S")) {
+				j_before <- j_before - 1L
 			}
-			if (j_cap >= 1L && isTRUE(stringi::stri_detect_regex(lines[j_cap], "^\\s*Table:"))) {
-				cap <- sub("^\\s*Table:\\s*", "", lines[j_cap])
+			j_after <- j_end + 1L
+			while (j_after <= n && !stringi::stri_detect_regex(lines[j_after], "\\S")) {
+				j_after <- j_after + 1L
+			}
+			cap <- .scan_caption_at(j_before)
+			if (!nzchar(cap)) {
+				cap <- .scan_caption_at(j_after)
 			}
 
 			# Flag once per block: if caption missing or generic
@@ -323,40 +352,49 @@ accessibility_scan <- function(lines, output = NULL) {
 		)
 	}
 
-	# ---- 5) reactable blocks ---------------------------------------------------
-	react_pat <- "<div[^>]*class=[\"'][^\"']*reactable[^\"']*[\"'][^>]*>.*?</div>"
-	react_locs <- stringi::stri_locate_all_regex(text, react_pat, opts_regex = fig_opts)[[1]]
+	# ---- 5) Widgets in rendered HTML -------------------------------------------
+	# htmlwidgets give their container the widget's name as a class: "reactable html-widget", "girafe html-widget"
+	widget_rows <- NULL
+	for (widget in c("reactable", "girafe")) {
+		pat <- paste0("<div[^>]*class=[\"'][^\"']*\\b", widget, "\\b[^\"']*[\"'][^>]*>")
+		locs <- stringi::stri_locate_all_regex(text, pat)[[1]]
+		if (is.null(dim(locs)) || nrow(locs) == 0 || is.na(locs[1, 1])) {
+			next
+		}
+		rows <- lapply(seq_len(nrow(locs)), function(i) {
+			# The widget's opening tag, and its content up to the next closing div, for an aria-label or caption
+			tag <- substring(text, locs[i, 1], locs[i, 2])
+			rest <- substring(text, locs[i, 1], min(nchar(text), locs[i, 2] + 2000L))
+			rest <- sub("(?s)</div>.*$", "", rest, perl = TRUE)
 
-	react_rows <- NULL
-	if (!is.null(dim(react_locs)) && nrow(react_locs) > 0) {
-		react_rows <- do.call(
-			rbind,
-			lapply(seq_len(nrow(react_locs)), function(i) {
-				div <- substring(text, react_locs[i, 1], react_locs[i, 2])
+			aria <- norm_chr(stringi::stri_match_first_regex(tag, "aria-label\\s*=\\s*(['\"])(.*?)\\1"))[3]
+			cap <- norm_chr(stringi::stri_match_first_regex(rest, "<caption[^>]*>(.*?)</caption>", opts_regex = fig_opts))[2]
+			labelled <- (nzchar(aria) && !safe_is_non_descriptive(aria)) || (nzchar(cap) && !safe_is_non_descriptive(cap))
 
-				cap <- stringi::stri_match_first_regex(div, "<caption[^>]*>(.*?)</caption>")
-				cap <- norm_chr(cap)[2]
-				aria <- stringi::stri_match_first_regex(div, "aria-label\\s*=\\s*(['\"])(.*?)\\1")
-				aria <- norm_chr(aria)[3]
-
-				if ((nzchar(cap) && !safe_is_non_descriptive(cap)) || (nzchar(aria) && !safe_is_non_descriptive(aria))) {
-					return(NULL)
-				}
-
-				data.frame(
-					kind = "reactable",
-					line = to_line(react_locs[i, 1]),
-					src = "",
-					issue = "missing-or-generic-caption",
-					snippet = substr(div, 1, 180),
-					stringsAsFactors = FALSE
-				)
-			})
-		)
+			if (labelled || is_inside_good_figure(locs[i, 1])) {
+				return(NULL)
+			}
+			data.frame(
+				kind = if (widget == "girafe") "ggiraph" else widget,
+				line = to_line(locs[i, 1]),
+				src = "",
+				issue = "missing-or-generic-caption",
+				snippet = substr(tag, 1, 180),
+				stringsAsFactors = FALSE
+			)
+		})
+		widget_rows <- rbind(widget_rows, do.call(rbind, rows))
 	}
 
+	# ---- 6) Widget chunks in Markdown or Quarto source ---------------------------
+	# Before rendering, a widget is still code, so check the chunk's caption options instead
+	chunk_rows <- .scan_widget_chunks(lines, safe_is_non_descriptive)
+
 	# ---- Combine & clean -------------------------------------------------------
-	df <- do.call(rbind, Filter(Negate(is.null), list(md_rows, html_rows, md_table_rows, html_table_rows, react_rows)))
+	df <- do.call(
+		rbind,
+		Filter(Negate(is.null), list(md_rows, html_rows, md_table_rows, html_table_rows, widget_rows, chunk_rows))
+	)
 
 	if (!is.null(df) && nrow(df) > 0L) {
 		df <- df[!is.na(df$line) & nzchar(df$kind) & nzchar(df$issue), , drop = FALSE]
@@ -378,5 +416,63 @@ accessibility_scan <- function(lines, output = NULL) {
 		utils::write.csv(df, output, row.names = FALSE)
 	}
 
-	invisible(df)
+	df
+}
+
+#' Find widget chunks without a caption option (internal)
+#'
+#' Looks for code chunks that call `reactable()` or `girafe()` and checks they set a descriptive `fig-cap`,
+#' `fig-alt` or `tbl-cap`, either as `#|` options or in the chunk header (`fig.cap=`, `fig.alt=`, `tbl.cap=`).
+#'
+#' @param lines Character vector of lines.
+#' @param is_generic Function that flags missing or generic text.
+#' @return A data frame of problems, or `NULL`.
+#' @keywords internal
+#' @noRd
+.scan_widget_chunks <- function(lines, is_generic) {
+	in_code <- .code_or_yaml_lines(lines)
+	header_re <- "^ {0,3}(`{3,}|~{3,})\\s*\\{"
+	out <- list()
+	i <- 1L
+	while (i <= length(lines)) {
+		if (!(in_code[i] && grepl(header_re, lines[i]))) {
+			i <- i + 1L
+			next
+		}
+		# The chunk runs until the code-or-YAML run ends
+		j <- i
+		while (j + 1L <= length(lines) && in_code[j + 1L] && !grepl(header_re, lines[j + 1L])) {
+			j <- j + 1L
+		}
+		header <- lines[i]
+		body <- lines[seq(i + 1L, length.out = max(0L, j - i))]
+		calls <- regmatches(
+			paste(body, collapse = "\n"),
+			gregexpr("\\b(reactable|girafe)\\s*\\(", paste(body, collapse = "\n"))
+		)[[1]]
+		if (length(calls)) {
+			opt_re <- "(fig[-.]cap|fig[-.]alt|tbl[-.]cap)\\s*[:=]\\s*(['\"]?)(.*?)\\2\\s*(,|\\}|$)"
+			yaml_opts <- regmatches(body, regexpr("^#\\|\\s*(fig-cap|fig-alt|tbl-cap)\\s*:.*$", body))
+			yaml_vals <- trimws(gsub("^['\"]|['\"]$", "", trimws(sub("^#\\|\\s*[a-z-]+\\s*:", "", yaml_opts))))
+			head_vals <- vapply(
+				regmatches(header, gregexpr(opt_re, header, perl = TRUE))[[1]],
+				function(m) sub(opt_re, "\\3", m, perl = TRUE),
+				character(1)
+			)
+			vals <- c(yaml_vals, head_vals)
+			if (!any(nzchar(vals) & !is_generic(vals))) {
+				widget <- sub("\\s*\\($", "", calls[1])
+				out[[length(out) + 1L]] <- data.frame(
+					kind = paste0(if (widget == "girafe") "ggiraph" else widget, "-chunk"),
+					line = i,
+					src = "",
+					issue = "missing-or-generic-caption",
+					snippet = substr(header, 1, 180),
+					stringsAsFactors = FALSE
+				)
+			}
+		}
+		i <- j + 1L
+	}
+	if (length(out)) do.call(rbind, out) else NULL
 }

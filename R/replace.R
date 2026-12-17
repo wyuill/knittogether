@@ -13,9 +13,12 @@
 #'    `placeholder_plot`.
 #' @param output_mode
 #'    How the content goes in:
-#'    * `"inline"` writes inline R code, `` `r <content>` ``, for a value inside a sentence.
+#'    * `"inline"` writes inline R code, `` `r <content>` ``, for a value inside a sentence, heading or table cell.
+#'      The code is written on one line, so a `{ }` block becomes `{ a; b }`. Code that can't be written that way,
+#'      or that contains a backtick, is an error: work out the value first and pass it as `content`.
 #'    * `"chunk"` writes a code chunk on its own line, for plots, tables or anything longer. The chunk is R unless
-#'      you set `chunk_options$engine`.
+#'      you set `chunk_options$engine`. A chunk only runs if its placeholder is on a line of its own in the
+#'      document, not inside a sentence, heading or table cell. [replace_placeholders()] warns if it isn't.
 #'    * `"asis"` writes text exactly as given. If `content` is a string it's inserted as it is; otherwise the code
 #'      itself is inserted as text, not its result.
 #' @param content
@@ -71,12 +74,17 @@ define_content <- function(
 
 	# enexpr() (rather than substitute()) so `content` can be passed through a function or injected with `!!`,
 	# for example inside lapply().
+	content_expr <- rlang::enexpr(content)
+	if (identical(output_mode, "inline")) {
+		.check_inline_expr(content_expr, placeholder_id)
+	}
+
 	structure(
 		list(
 			description = description,
 			placeholder_id = placeholder_id,
 			output_mode = output_mode,
-			content_expr = rlang::enexpr(content),
+			content_expr = content_expr,
 			content_type = content_type,
 			chunk_options = chunk_options
 		),
@@ -171,16 +179,85 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	paste(deparse(expr, width.cutoff = 500), collapse = "\n")
 }
 
+#' Deparse an expression onto one line
+#'
+#' `deparse()` puts the statements of a `{ }` block on separate lines, so swapping line breaks for spaces would run
+#' statements together. Instead every `{ }` block, however deeply nested, is swapped for a stand-in name and
+#' flattened on its own with its statements joined by `; `. The rest is deparsed, where any line break falls after an
+#' operator or comma and can safely become a space, and the flattened blocks are put back.
+#'
+#' @param expr An expression.
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+.flatten_expr <- function(expr) {
+	blocks <- character()
+	swap <- function(e) {
+		if (is.call(e) && identical(e[[1]], as.name("{"))) {
+			inner <- vapply(as.list(e)[-1], .flatten_expr, character(1))
+			blocks[[length(blocks) + 1L]] <<- paste0("{ ", paste(inner, collapse = "; "), " }")
+			return(as.name(sprintf("KNITTOGETHER_BLOCK_%d_", length(blocks))))
+		}
+		if (is.call(e)) {
+			for (i in seq_along(e)[-1]) {
+				# Empty arguments, as in x[, 1], can't be assigned back and contain no blocks
+				if (!is.null(e[[i]]) && !identical(e[[i]], quote(expr = ))) {
+					e[[i]] <- swap(e[[i]])
+				}
+			}
+		}
+		e
+	}
+	top <- swap(expr)
+	out <- gsub("\\s*\n\\s*", " ", paste(deparse(top, width.cutoff = 500L), collapse = "\n"))
+	for (i in rev(seq_along(blocks))) {
+		out <- sub(sprintf("KNITTOGETHER_BLOCK_%d_", i), blocks[[i]], out, fixed = TRUE)
+	}
+	out
+}
+
 #' Format an expression as an inline knitr `r` expression
 #'
-#' Collapses whitespace and newlines to produce: 'r expr'
+#' Inline code must stay on one line, or it breaks the heading, table row or paragraph it sits in.
 #'
 #' @keywords internal
 #' @noRd
 .format_inline_expr <- function(expr) {
-	one <- gsub("[\r\n]+", " ", .deparse1(expr))
-	one <- gsub("\\s+", " ", one)
-	sprintf("`r %s`", one)
+	sprintf("`r %s`", .flatten_expr(expr))
+}
+
+#' Check that inline content can be written as one line of inline code (internal)
+#'
+#' @return `NULL` invisibly, or an error explaining what to do instead.
+#' @keywords internal
+#' @noRd
+.check_inline_expr <- function(expr, placeholder_id) {
+	one <- .flatten_expr(expr)
+	advice <- c(
+		"i" = "Work out the value first, for example in a setup chunk, and use {.code content = my_value}.",
+		"i" = "Or use {.code output_mode = \"chunk\"}."
+	)
+	# Inline code is wrapped in backticks, so a backtick inside it (as in df$`my column`) would end it early
+	if (grepl("`", one, fixed = TRUE)) {
+		cli::cli_abort(
+			c("The inline content for {.val {placeholder_id}} contains a backtick, which would end the inline code.", advice),
+			class = "knittogether_error"
+		)
+	}
+	ok <- tryCatch(
+		{
+			parse(text = one, keep.source = FALSE)
+			TRUE
+		},
+		error = function(e) FALSE
+	)
+	if (!ok) {
+		cli::cli_abort(
+			c("The inline content for {.val {placeholder_id}} can't be written as one line of R code.", advice),
+			class = "knittogether_error"
+		)
+	}
+	invisible(NULL)
 }
 
 #' Text of a chunk body, with a top-level `{ }` block unwrapped
@@ -199,21 +276,13 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 
 #' Convert an R object to a chunk option value string
 #'
-#' This is needed because knitr options require literal text.
+#' knitr reads chunk options as R code, so each value is written as R code: `TRUE`, `7`, `"text"`, `c(6, 4)`.
+#' Quotes and backslashes inside strings are escaped.
 #'
 #' @keywords internal
 #' @noRd
 .stringify_chunk_value <- function(x) {
-	if (isTRUE(x) || identical(x, FALSE)) {
-		return(if (x) "TRUE" else "FALSE")
-	}
-	if (is.numeric(x)) {
-		return(as.character(x))
-	}
-	if (is.character(x)) {
-		return(sprintf('"%s"', x))
-	}
-	.deparse1(x)
+	.flatten_expr(x)
 }
 
 #' Combine chunk options into a single `name=value, ...` string
@@ -320,15 +389,16 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 
 #' Reduce existing draft blocks to their bare placeholders
 #'
-#' A draft block is the R output between the draft markers, with the placeholder marker as its first line. When
-#' `draft_mode = FALSE`, each block whose first line is a marker is replaced by that bare placeholder, so the normal
+#' A draft block is the R output between the draft markers, with the placeholder marker first. Chunk blocks are
+#' written over several lines and inline blocks on one line, so the markers may be separated by spaces or line breaks.
+#' When `draft_mode = FALSE`, each block that starts with a marker is replaced by that bare placeholder, so the normal
 #' replacement fills it in without leaving draft markers. Blocks without a marker are left unchanged.
 #'
 #' @keywords internal
 #' @noRd
 .strip_draft_blocks <- function(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
-	block_re <- paste0("(?s)", .regex_escape(draft_mode_prefix), "\n(.*?)\n", .regex_escape(draft_mode_suffix))
-	marker_re <- paste0("^\\[(", .regex_escape(placeholder_prefix), "[^\\]]+)\\]\\{.*\\}$")
+	block_re <- paste0("(?s)", .regex_escape(draft_mode_prefix), "\\s+(.*?)\\s+", .regex_escape(draft_mode_suffix))
+	marker_re <- paste0("^\\[(", .regex_escape(placeholder_prefix), "[^\\]]+)\\]\\{[^}]*\\}(?=\\s|$)")
 
 	m <- gregexpr(block_re, text, perl = TRUE)
 	blocks <- regmatches(text, m)[[1]]
@@ -340,9 +410,9 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		blocks,
 		function(b) {
 			inner <- sub(paste0("^", block_re, "$"), "\\1", b, perl = TRUE)
-			first <- strsplit(inner, "\n", fixed = TRUE)[[1]][1]
-			if (!is.na(first) && grepl(marker_re, first, perl = TRUE)) {
-				sub(marker_re, "\\1", first, perl = TRUE)
+			if (grepl(marker_re, inner, perl = TRUE)) {
+				# Keep only the placeholder named by the marker, dropping the output after it
+				sub(paste0(marker_re, "[\\s\\S]*$"), "\\1", inner, perl = TRUE)
 			} else {
 				b
 			}
@@ -403,17 +473,24 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' document.
 #'
 #' Each piece of content is written with a marker naming its placeholder (see `marker_mode`) and, in draft mode,
-#' wrapped in draft markers:
+#' wrapped in draft markers. A chunk's block is written over several lines:
 #'
 #' ```
 #' DRAFT_CONTENT_START
 #' <marker>
-#' <content>
+#' <chunk>
 #' DRAFT_CONTENT_END
 #' ```
 #'
+#' An inline value's block is written on one line, `DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`, so a
+#' placeholder in a heading or table cell doesn't break it.
+#'
 #' Together these let [clean_markdown()] turn the content back into its placeholder when the document returns from
 #' Word, so it can be filled again. `vignette("knittogether")` explains the round trip.
+#'
+#' A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
+#' text, for example inside a sentence, heading or table cell, a warning names the line. The placeholder is still
+#' filled, so fix the document and run again.
 #'
 #' @param markdown_file
 #'    Path to the Markdown file to fill.
@@ -568,6 +645,11 @@ replace_placeholders <- function(
 			next
 		}
 
+		# A chunk placeholder inside a sentence, heading or table cell would give a chunk that never runs
+		if (.is_content_spec(val) && identical(val$output_mode, "chunk")) {
+			.warn_chunk_placement(.chunk_placement_problems(strsplit(text, "\n", fixed = TRUE)[[1]], token), token)
+		}
+
 		# Build the replacement body
 		if (.is_content_spec(val)) {
 			mode <- val$output_mode
@@ -630,12 +712,11 @@ replace_placeholders <- function(
 				style_hidden = placeholder_style_hidden,
 				style_visible = placeholder_style_visible
 			)
-			inner <- if (nzchar(marker_line)) {
-				paste0(marker_line, "\n", body)
-			} else {
-				body
-			}
-			paste0(draft_mode_prefix, "\n", inner, "\n", draft_mode_suffix)
+			# Inline values go on one line, so a placeholder in a heading or table cell doesn't break it. Markdown
+			# treats a line break in a paragraph as a space, so in a paragraph both forms look the same in Word.
+			sep <- if (identical(mode, "inline")) " " else "\n"
+			parts <- c(draft_mode_prefix, if (nzchar(marker_line)) marker_line, body, draft_mode_suffix)
+			paste(parts, collapse = sep)
 		}
 
 		# A chunk used more than once needs a distinct label for each copy; a repeated label stops knitr. Each copy

@@ -77,7 +77,7 @@ test_that("diff_drafts() ignores draft blocks and shows the writer's changes", {
 	new <- write_md(c(
 		"The grand total is DRAFT_CONTENT_START",
 		"[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
-		"42",
+		"VALUE_FORTY_TWO",
 		"DRAFT_CONTENT_END",
 		"",
 		"An unchanged paragraph."
@@ -87,10 +87,30 @@ test_that("diff_drafts() ignores draft blocks and shows the writer's changes", {
 	expect_s4_class(d, "Diff")
 	txt <- paste(as.character(d), collapse = "\n")
 	expect_match(txt, "grand total is placeholder_total")
-	expect_false(grepl("42", txt, fixed = TRUE))
+	expect_false(grepl("VALUE_FORTY_TWO", txt, fixed = TRUE))
 	expect_false(grepl("DRAFT_CONTENT", txt, fixed = TRUE))
 
 	# With ignore_draft = FALSE the R output is compared too
 	d_all <- diff_drafts(old, new, ignore_draft = FALSE, format = "raw")
-	expect_match(paste(as.character(d_all), collapse = "\n"), "42")
+	expect_match(paste(as.character(d_all), collapse = "\n"), "VALUE_FORTY_TWO")
+})
+
+test_that("check_markers() handles several one-line blocks on the same line", {
+	md <- write_md(
+		"DRAFT_CONTENT_START [placeholder_a]{custom-style=\"PlaceholderMarker\"} 1 DRAFT_CONTENT_END and DRAFT_CONTENT_START lost marker DRAFT_CONTENT_END"
+	)
+	out <- suppressMessages(check_markers(md))
+	expect_equal(out$issue, "no-placeholder")
+	expect_equal(out$line, 1)
+})
+
+test_that("check_markers(code_content =) reports chunk placeholders that share a line", {
+	md <- write_md(c("See placeholder_plot here.", "", "placeholder_plot", "", "Total placeholder_total"))
+	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+	map <- placeholder_map(specs = list(spec), scalars = list(total = 1))
+
+	out <- suppressMessages(check_markers(md, code_content = map))
+	expect_equal(out$line, 1)
+	expect_equal(out$issue, "chunk-not-alone")
+	expect_equal(nrow(suppressMessages(check_markers(md))), 0)
 })

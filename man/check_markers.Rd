@@ -8,7 +8,8 @@ check_markers(
   markdown_file,
   placeholder_prefix = "placeholder_",
   draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END"
+  draft_mode_suffix = "DRAFT_CONTENT_END",
+  code_content = NULL
 )
 }
 \arguments{
@@ -21,6 +22,10 @@ and \code{\link[=replace_placeholders]{replace_placeholders()}}. Defaults to \co
 
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}
+
+\item{code_content}{Optional. The content for each placeholder, as made by \code{\link[=placeholder_map]{placeholder_map()}}. If given, placeholders filled with
+a chunk are checked to be on a line of their own. Run this check on a file whose draft blocks have been
+cleared, or on the writer's first draft.}
 }
 \value{
 A data frame with one row per problem and columns \code{line} (where the problem starts), \code{issue} and
@@ -32,24 +37,27 @@ when a writer deletes or moves a draft line, or the hidden placeholder marker, i
 Markdown before \code{clean_markdown(clear_draft = TRUE)}, and fix any problems it finds in the Word document or the
 Markdown.
 
-It reports four kinds of problem:
+It reports these problems:
 \itemize{
-\item \code{"start-without-end"}: a \code{draft_mode_prefix} line with no \code{draft_mode_suffix} after it. \code{clean_markdown()}
+\item \code{"start-without-end"}: a \code{draft_mode_prefix} with no \code{draft_mode_suffix} after it. \code{clean_markdown()}
 stops clearing at this block and leaves the rest of the file unchanged.
 \item \code{"end-without-start"}: a \code{draft_mode_suffix} with no \code{draft_mode_prefix} before it. It is left in the text.
 \item \code{"nested-start"}: a second \code{draft_mode_prefix} before the first block has ended. The two blocks are treated as
 one, and only the first placeholder is kept.
 \item \code{"no-placeholder"}: a complete block with no placeholder in it, usually because the marker was deleted. The
 block is removed with nothing to fill it again.
+\item \code{"chunk-not-alone"}, only if you give \code{code_content}: a placeholder filled with a code chunk that shares its
+line with other text, for example inside a sentence, heading or table cell. knitr only runs a chunk that starts
+on a line of its own, so the chunk wouldn't run.
 }
 }
 \examples{
 md <- tempfile(fileext = ".md")
 writeLines(c(
-  "Total: DRAFT_CONTENT_START",
-  "[placeholder_total]{custom-style=\"PlaceholderMarker\"}",
-  "`r nrow(mtcars)`",
-  "DRAFT_CONTENT_END",
+  paste(
+    "Total: DRAFT_CONTENT_START",
+    "[placeholder_total]{custom-style=\"PlaceholderMarker\"} 32 DRAFT_CONTENT_END"
+  ),
   "",
   "DRAFT_CONTENT_START",
   "A block whose marker was deleted",

@@ -40,3 +40,18 @@ test_that("hide_markers_css() targets the data-custom-style attribute Pandoc wri
 	expect_match(css, 'span[data-custom-style="PlaceholderMarker"]', fixed = TRUE)
 	expect_no_match(css, 'span[custom-style=', fixed = TRUE)
 })
+
+test_that("hide_markers_css() hides any number of styles and rejects unsafe names", {
+	expect_identical(hide_markers_css(), 'span[data-custom-style="PlaceholderMarker"] { display: none !important; }')
+	expect_identical(
+		hide_markers_css(c("A", "B")),
+		'span[data-custom-style="A"], span[data-custom-style="B"] { display: none !important; }'
+	)
+	expect_error(hide_markers_css('bad"name'), class = "knittogether_error")
+})
+
+test_that("is_pdf() and output_type() recognise Typst PDF", {
+	local_mocked_bindings(.pandoc_to = function(fmt) any(fmt == "typst"))
+	expect_true(is_pdf())
+	expect_identical(output_type(), "pdf")
+})

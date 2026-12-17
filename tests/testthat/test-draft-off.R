@@ -32,6 +32,6 @@ test_that("draft_mode = TRUE still writes draft blocks", {
 	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines("placeholder_total", tmp)
 	out <- replace_placeholders(tmp, code_content = list(total = "7"), draft_mode = TRUE, marker_mode = "off")
-	expect_true(any(out == "DRAFT_CONTENT_START"))
-	expect_true(any(out == "DRAFT_CONTENT_END"))
+	# An inline value's block is written on one line
+	expect_identical(out, "DRAFT_CONTENT_START 7 DRAFT_CONTENT_END")
 })

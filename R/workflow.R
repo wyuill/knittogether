@@ -10,6 +10,10 @@
 #'
 #' If `input_file` is a folder, the newest Word or PowerPoint file in it is used (see [latest_word_file()]).
 #'
+#' With `overwrite = FALSE`, `run_workflow()` checks before it starts that none of the Markdown files it will write
+#' already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
+#' and child files from `as_child` chunks are refreshed.
+#'
 #' @param ... Named arguments for [convert_markdown()], [clean_markdown()] and [replace_placeholders()].
 #' @param base_name Optional. When `input_file` is a folder, only consider files whose names start with this text.
 #'
@@ -62,19 +66,34 @@ run_workflow <- function(..., base_name = NULL) {
 		convert_args$input_file <- latest_word_file(convert_args$input_file, base_name = base_name)
 	}
 
-	# Step 1: convert writes markdown, which the later steps then read
 	markdown <- if (!is.null(convert_args$markdown_file)) {
 		convert_args$markdown_file
 	} else {
 		formals(convert_markdown)$markdown_file
 	}
+	cleaned <- if (!is.null(clean_args$output_file)) clean_args$output_file else markdown
+
+	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
+	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
+	# files the run will write exist yet, then let the steps update them.
+	if (isFALSE(dots$overwrite)) {
+		ext <- tolower(gsub("^\\.", "", replace_args$output_file_ext %||% "md"))
+		filled <- replace_args$output_file %||% paste0(sub("\\.[^.]+$", "", cleaned), ".", ext)
+		for (path in unique(c(markdown, cleaned, filled))) {
+			check_overwrite(path, overwrite = FALSE)
+		}
+		convert_args$overwrite <- TRUE
+		clean_args$overwrite <- TRUE
+		replace_args$overwrite <- TRUE
+	}
+
+	# Step 1: convert writes markdown, which the later steps then read
 	convert_args$markdown_file <- markdown
 	do.call(convert_markdown, convert_args)
 
 	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
 	clean_args$markdown_file <- markdown
 	do.call(clean_markdown, clean_args)
-	cleaned <- if (!is.null(clean_args$output_file)) clean_args$output_file else markdown
 
 	# Step 3: replace reads the cleaned markdown
 	replace_args$markdown_file <- cleaned

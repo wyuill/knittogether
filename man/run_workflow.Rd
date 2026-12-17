@@ -23,6 +23,10 @@ as \code{placeholder_prefix} goes to both functions that use it). Anything you l
 default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
+
+With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts that none of the Markdown files it will write
+already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
+and child files from \code{as_child} chunks are refreshed.
 }
 \examples{
 \dontrun{

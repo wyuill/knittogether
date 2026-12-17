@@ -143,3 +143,70 @@ testthat::test_that("Line numbers roughly match positions for mixed content", {
 	# We expect flags at lines 2 (md image), 4 (html image), and 6 (md table start)
 	testthat::expect_setequal(df$line, c(2L, 4L, 6L))
 })
+
+test_that("accessibility_scan() returns its results visibly", {
+	expect_true(withVisible(accessibility_scan("![](a.png)"))$visible)
+})
+
+test_that("list items starting with + are not tables", {
+	out <- accessibility_scan(c("+ a list item", "+ another"))
+	expect_equal(nrow(out), 0)
+})
+
+test_that("grid table borders still count as tables", {
+	out <- accessibility_scan(c("+---+---+", "| a | b |", "+===+===+", "| 1 | 2 |", "+---+---+"))
+	expect_equal(out$kind, "table-md")
+})
+
+test_that("fig-alt counts as alt text for a Markdown image", {
+	expect_equal(nrow(accessibility_scan('![](p.png){fig-alt="Costs rising from 2019 to 2024"}')), 0)
+	expect_equal(nrow(accessibility_scan('![](p.png){fig-alt="Figure 2"}')), 1)
+})
+
+test_that("a caption before or after a table, with Table: or :, counts", {
+	tbl <- c("| a | b |", "|---|---|", "| 1 | 2 |")
+	expect_equal(nrow(accessibility_scan(c(tbl, "", ": Costs by year"))), 0)
+	expect_equal(nrow(accessibility_scan(c("Table: Costs by year", "", tbl))), 0)
+	expect_equal(nrow(accessibility_scan(c(tbl, "", ": Table 1"))), 1)
+})
+
+test_that("tables and images inside code chunks are ignored", {
+	expect_equal(nrow(accessibility_scan(c("```{r}", "x |> f()", "| not a table |", "```"))), 0)
+})
+
+test_that("ggiraph and reactable widgets in HTML need a caption, aria-label or good figure", {
+	bare <- '<div class="girafe html-widget html-fill-item" id="htmlwidget-1" style="width:100%;"></div>'
+	out <- accessibility_scan(bare)
+	expect_equal(out$kind, "ggiraph")
+
+	labelled <- '<div class="girafe html-widget" id="htmlwidget-2" aria-label="Map of rates by ward"></div>'
+	expect_equal(nrow(accessibility_scan(labelled)), 0)
+
+	in_figure <- c(
+		"<figure>",
+		'<div class="girafe html-widget" id="htmlwidget-3"></div>',
+		"<figcaption>Rates by ward, 2024</figcaption>",
+		"</figure>"
+	)
+	expect_equal(nrow(accessibility_scan(in_figure)), 0)
+
+	react <- '<div class="reactable html-widget" id="htmlwidget-4"></div>'
+	expect_equal(accessibility_scan(react)$kind, "reactable")
+})
+
+test_that("widget chunks in source need a descriptive caption option", {
+	no_cap <- c("```{r map}", "girafe(ggobj = p)", "```")
+	expect_equal(accessibility_scan(no_cap)$kind, "ggiraph-chunk")
+
+	yaml_cap <- c("```{r map}", "#| fig-cap: \"Rates by ward, 2024\"", "girafe(ggobj = p)", "```")
+	expect_equal(nrow(accessibility_scan(yaml_cap)), 0)
+
+	header_cap <- c("```{r tbl, tbl.cap=\"Costs by year and service\"}", "reactable(df)", "```")
+	expect_equal(nrow(accessibility_scan(header_cap)), 0)
+
+	generic <- c("```{r tbl, tbl.cap=\"Table 1\"}", "reactable(df)", "```")
+	expect_equal(accessibility_scan(generic)$kind, "reactable-chunk")
+
+	other <- c("```{r}", "plot(1)", "```")
+	expect_equal(nrow(accessibility_scan(other)), 0)
+})

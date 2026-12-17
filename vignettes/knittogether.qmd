@@ -24,7 +24,7 @@ This article follows one report from the first Word draft to the finished output
 
 **Marker.** When knittogether fills a placeholder, it leaves a small styled tag with the placeholder's name next to the output. That's how it finds the output again next time. You control markers with `marker_mode`.
 
-**Draft block.** While the report is still a draft, each piece of R output is wrapped between `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END`. The writer edits around these lines. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
+**Draft block.** While the report is still a draft, each piece of R output is wrapped between `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END`. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around these markers. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
 
 ## The first pass
 
@@ -88,11 +88,28 @@ content <- placeholder_map(specs = list(plot, total))
 
 `output_mode` decides how the content goes in:
 
-- `"inline"` puts a value inside a sentence, as inline R code.
+- `"inline"` puts a value inside a sentence, heading or table cell, as inline R code.
 - `"chunk"` puts a code chunk on its own line, for plots, tables or anything longer.
 - `"asis"` pastes in text exactly as you give it.
 
 The code in `content` isn't run yet. It's written into the Markdown and runs when Quarto renders the document.
+
+#### Where each kind of placeholder can go
+
+An **inline** placeholder can go anywhere text can: in a sentence, a heading or a table cell. Its code is written on one line, so a `{ }` block becomes `{ a; b }`. If the code can't be written on one line, or contains a backtick (as in ``df$`my column` ``), `define_content()` stops with an error. Keep inline content short: work out the value beforehand, for example in a setup chunk, and pass just the name:
+
+```{r}
+n_cars <- nrow(mtcars)
+total <- define_content(placeholder_id = "total", output_mode = "inline", content = n_cars)
+```
+
+A **chunk** placeholder must be on a line of its own, with nothing else on that line. knitr only runs a chunk that starts on a line of its own, so a chunk placeholder inside a sentence, heading or table cell would leave raw code in the report. `replace_placeholders()` warns when this happens and names the line. Moving the chunk automatically would split the writer's sentence, or break the heading or table, so fix it in the Word document instead: ask the writer to put chunk placeholders in their own paragraph.
+
+`check_markers()` finds these before you fill anything, if you give it your content:
+
+```{r}
+check_markers("draft.md", code_content = content)
+```
 
 `description` is optional but worth adding. It goes into the validation log (see step 4), which makes it much easier to check the right output has landed in the right place.
 
@@ -226,6 +243,7 @@ check_markers("draft.md")
 | `end-without-start` | Leave the stray line in the text | Delete it, or add the missing `DRAFT_CONTENT_START` |
 | `nested-start` | Treat both blocks as one and keep only the first placeholder | Add the `DRAFT_CONTENT_END` that belongs to the first block |
 | `no-placeholder` | Remove the block with nothing to fill it again | Replace the block with its placeholder, for example `placeholder_plot` |
+| `chunk-not-alone` (only with `code_content`) | Fill it with a chunk that won't run | Put the placeholder in a paragraph of its own |
 
 You can make the fix in the Markdown, or in Word before converting again. Running `check_markers()` before every `clear_draft` costs nothing and stops output from quietly disappearing.
 

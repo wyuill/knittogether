@@ -4,7 +4,11 @@
 \alias{hide_markers_css}
 \title{CSS that hides placeholder markers in HTML}
 \usage{
-hide_markers_css()
+hide_markers_css(style = "PlaceholderMarker")
+}
+\arguments{
+\item{style}{The marker style or styles to hide. Defaults to \code{"PlaceholderMarker"}, the default
+\code{placeholder_style_hidden} in \code{\link[=replace_placeholders]{replace_placeholders()}}. If you set your own style name there, pass it here too.}
 }
 \value{
 A CSS rule, as a string.
@@ -16,6 +20,7 @@ style the Hidden font setting instead (see \code{vignette("office-styling")}).
 }
 \examples{
 hide_markers_css()
+hide_markers_css(c("PlaceholderMarker", "MyMarkerStyle"))
 }
 \seealso{
 Other output format:

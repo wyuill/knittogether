@@ -6,12 +6,19 @@
 * `clean_markdown()` no longer has a default for `markdown_file`.
 * Errors are now raised with `cli::cli_abort()` and have the class `knittogether_error`. Their wording has changed, so code that matches error messages may need updating.
 * The validation log hashes content differently, so the first run after upgrading marks every placeholder as changed.
+* In draft mode, an inline value's draft block is now written on one line (`DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`) instead of four. Chunk blocks are unchanged. Drafts made with earlier versions can still be cleared and stripped.
+* `define_content(output_mode = "inline")` errors on content that can't be written as one line of inline code, or that contains a backtick.
+* `accessibility_scan()` now returns its results visibly, so they print at the console.
 
 ## New features
 * `convert_markdown()` gains `track_changes`. `"accept"` (the default, as before) applies every tracked change, `"reject"` undoes them, and `"all"` keeps changes and comments for review as CriticMarkup (`{++added++}`, `{--deleted--}`, `{==text==}{>>Author: comment<<}`). `clean_markdown()` gains `criticmarkup = "accept"` or `"reject"` to resolve them before rendering. The approach and Lua filter are adapted from the [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
 * New `check_markers()` reports draft blocks that `clean_markdown(clear_draft = TRUE)` can't restore: a start with no end, an end with no start, a nested start, or a block with no placeholder.
 * New `diff_drafts()` shows what the writer changed between two drafts, with draft blocks reduced to their placeholders so R output doesn't show as a change. It needs the diffobj package and is inspired by `redoc::redoc_diff()`.
 * The package now needs R >= 4.1.0 rather than 4.4.0, and no longer imports dplyr or magrittr.
+* `replace_placeholders()` warns when a chunk placeholder shares its line with other text, for example inside a sentence, heading or table cell, because knitr wouldn't run the chunk. The warning names each line. `check_markers(code_content =)` reports the same problem before you fill anything.
+* `accessibility_scan()` checks ggiraph widgets as well as reactable, in rendered HTML (a caption, `aria-label` or captioned figure) and in Markdown or Quarto source (a `fig-cap`, `fig-alt` or `tbl-cap` chunk option on chunks that call `girafe()` or `reactable()`).
+* `hide_markers_css()` gains `style`, for when you've given the hidden marker style your own name.
+* `is_pdf()`, and so `output_type()`, recognise PDF made with Typst.
 
 ## Bug fixes
 * `convert_markdown()` works when file or folder names contain spaces. Paths are now quoted for Pandoc.
@@ -24,10 +31,16 @@
 * `define_content()` errors on a `placeholder_id` that could never be matched, such as one containing `-` or a space. `placeholder_map()` errors on partly named `scalars`.
 * `as_child` chunks respect `overwrite = FALSE`.
 * `convert_markdown(verbose = TRUE)` reports where images were saved. It previously always printed an empty path.
+* Chunk options with several values or with quotes, such as `fig.dim = c(6, 4)` or `fig.cap = 'He said "hi"'`, are written as valid R. They previously produced a chunk header knitr couldn't read.
+* Inline content with several statements, such as `{ a <- nrow(mtcars); a * 2 }`, is written as valid one-line R. Statements were previously run together, giving a syntax error at render time.
+* In draft mode, an inline placeholder in a heading or table cell no longer breaks it.
+* `run_workflow(overwrite = FALSE)` works. It checks before starting that none of the files it will write exist, rather than stopping at the second step on the file the first step had just written.
+* `accessibility_scan()` no longer reports list items starting with `+` as tables, accepts `fig-alt` as alt text, accepts a `Table:` or `:` caption before or after a table, and ignores lines in code chunks.
+* `clean_markdown(pptx_section_offset = TRUE)` is faster on long documents.
 
 ## Documentation
 * DESCRIPTION has a fuller description, the GitHub URL and `BugReports`. All links point to `wyuill/knittogether`.
-* The getting-started vignette covers tracked changes, `diff_drafts()`, what to do when markers go missing, and how knittogether compares with redoc. The README gains a "Related approaches" section.
+* The getting-started vignette covers tracked changes, `diff_drafts()`, what to do when markers go missing, where each kind of placeholder can go, and how knittogether compares with redoc. The README gains a "Related approaches" section.
 * `split_markdown()` help is rewritten in plain language. `accessibility_scan()`, `check_markers()` and `diff_drafts()` are grouped as checking functions.
 
 # knittogether 0.1.5.2

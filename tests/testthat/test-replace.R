@@ -241,7 +241,15 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 	tmp <- tempfile(fileext = ".md")
 
 	writeLines(
-		c("Value: placeholder_total", "Inline: placeholder_inline", "Chunk: placeholder_plot", "Asis: placeholder_raw"),
+		c(
+			"Value: placeholder_total",
+			"Inline: placeholder_inline",
+			"Chunk:",
+			"",
+			"placeholder_plot",
+			"",
+			"Asis: placeholder_raw"
+		),
 		tmp
 	)
 
@@ -342,7 +350,7 @@ test_that("replace_placeholders() inserts backslashes in content literally", {
 
 test_that("a chunk used more than once gets a distinct label for each copy", {
 	tmp <- tempfile(fileext = ".md")
-	writeLines(c("first placeholder_plot", "second placeholder_plot"), tmp)
+	writeLines(c("first", "", "placeholder_plot", "", "second", "", "placeholder_plot"), tmp)
 	spec <- define_content(
 		"plot",
 		"plot",
@@ -364,7 +372,7 @@ test_that("a chunk used more than once gets a distinct label for each copy", {
 
 test_that("a chunk used once keeps its plain label", {
 	tmp <- tempfile(fileext = ".md")
-	writeLines("only placeholder_plot", tmp)
+	writeLines(c("only", "", "placeholder_plot"), tmp)
 	spec <- define_content(
 		"plot",
 		"plot",
@@ -466,4 +474,146 @@ test_that("as_child respects overwrite = FALSE", {
 		class = "knittogether_error"
 	)
 	expect_equal(readLines(file.path(tmp, "child_kid.qmd")), "existing")
+})
+
+# Chunk options and inline code ----
+
+test_that("chunk options with several values or quotes are written as valid R", {
+	header <- .chunk_header("plot", list(fig.dim = c(6, 4), fig.cap = 'He said "hi"', echo = FALSE, fig.width = 7))
+	expect_identical(header, '{r plot, fig.dim=c(6, 4), fig.cap="He said \\"hi\\"", echo=FALSE, fig.width=7}')
+	# knitr can read the options back
+	opts <- eval(parse(text = paste0("list(", sub("^\\{r plot, (.*)\\}$", "\\1", header), ")")))
+	expect_equal(opts$fig.dim, c(6, 4))
+	expect_equal(opts$fig.cap, 'He said "hi"')
+})
+
+test_that(".flatten_expr() puts any expression on one line that R can still read", {
+	cases <- list(
+		quote({
+			a <- nrow(mtcars)
+			a * 2
+		}),
+		quote(
+			if (nrow(mtcars) > 10) {
+				x <- "many"
+				toupper(x)
+			} else {
+				"few"
+			}
+		),
+		quote(sapply(1:3, function(i) {
+			j <- i^2
+			j + 1
+		})),
+		quote(mtcars[, 1][1:2]),
+		quote(paste("line one\nline two", strrep("x", 600)))
+	)
+	for (e in cases) {
+		one <- .flatten_expr(e)
+		expect_false(grepl("\n", one, fixed = TRUE))
+		expect_identical(eval(parse(text = one)[[1]]), eval(e))
+	}
+})
+
+test_that("multi-statement inline content becomes valid one-line inline code", {
+	spec <- define_content(placeholder_id = "n", output_mode = "inline", content = {
+		a <- nrow(mtcars)
+		a * 2
+	})
+	expect_identical(.format_inline_expr(spec$content_expr), "`r { a <- nrow(mtcars); a * 2 }`")
+})
+
+test_that("define_content() rejects inline content with a backtick", {
+	expect_error(
+		define_content(placeholder_id = "x", output_mode = "inline", content = mtcars$`mpg`[1] + df$`my col`),
+		"backtick",
+		class = "knittogether_error"
+	)
+	# Chunks can contain backticks
+	expect_s3_class(define_content(placeholder_id = "x", output_mode = "chunk", content = df$`my col`), "content_spec")
+})
+
+# Draft blocks ----
+
+test_that("inline draft blocks are one line, so headings and table cells survive", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c("# Total: placeholder_total", "", "| Area | Count |", "|---|---|", "| Camden | placeholder_total |"),
+		tmp
+	)
+
+	out <- replace_placeholders(tmp, code_content = placeholder_map(scalars = list(total = 5)))
+	expect_length(out, 5)
+	expect_identical(
+		out[1],
+		'# Total: DRAFT_CONTENT_START [placeholder_total]{custom-style="PlaceholderMarker"} 5 DRAFT_CONTENT_END'
+	)
+	expect_identical(
+		out[5],
+		'| Camden | DRAFT_CONTENT_START [placeholder_total]{custom-style="PlaceholderMarker"} 5 DRAFT_CONTENT_END |'
+	)
+
+	# clear_draft turns them back into placeholders
+	expect_identical(
+		clean_markdown(tmp, clear_draft = TRUE)[c(1, 5)],
+		c("# Total: placeholder_total", "| Camden | placeholder_total |")
+	)
+})
+
+test_that("draft_mode = FALSE strips one-line and multi-line draft blocks", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Total placeholder_total here.", "", "placeholder_plot"), tmp)
+	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+	map <- placeholder_map(specs = list(spec), scalars = list(total = 5))
+
+	replace_placeholders(tmp, code_content = map)
+	out <- replace_placeholders(
+		tmp,
+		code_content = placeholder_map(specs = list(spec), scalars = list(total = 6)),
+		draft_mode = FALSE,
+		marker_mode = "off"
+	)
+	txt <- paste(out, collapse = "\n")
+	expect_false(grepl("DRAFT_CONTENT", txt, fixed = TRUE))
+	expect_match(txt, "Total 6 here.", fixed = TRUE)
+	expect_match(txt, "```{r plot}", fixed = TRUE)
+})
+
+test_that("a chunk placeholder that shares its line warns, naming the line and where it is", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(
+		c(
+			"See placeholder_plot below.",
+			"",
+			"# Heading placeholder_plot",
+			"",
+			"| a | placeholder_plot |",
+			"",
+			"placeholder_plot"
+		),
+		tmp
+	)
+	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+
+	w <- tryCatch(
+		replace_placeholders(
+			tmp,
+			code_content = placeholder_map(specs = list(spec)),
+			output_file = tempfile(fileext = ".md")
+		),
+		knittogether_chunk_placement = function(w) w
+	)
+	expect_s3_class(w, "knittogether_chunk_placement")
+	msg <- conditionMessage(w)
+	expect_match(msg, "line 1 (text)", fixed = TRUE)
+	expect_match(msg, "line 3 (heading)", fixed = TRUE)
+	expect_match(msg, "line 5 (table)", fixed = TRUE)
+	expect_false(grepl("line 7", msg, fixed = TRUE))
+})
+
+test_that("a chunk placeholder on its own line doesn't warn", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Some text.", "", "  placeholder_plot  ", "", "More text."), tmp)
+	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+	expect_no_warning(replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec))))
 })

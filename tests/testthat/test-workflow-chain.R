@@ -105,3 +105,21 @@ test_that("run_workflow() overwrites the markdown in place when no output_file i
 	expect_identical(out, "Total: 42")
 	expect_identical(readLines(raw), "Total: 42")
 })
+
+test_that("run_workflow(overwrite = FALSE) runs when its files don't exist yet, and stops when they do", {
+	skip_if_not(pandoc::pandoc_available())
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+	writeLines("Total placeholder_total", "in.md")
+	pandoc::pandoc_run(c("in.md", "-o", "draft.docx"))
+	map <- placeholder_map(scalars = list(total = 1))
+
+	out <- run_workflow(input_file = "draft.docx", markdown_file = "out.md", overwrite = FALSE, code_content = map)
+	expect_match(paste(out, collapse = " "), "DRAFT_CONTENT_START", fixed = TRUE)
+
+	expect_error(
+		run_workflow(input_file = "draft.docx", markdown_file = "out.md", overwrite = FALSE, code_content = map),
+		"already exists",
+		class = "knittogether_error"
+	)
+})

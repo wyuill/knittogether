@@ -140,20 +140,16 @@ clean_markdown <- function(
 	# PowerPoint section headers
 	if (isTRUE(pptx_section_offset)) {
 		is_heading <- .is_heading_line(text)
+		# Changing a heading's level doesn't change which lines are empty, so this is worked out once
+		non_empty <- which(trimws(text) != "")
 
-		for (k in seq_along(text)) {
-			if (!is_heading[k]) {
-				next
-			}
-
-			non_empty <- which(trimws(text) != "")
+		for (k in which(is_heading)) {
 			j <- non_empty[non_empty > k][1]
 
 			has_body <- !(is.na(j) || is_heading[j])
 
 			if (has_body) {
-				m <- regexpr("^(#+)\\s", text[k], perl = TRUE)
-				n_hash <- attr(m, "match.length") - 1L
+				n_hash <- attr(regexpr("^#+", text[k]), "match.length")
 				new_level <- min(n_hash + 1L, 6L)
 				new_marks <- paste0(rep("#", new_level), collapse = "")
 				text[k] <- sub("^#+", new_marks, text[k])

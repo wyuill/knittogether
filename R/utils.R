@@ -5,13 +5,24 @@
 #' (`marker_mode = "hidden"`). Add it to an HTML document's styles. In Word, give the `PlaceholderMarker` character
 #' style the Hidden font setting instead (see `vignette("office-styling")`).
 #'
+#' @param style The marker style or styles to hide. Defaults to `"PlaceholderMarker"`, the default
+#'   `placeholder_style_hidden` in [replace_placeholders()]. If you set your own style name there, pass it here too.
+#'
 #' @return A CSS rule, as a string.
 #' @examples
 #' hide_markers_css()
+#' hide_markers_css(c("PlaceholderMarker", "MyMarkerStyle"))
 #' @family output format
 #' @export
-hide_markers_css <- function() {
-	'span[data-custom-style="PlaceholderMarker"] { display: none !important; }'
+hide_markers_css <- function(style = "PlaceholderMarker") {
+	if (!is.character(style) || !length(style) || any(!nzchar(style)) || any(grepl("[\"\\\\]", style))) {
+		cli::cli_abort(
+			"{.arg style} must be one or more style names, without quotes or backslashes.",
+			class = "knittogether_error"
+		)
+	}
+	selectors <- sprintf('span[data-custom-style="%s"]', style)
+	paste0(paste(selectors, collapse = ", "), " { display: none !important; }")
 }
 
 #' @rdname is_html
@@ -29,14 +40,16 @@ is_docx <- function() {
 #' @rdname is_html
 #' @export
 is_pdf <- function() {
-	knitr::is_latex_output()
+	# PDF via LaTeX, or via Typst in Quarto
+	knitr::is_latex_output() || isTRUE(.pandoc_to("typst"))
 }
 
 #' Check the format being rendered
 #'
 #' @description
 #' Use these in a Quarto or R Markdown document to do something only for one output format, for example to add
-#' slide breaks only in PowerPoint. Outside a render, they all return `FALSE`.
+#' slide breaks only in PowerPoint. Outside a render, they all return `FALSE`. `is_pdf()` is `TRUE` for PDF made with
+#' LaTeX or with Typst.
 #'
 #' @return `TRUE` if the document is being rendered to that format, otherwise `FALSE`.
 #' @examples
