@@ -131,7 +131,8 @@ split_markdown <- function(
 		)
 	})
 
-	# Content before the first split point, such as YAML front matter, belongs to no section
+	# Content before the first split point, such as YAML front matter, belongs to no section, so it goes on the landing
+	# page or into a file of its own
 	preamble_lines <- lines[seq_len(split_at[1] - 1L)]
 	preamble_path <- NULL
 	if (has_landing) {
@@ -146,7 +147,7 @@ split_markdown <- function(
 	section_titles <- vapply(if (has_landing) pages[-1] else pages, `[[`, "", "title")
 	slugs <- .unique_slugs(.heading_plain(section_titles))
 	if (length(output_dir) > 1) {
-		# The user has named every page's folder
+		# The user gave a folder for each page
 		if (length(output_dir) != length(pages)) {
 			cli::cli_abort(
 				"{.arg output_dir} has {length(output_dir)} folders but the file has {length(pages)} pages.",
@@ -486,7 +487,7 @@ split_markdown <- function(
 	x <- prefix_paths(x, "\\]\\(<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\)", check_file = TRUE)
 	# Reference definitions: [id]: path (not footnotes)
 	x <- prefix_paths(x, "^ {0,3}\\[(?!\\^)[^]]+\\]:\\s+<?([^\\s>]+)>?", check_file = TRUE)
-	# HTML attributes
+	# HTML src and href attributes
 	x <- prefix_paths(x, "\\b(?:src|href)=\"([^\"]+)\"", check_file = TRUE)
 	lines[prose] <- x
 	lines

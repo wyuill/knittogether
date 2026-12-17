@@ -227,7 +227,7 @@ clean_markdown <- function(
 	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), ".*?", .regex_escape(draft_mode_suffix))
 	txt <- .replace_matches(txt, block_pattern, function(block) {
 		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
-		# The first placeholder is the marker, as replace_placeholders() writes it first
+		# The marker is the first placeholder in a block, because replace_placeholders() writes it first
 		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
 		if (length(placeholder)) placeholder else ""
 	})

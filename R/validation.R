@@ -147,8 +147,8 @@ validation_report <- function(
 	}
 	stages <- lapply(files, read)
 
-	# Step 3: the code for each placeholder. To say whose code changed since the last report, the code hashes it saved
-	# are needed: from the report about to be added to here, or else the one in the previous round's folder.
+	# Step 3: the code for each placeholder, and whether it changed since the last report. The last report is the CSV
+	# about to be added to, or failing that the one in the previous round's folder.
 	csv_path <- if (!is.null(output_dir) && !is.null(csv_file)) file.path(output_dir, basename(csv_file))
 	previous_csv <- if (!is.null(files$previous)) file.path(dirname(files$previous), basename(csv_file %||% "report.csv"))
 	code <- .code_table(code_content, previous_reports = c(csv_path, previous_csv))
@@ -207,7 +207,7 @@ validation_report <- function(
 		return(NULL)
 	}
 
-	# No Markdown yet, so convert the Word or PowerPoint render
+	# No Markdown yet, so convert the rendered Word or PowerPoint file
 	office <- file.path(dir, paste0(name, c(".docx", ".pptx")))
 	office <- office[file.exists(office)]
 	if (!length(office)) {
@@ -252,7 +252,7 @@ validation_report <- function(
 	empty <- data.frame(id = character(), description = character(), code = character(), code_hash = character())
 	code <- do.call(rbind, c(list(empty), rows))
 
-	# The CSV report keeps a row for every run. Only the latest run's hashes are what the code is compared with.
+	# The CSV report keeps a row for every run, so only the latest run's hashes are compared with the code now
 	last_hashes <- character()
 	for (path in Filter(file.exists, previous_reports)) {
 		log <- tryCatch(utils::read.csv(path, colClasses = "character"), error = function(e) NULL)
@@ -593,8 +593,8 @@ validation_report <- function(
 	after_then <- occ$get("previous", "context_after")
 	before_now <- occ$get("returned", "context_before")
 	after_now <- occ$get("returned", "context_after")
-	# It has moved when the word right next to it changed on both sides. Text edited on one side only isn't counted as
-	# a move: the report shows the new text around it, without a warning. A side with no text in either version (the
+	# A placeholder counts as moved when the word right next to it changed on both sides. Text edited on one side only
+	# isn't a move: the report shows the new text around it, without a warning. A side with no text in either version (the
 	# start or end of the document) hasn't changed.
 	adjacent <- .adjacent_match(before_then, after_then, before_now, after_now, k = 1L)
 	same_before <- adjacent$before > 0L || (!length(.words(before_then)) && !length(.words(before_now)))
