@@ -94,6 +94,7 @@ split_markdown <- function(
 ) {
 	qmd <- match.arg(qmd)
 	landing <- match.arg(landing)
+	has_landing <- landing == "first"
 
 	.check_file(markdown_file)
 	if (!is.null(setup)) {
@@ -112,21 +113,53 @@ split_markdown <- function(
 		)
 	}
 
-	# Step 2: one page per section. Content before the first split point (for example YAML front matter) is part of
-	# no section, so it goes on the landing page, or into a file of its own when there's no landing page.
-	preamble_lines <- lines[seq_len(split_at[1] - 1L)]
-	pages <- .section_pages(lines, split_at, qmd)
-	pages <- .add_landing_page(pages, landing, preamble_lines, qmd)
-	has_landing <- landing != "none"
+	# Step 2: one page per section. Each page remembers the lines of the document it covers (`from`, `to`) and the
+	# line of its heading (`top_line`). Links to an anchor are later pointed at the page that holds the anchor's line,
+	# and at the page itself, with no #fragment, when the anchor is the heading that became its title.
+	ends <- c(split_at[-1] - 1L, length(lines))
+	pages <- lapply(seq_along(split_at), function(i) {
+		start <- split_at[i]
+		list(
+			title = .heading_text(lines[start]),
+			# The heading becomes the page's YAML title, so it's dropped from the body to avoid showing it twice. With
+			# qmd = "none" there's no YAML, so it stays.
+			body = if (qmd == "none") lines[start:ends[i]] else lines[.seq2(start + 1L, ends[i])],
+			from = start,
+			to = ends[i],
+			top_line = start,
+			yaml = NULL
+		)
+	})
 
-	# Step 3: where each page goes. Folders are named after headings; the landing page lives in output_dir itself, so
+	# Content before the first split point, such as YAML front matter, belongs to no section
+	preamble_lines <- lines[seq_len(split_at[1] - 1L)]
+	preamble_path <- NULL
+	if (has_landing) {
+		pages[[1]] <- .landing_page(pages[[1]], preamble_lines, qmd)
+	} else if (any(nzchar(trimws(preamble_lines)))) {
+		# With no landing page to put it on, the preamble is kept beside the input, as it may hold the writer's text
+		preamble_path <- file.path(source_dir, "split_preamble.md")
+	}
+
+	# Step 3: where each page goes. Folders are named after headings. The landing page goes in output_dir itself, so
 	# it needs no folder name.
-	slugs <- .unique_slugs(vapply(if (has_landing) pages[-1] else pages, `[[`, "", "slug_from"))
-	page_dirs <- .page_dirs(output_dir, slugs, has_landing, length(pages))
+	section_titles <- vapply(if (has_landing) pages[-1] else pages, `[[`, "", "title")
+	slugs <- .unique_slugs(.heading_plain(section_titles))
+	if (length(output_dir) > 1) {
+		# The user has named every page's folder
+		if (length(output_dir) != length(pages)) {
+			cli::cli_abort(
+				"{.arg output_dir} has {length(output_dir)} folders but the file has {length(pages)} pages.",
+				class = "knittogether_error"
+			)
+		}
+		page_dirs <- output_dir
+	} else {
+		section_dirs <- if (is.null(output_dir)) slugs else file.path(output_dir, slugs)
+		page_dirs <- if (has_landing) c(output_dir %||% ".", section_dirs) else section_dirs
+	}
 	page_files <- file.path(page_dirs, if (qmd == "embed") "index.qmd" else "output.md")
 	qmd_files <- if (qmd == "separate") file.path(page_dirs, "index.qmd") else character()
-	# The preamble may hold the writer's text, so with no landing page to put it on it's kept beside the input
-	preamble_path <- if (!has_landing && any(nzchar(trimws(preamble_lines)))) file.path(source_dir, "split_preamble.md")
 
 	# Check every file before writing any, so a stop doesn't leave half a site
 	for (path in c(preamble_path, page_files, qmd_files)) {
@@ -140,11 +173,7 @@ split_markdown <- function(
 	# user arranges the files themselves, so they're left as they were.
 	if (qmd != "none") {
 		bodies <- lapply(seq_along(bodies), function(i) {
-			.rewrite_relative_paths(
-				bodies[[i]],
-				prefix = .relative_path(page_dirs[i], source_dir),
-				source_dir = source_dir
-			)
+			.rewrite_relative_paths(bodies[[i]], prefix = .relative_path(page_dirs[i], source_dir), source_dir)
 		})
 		bodies <- .rewrite_page_links(bodies, lines, pages, page_dirs)
 	}
@@ -154,7 +183,17 @@ split_markdown <- function(
 		writeLines(preamble_lines, preamble_path)
 		cli::cli_inform("Content before the first split point was saved to {.file {preamble_path}} rather than dropped.")
 	}
-	.write_pages(pages, bodies, page_dirs, page_files, qmd_files, qmd, setup)
+	for (i in seq_along(pages)) {
+		dir.create(page_dirs[i], recursive = TRUE, showWarnings = FALSE)
+		if (qmd == "embed") {
+			writeLines(c(.page_header(pages[[i]], i, setup, page_dirs[i]), bodies[[i]]), page_files[i])
+			next
+		}
+		writeLines(bodies[[i]], page_files[i])
+		if (qmd == "separate") {
+			writeLines(c(.page_header(pages[[i]], i, setup, page_dirs[i]), "{{< include output.md >}}"), qmd_files[i])
+		}
+	}
 
 	# A renamed or removed heading leaves its old folder behind, still listed in the site's navigation. The manifest
 	# records the folders made, so the next run can remove ones it no longer makes. It's only kept for one output
@@ -168,138 +207,58 @@ split_markdown <- function(
 
 # Helpers: pages ----
 
-#' One page for each section between split points (internal)
+#' Put the text before the first heading on the landing page (internal)
 #'
-#' Each page records the lines of the original document it covers (`from`, `to`) and the line of the heading that
-#' became its title (`top_line`), so that links to anchors can later be pointed at the right page, and at the page
-#' itself rather than a `#fragment` when the anchor is its title.
+#' The first section becomes the landing page, so the preamble (YAML front matter and any text before the first
+#' split point) goes at the top of it.
 #'
+#' @param page The first section's page.
+#' @param preamble_lines The lines before the first split point.
+#' @param qmd As in `split_markdown()`.
+#' @return `page`, with the preamble added.
 #' @keywords internal
 #' @noRd
-.section_pages <- function(lines, split_at, qmd) {
-	ends <- c(split_at[-1] - 1L, length(lines))
-	lapply(seq_along(split_at), function(i) {
-		start <- split_at[i]
-		title <- .heading_text(lines[start])
-		list(
-			title = title,
-			slug_from = .heading_plain(title),
-			# The heading becomes the page's YAML title, so it's dropped from the body to avoid showing it twice.
-			# With qmd = "none" there's no YAML, so it stays.
-			body = if (qmd == "none") lines[start:ends[i]] else lines[.seq2(start + 1L, ends[i])],
-			from = start,
-			to = ends[i],
-			top_line = start,
-			yaml = NULL
-		)
-	})
-}
-
-#' Make the first section the landing page (internal)
-#'
-#' @keywords internal
-#' @noRd
-.add_landing_page <- function(pages, landing, preamble_lines, qmd) {
-	if (identical(landing, "none")) {
-		return(pages)
-	}
-	front <- .split_front_matter(preamble_lines)
-	# split_markdown() writes its own title and order for every page. YAML doesn't allow a key twice, so the
-	# document's own are dropped
-	extra_yaml <- .yaml_without(front$yaml, c("title", "order"))
-
-	first <- pages[[1]]
-	first$title <- .yaml_title(front$yaml) %||% first$title
-	first$body <- if (qmd == "none") {
-		c(preamble_lines, first$body)
+.landing_page <- function(page, preamble_lines, qmd) {
+	# The line that closes the YAML front matter, or 0 when there is none
+	front_end <- max(0L, .front_matter_end(preamble_lines), na.rm = TRUE)
+	yaml <- preamble_lines[.seq2(2L, front_end - 1L)]
+	# The document's YAML title is the report's title, so it wins over the section heading
+	page$title <- .yaml_title(yaml) %||% page$title
+	# split_markdown() writes its own title and order for every page, and YAML doesn't allow a key twice
+	page$yaml <- yaml[!grepl("^(title|order):", yaml)]
+	page$from <- 1L
+	# With qmd = "none" there's no Quarto file to take the YAML, so the preamble is kept as it was
+	page$body <- if (qmd == "none") {
+		c(preamble_lines, page$body)
 	} else {
-		.join_blocks(.trim_blank(front$body), .trim_blank(first$body))
+		.join_blocks(.trim_blank(preamble_lines[seq_along(preamble_lines) > front_end]), .trim_blank(page$body))
 	}
-	first$from <- 1L
-	first$yaml <- extra_yaml
-	pages[[1]] <- first
-	pages
+	page
 }
 
-#' The folder for each page (internal)
+#' The lines at the top of a page's Quarto file: its YAML, then the setup (internal)
 #'
+#' @param page One page from `split_markdown()`, with its `title` and any extra `yaml` lines.
+#' @param order The page's position, which Quarto's automatic side navigation follows.
+#' @param setup The `setup` file, or `NULL`.
+#' @param page_dir The page's folder, which the path to `setup` is written from.
 #' @keywords internal
 #' @noRd
-.page_dirs <- function(output_dir, slugs, has_landing, n_pages) {
-	if (length(output_dir) > 1) {
-		if (length(output_dir) != n_pages) {
-			cli::cli_abort(
-				"{.arg output_dir} has {length(output_dir)} folders but the file has {n_pages} pages.",
-				class = "knittogether_error",
-				call = rlang::caller_env()
-			)
-		}
-		return(output_dir)
+.page_header <- function(page, order, setup, page_dir) {
+	# The title is quoted so a `"` or `\` in a heading can't break the YAML. `order` keeps the side navigation in
+	# document order rather than alphabetical.
+	title <- paste0("\"", gsub("([\"\\\\])", "\\\\\\1", page$title), "\"")
+	yaml <- c("---", paste0("title: ", title), paste0("order: ", order), page$yaml, "---", "")
+	if (is.null(setup)) {
+		return(yaml)
 	}
-	sub_dirs <- if (is.null(output_dir)) slugs else file.path(output_dir, slugs)
-	if (has_landing) c(output_dir %||% ".", sub_dirs) else sub_dirs
-}
-
-#' Point links to headings and bookmarks at the page they ended up on (internal)
-#'
-#' @return `bodies`, with links rewritten.
-#' @keywords internal
-#' @noRd
-.rewrite_page_links <- function(bodies, lines, pages, page_dirs) {
-	anchors <- .document_anchors(lines)
-	anchors$page <- .page_of_line(anchors$line, pages)
-	# A link to the heading that became a page's title should open that page. The heading itself is now in the YAML,
-	# so a #fragment pointing at it would lead nowhere
-	anchors$top <- vapply(
-		seq_len(nrow(anchors)),
-		function(k) {
-			page <- anchors$page[k]
-			!is.na(page) && identical(anchors$line[k], pages[[page]]$top_line)
-		},
-		logical(1)
-	)
-	# Pandoc links to the first of two identical ids, so the later ones can't be reached
-	anchors <- anchors[!is.na(anchors$page) & !duplicated(anchors$id), , drop = FALSE]
-
-	rewritten <- lapply(seq_along(bodies), function(i) .rewrite_anchor_links(bodies[[i]], i, anchors, page_dirs))
-	unresolved <- unique(unlist(lapply(rewritten, `[[`, "unresolved")))
-	if (length(unresolved)) {
-		cli::cli_inform(c(
-			"i" = "{length(unresolved)} link{?s} point{?s/} to an anchor that isn't in the document, so {?it was/they were} left as {?it is/they are}: {.val {paste0('#', unresolved)}}."
-		))
+	# Quarto renders each page in its own R session, so every page needs the setup, not just the first
+	setup_path <- .path_from(page_dir, setup)
+	if (tolower(tools::file_ext(setup)) == "r") {
+		c(yaml, "```{r knittogether-setup}", "#| include: false", paste0("source(", deparse(setup_path), ")"), "```", "")
+	} else {
+		c(yaml, paste0("{{< include ", setup_path, " >}}"), "")
 	}
-	lapply(rewritten, `[[`, "lines")
-}
-
-#' Write each page's Markdown and, if asked, its Quarto file (internal)
-#'
-#' @keywords internal
-#' @noRd
-.write_pages <- function(pages, bodies, page_dirs, page_files, qmd_files, qmd, setup) {
-	for (i in seq_along(pages)) {
-		dir.create(page_dirs[i], recursive = TRUE, showWarnings = FALSE)
-		# `order` keeps Quarto's automatic side navigation in document order rather than alphabetical
-		yaml <- c(
-			"---",
-			paste0("title: ", .yaml_string(pages[[i]]$title)),
-			paste0("order: ", i),
-			pages[[i]]$yaml,
-			"---",
-			""
-		)
-		# Quarto renders each page in its own R session, so every page needs the setup, not just the first
-		setup_lines <- if (is.null(setup)) character() else c(.setup_lines(setup, page_dirs[i]), "")
-
-		if (qmd == "embed") {
-			writeLines(c(yaml, setup_lines, bodies[[i]]), page_files[i])
-		} else {
-			writeLines(bodies[[i]], page_files[i])
-			if (qmd == "separate") {
-				writeLines(c(yaml, setup_lines, "{{< include output.md >}}"), qmd_files[i])
-			}
-		}
-	}
-	invisible(page_files)
 }
 
 # Helpers: structure ----
@@ -337,19 +296,6 @@ split_markdown <- function(
 	out
 }
 
-#' Separate YAML front matter from the rest (internal)
-#'
-#' @return A list with `yaml` (the lines between the `---` fences, or `NULL`) and `body` (the other lines).
-#' @keywords internal
-#' @noRd
-.split_front_matter <- function(lines) {
-	end <- .front_matter_end(lines)
-	if (is.na(end)) {
-		return(list(yaml = NULL, body = lines))
-	}
-	list(yaml = lines[.seq2(2L, end - 1L)], body = lines[.seq2(end + 1L, length(lines))])
-}
-
 #' The `title` from YAML front matter lines (internal)
 #'
 #' Reads a top-level `title:` written on one line, quoted or not. Returns `NULL` if there is none, or if it is a
@@ -372,20 +318,6 @@ split_markdown <- function(
 		val <- gsub("''", "'", substr(val, 2, nchar(val) - 1), fixed = TRUE)
 	}
 	val
-}
-
-#' YAML front matter lines without some top-level fields (internal)
-#'
-#' Drops the named fields when written on one line. Returns `NULL` for no YAML.
-#' @keywords internal
-#' @noRd
-.yaml_without <- function(yaml, fields) {
-	if (is.null(yaml)) {
-		return(NULL)
-	}
-	drop <- grepl(paste0("^(", paste(fields, collapse = "|"), "):"), yaml)
-	out <- yaml[!drop]
-	if (length(out)) out else NULL
 }
 
 #' A heading's text, without the hashes, attributes or empty bookmark spans (internal)
@@ -442,97 +374,64 @@ split_markdown <- function(
 	out
 }
 
-#' Which page each original line belongs to (internal)
-#' @keywords internal
-#' @noRd
-.page_of_line <- function(line, pages) {
-	from <- vapply(pages, `[[`, integer(1), "from")
-	to <- vapply(pages, `[[`, integer(1), "to")
-	vapply(
-		line,
-		function(l) {
-			hit <- which(from <= l & to >= l)
-			if (length(hit)) hit[1] else NA_integer_
-		},
-		integer(1)
-	)
-}
-
 # Helpers: footnotes ----
 
 #' Move footnote definitions to the pages that refer to them (internal)
 #'
-#' Pandoc writes every footnote definition at the end of the document. Each definition (its first line
-#' `[^id]: ...` and the indented or blank lines after it) is removed from its page and added to the end of every
-#' page that refers to `[^id]`. A definition that no page refers to stays on its own page.
+#' Pandoc writes every footnote definition at the end of the document, which would leave them all on the last page.
+#' Each definition is taken off its page and added to the end of every page that refers to `[^id]`. A definition
+#' that no page refers to stays on its own page.
 #'
 #' @param bodies List of character vectors, one per page.
 #' @return The list with definitions moved.
 #' @keywords internal
 #' @noRd
 .move_footnotes <- function(bodies) {
-	pages <- lapply(bodies, .take_footnotes)
-
-	# The first definition of an id wins, as in Pandoc, and remembers its page in case nothing refers to it
+	definition_pattern <- "^ {0,3}\\[\\^([^]\\s]+)\\]:"
 	definitions <- list()
 	defined_on <- integer()
-	for (page in seq_along(pages)) {
-		new_ids <- setdiff(names(pages[[page]]$definitions), names(definitions))
-		definitions[new_ids] <- pages[[page]]$definitions[new_ids]
-		defined_on[new_ids] <- page
+	references <- vector("list", length(bodies))
+
+	# Step 1: take the definitions off each page, and note which footnotes each page refers to. A definition is its
+	# `[^id]: ...` line and the indented or blank lines after it, which Pandoc writes for a footnote with more than one
+	# paragraph.
+	for (page in seq_along(bodies)) {
+		lines <- bodies[[page]]
+		taken <- logical(length(lines))
+		# A `[^1]:` line inside a code chunk is code that happens to look like a footnote
+		for (start in which(!.code_or_yaml_lines(lines) & grepl(definition_pattern, lines, perl = TRUE))) {
+			end <- start
+			while (end < length(lines) && (!nzchar(trimws(lines[end + 1L])) || grepl("^(    |\t)", lines[end + 1L]))) {
+				end <- end + 1L
+			}
+			id <- sub(paste0(definition_pattern, ".*"), "\\1", lines[start], perl = TRUE)
+			# The first definition of an id wins, as in Pandoc. Its page is kept in case nothing refers to it.
+			if (!taken[start] && is.null(definitions[[id]])) {
+				definitions[[id]] <- .trim_blank(lines[start:end])
+				defined_on[id] <- page
+			}
+			taken[start:end] <- TRUE
+		}
+		bodies[[page]] <- lines[!taken]
+		prose <- bodies[[page]][!.code_or_yaml_lines(bodies[[page]])]
+		found <- unlist(regmatches(prose, gregexpr("\\[\\^([^]\\s]+)\\]", prose, perl = TRUE)))
+		references[[page]] <- unique(gsub("^\\[\\^|\\]$", "", found))
 	}
 	if (!length(definitions)) {
 		return(bodies)
 	}
 
-	referenced_anywhere <- unique(unlist(lapply(pages, `[[`, "references")))
-	lapply(seq_along(pages), function(page) {
+	# Step 2: add each page's footnotes to its end
+	referenced_anywhere <- unique(unlist(references))
+	lapply(seq_along(bodies), function(page) {
 		# A footnote no page refers to stays where it was rather than being lost
 		unreferenced_here <- setdiff(names(defined_on)[defined_on == page], referenced_anywhere)
-		ids <- c(intersect(pages[[page]]$references, names(definitions)), unreferenced_here)
-		body <- pages[[page]]$body
+		ids <- c(intersect(references[[page]], names(definitions)), unreferenced_here)
 		if (!length(ids)) {
-			return(body)
+			return(bodies[[page]])
 		}
-		.join_blocks(.trim_blank(body), do.call(.join_blocks, unname(definitions[ids])))
+		.join_blocks(.trim_blank(bodies[[page]]), do.call(.join_blocks, unname(definitions[ids])))
 	})
-}
-
-#' Take the footnote definitions out of one page (internal)
-#'
-#' A definition is its first line, `[^id]: ...`, and the indented or blank lines after it, which Pandoc writes for a
-#' footnote with more than one paragraph.
-#'
-#' @return A list with `body` (the page without its definitions), `definitions` (a named list of their lines) and
-#'   `references` (the ids the page refers to).
-#' @keywords internal
-#' @noRd
-.take_footnotes <- function(lines) {
-	definition_pattern <- "^ {0,3}\\[\\^([^]\\s]+)\\]:"
-	# A `[^1]:` line inside a code chunk is code that happens to look like a footnote
-	code <- .code_or_yaml_lines(lines)
-	in_definition <- logical(length(lines))
-	definitions <- list()
-	starts <- which(!code & grepl(definition_pattern, lines, perl = TRUE))
-	for (start in starts) {
-		if (in_definition[start]) {
-			next
-		}
-		end <- start
-		while (end < length(lines) && (!nzchar(trimws(lines[end + 1L])) || grepl("^(    |\t)", lines[end + 1L]))) {
-			end <- end + 1L
-		}
-		id <- sub(paste0(definition_pattern, ".*"), "\\1", lines[start], perl = TRUE)
-		if (is.null(definitions[[id]])) {
-			definitions[[id]] <- .trim_blank(lines[start:end])
-		}
-		in_definition[start:end] <- TRUE
-	}
-
-	body <- lines[!in_definition]
-	prose <- body[!.code_or_yaml_lines(body)]
-	found <- unlist(regmatches(prose, gregexpr("\\[\\^([^]\\s]+)\\]", prose, perl = TRUE)))
-	list(body = body, definitions = definitions, references = unique(gsub("^\\[\\^|\\]$", "", found)))
 }
 
 # Helpers: paths ----
@@ -567,9 +466,13 @@ split_markdown <- function(
 			from <- attr(m, "capture.start")[1]
 			to <- from + attr(m, "capture.length")[1] - 1L
 			path <- substr(link, from, to)
-			# Only paths to files that exist beside the source are changed. Anything else might be a web address or a
-			# page the site serves, and adding a prefix would break it
-			if (!.is_relative_path(path) || (check_file && !.local_file_exists(path, source_dir))) {
+			# Absolute paths, paths from the project root, web addresses and #anchors work from any folder already
+			relative <- nzchar(path) && !grepl("^(#|/|\\\\|[A-Za-z]:|[A-Za-z][A-Za-z0-9+.-]*:)", path)
+			# A link or image must also point to a file beside the source. Anything else might be a page the site serves,
+			# and adding a prefix would break it. The file name is read without any #fragment or ?query, and with %20 and
+			# the like decoded.
+			file <- utils::URLdecode(sub("[#?].*$", "", path))
+			if (!relative || (check_file && !(nzchar(file) && file.exists(file.path(source_dir, file))))) {
 				return(link)
 			}
 			paste0(substr(link, 1L, from - 1L), prefix, "/", sub("^\\./", "", path), substr(link, to + 1L, nchar(link)))
@@ -587,26 +490,6 @@ split_markdown <- function(
 	x <- prefix_paths(x, "\\b(?:src|href)=\"([^\"]+)\"", check_file = TRUE)
 	lines[prose] <- x
 	lines
-}
-
-#' Is a link target a relative path? (internal)
-#' @keywords internal
-#' @noRd
-.is_relative_path <- function(path) {
-	nzchar(path) && !grepl("^(#|/|\\\\|[A-Za-z]:|[A-Za-z][A-Za-z0-9+.-]*:)", path)
-}
-
-#' Does a link target point to a file beside the source? (internal)
-#'
-#' Ignores any `#fragment` or `?query`, and decodes `%20` and the like.
-#' @keywords internal
-#' @noRd
-.local_file_exists <- function(path, source_dir) {
-	path <- sub("[#?].*$", "", path)
-	if (!nzchar(path)) {
-		return(FALSE)
-	}
-	file.exists(file.path(source_dir, utils::URLdecode(path)))
 }
 
 #' Relative path from one folder to another (internal)
@@ -646,6 +529,63 @@ split_markdown <- function(
 
 # Helpers: links between pages ----
 
+#' Point links to headings and bookmarks at the page they ended up on (internal)
+#'
+#' @param bodies Each page's lines.
+#' @param lines The original document, where anchors are looked up.
+#' @param pages The pages from `split_markdown()`, with the lines each one covers.
+#' @param page_dirs Each page's folder.
+#' @return `bodies`, with links rewritten.
+#' @keywords internal
+#' @noRd
+.rewrite_page_links <- function(bodies, lines, pages, page_dirs) {
+	anchors <- .document_anchors(lines)
+	from <- vapply(pages, `[[`, integer(1), "from")
+	to <- vapply(pages, `[[`, integer(1), "to")
+	anchors$page <- vapply(anchors$line, function(l) which(from <= l & to >= l)[1], integer(1))
+	# A link to the heading that became a page's title should open that page. The heading itself is now in the YAML,
+	# so a #fragment pointing at it would lead nowhere
+	tops <- vapply(pages, `[[`, integer(1), "top_line")
+	anchors$top <- anchors$line %in% tops
+	# Pandoc links to the first of two identical ids, so the later ones can't be reached
+	anchors <- anchors[!is.na(anchors$page) & !duplicated(anchors$id), , drop = FALSE]
+
+	# ](#id) and ](#id "title"), capturing the id and the title
+	link_pattern <- "\\]\\(#([^)\\s]+)((?:\\s+\"[^\"]*\")?)\\)"
+	unresolved <- character()
+	bodies <- lapply(seq_along(bodies), function(page) {
+		body <- bodies[[page]]
+		# Links inside code chunks are code, not links
+		prose <- !.code_or_yaml_lines(body)
+		body[prose] <- .replace_matches(body[prose], link_pattern, function(link) {
+			id <- sub(link_pattern, "\\1", link, perl = TRUE)
+			hit <- which(anchors$id == id)[1]
+			if (is.na(hit)) {
+				unresolved <<- c(unresolved, id)
+				return(link)
+			}
+			target <- anchors$page[hit]
+			if (target == page) {
+				return(link)
+			}
+			href <- .path_from(page_dirs[page], file.path(page_dirs[target], "index.qmd"))
+			if (!anchors$top[hit]) {
+				href <- paste0(href, "#", id)
+			}
+			paste0("](", href, sub(link_pattern, "\\2", link, perl = TRUE), ")")
+		})
+		body
+	})
+
+	unresolved <- unique(unresolved)
+	if (length(unresolved)) {
+		cli::cli_inform(c(
+			"i" = "{length(unresolved)} link{?s} point{?s/} to an anchor that isn't in the document, so {?it was/they were} left as {?it is/they are}: {.val {paste0('#', unresolved)}}."
+		))
+	}
+	bodies
+}
+
 #' Pandoc's identifier for a heading's plain text, before making it unique (internal)
 #'
 #' Follows Pandoc's `auto_identifiers` rules: lower case; keep letters, digits, `_`, `-` and `.`; words joined by
@@ -658,20 +598,6 @@ split_markdown <- function(
 	x <- stringi::stri_replace_all_regex(stringi::stri_trim_both(x), "\\s+", "-")
 	x <- stringi::stri_replace_first_regex(x, "^[^\\p{L}]+", "")
 	ifelse(nzchar(x), x, "section")
-}
-
-#' Make an identifier unique among those used so far, as Pandoc does (internal)
-#' @keywords internal
-#' @noRd
-.unique_ident <- function(base, used) {
-	if (!base %in% used) {
-		return(base)
-	}
-	k <- 1L
-	while (paste0(base, "-", k) %in% used) {
-		k <- k + 1L
-	}
-	paste0(base, "-", k)
 }
 
 #' Every anchor a Markdown document defines, with its line (internal)
@@ -695,10 +621,16 @@ split_markdown <- function(
 		if (heading[i]) {
 			trailing <- regmatches(lines[i], regexpr("\\{[^{}]*\\}[ \t]*$", lines[i]))
 			explicit <- if (length(trailing)) .attribute_ids(trailing) else character()
-			id <- if (length(explicit)) {
-				explicit[1]
-			} else {
-				.unique_ident(.pandoc_ident(.heading_plain(.heading_text(lines[i]))), used)
+			id <- explicit[1]
+			if (is.na(id)) {
+				# Pandoc makes a repeated heading's id unique by adding -1, -2 and so on
+				base <- .pandoc_ident(.heading_plain(.heading_text(lines[i])))
+				id <- base
+				k <- 0L
+				while (id %in% used) {
+					k <- k + 1L
+					id <- paste0(base, "-", k)
+				}
 			}
 			used <- c(used, id)
 			attr_ids <- unique(c(id, attr_ids))
@@ -719,42 +651,6 @@ split_markdown <- function(
 	}
 	found <- regmatches(blocks, gregexpr("(?<=[{\\s])#[^\\s}#]+", blocks, perl = TRUE))
 	sub("^#", "", unlist(found))
-}
-
-#' Point links to anchors on other pages at those pages (internal)
-#'
-#' @param lines The page's lines.
-#' @param page The page's number.
-#' @param anchors Data frame from `.document_anchors()` with `page` and `top` columns added.
-#' @param page_dirs Each page's folder.
-#' @return A list with `lines` and `unresolved` (ids that no page defines).
-#' @keywords internal
-#' @noRd
-.rewrite_anchor_links <- function(lines, page, anchors, page_dirs) {
-	unresolved <- character()
-	# TRUE for ordinary Markdown lines: links inside code chunks are code, not links
-	prose <- !.code_or_yaml_lines(lines)
-	# ](#id) and ](#id "title"), capturing the id and the title
-	link_pattern <- "\\]\\(#([^)\\s]+)((?:\\s+\"[^\"]*\")?)\\)"
-	lines[prose] <- .replace_matches(lines[prose], link_pattern, function(link) {
-		id <- sub(link_pattern, "\\1", link, perl = TRUE)
-		title <- sub(link_pattern, "\\2", link, perl = TRUE)
-		hit <- which(anchors$id == id)[1]
-		if (is.na(hit)) {
-			unresolved <<- c(unresolved, id)
-			return(link)
-		}
-		target <- anchors$page[hit]
-		if (target == page) {
-			return(link)
-		}
-		href <- .path_from(page_dirs[page], file.path(page_dirs[target], "index.qmd"))
-		if (!anchors$top[hit]) {
-			href <- paste0(href, "#", id)
-		}
-		paste0("](", href, title, ")")
-	})
-	list(lines = lines, unresolved = unresolved)
 }
 
 # Helpers: setup and re-runs ----
@@ -784,18 +680,6 @@ split_markdown <- function(
 	invisible(setup)
 }
 
-#' Lines that bring the setup file into a page (internal)
-#' @keywords internal
-#' @noRd
-.setup_lines <- function(setup, dir) {
-	path <- .path_from(dir, setup)
-	if (tolower(tools::file_ext(setup)) == "r") {
-		c("```{r knittogether-setup}", "#| include: false", paste0("source(", deparse(path), ")"), "```")
-	} else {
-		paste0("{{< include ", path, " >}}")
-	}
-}
-
 #' Record the page folders made, and remove generated files from ones no longer made (internal)
 #' @keywords internal
 #' @noRd
@@ -821,16 +705,4 @@ split_markdown <- function(
 	}
 	writeLines(slugs, manifest)
 	invisible(manifest)
-}
-
-#' Quote a string for YAML (internal)
-#'
-#' Wraps the value in double quotes, escaping backslashes and double quotes, so titles containing `"` or `\`
-#' don't break the front matter.
-#' @keywords internal
-#' @noRd
-.yaml_string <- function(x) {
-	x <- gsub("\\\\", "\\\\\\\\", x)
-	x <- gsub("\"", "\\\\\"", x)
-	paste0("\"", x, "\"")
 }
