@@ -409,11 +409,7 @@ validation_report <- function(
 	report <- do.call(rbind, c(list(.empty_report()), out))
 
 	# Number repeats, and give each a label such as "total #2"
-	report$occurrence <- vapply(
-		seq_len(nrow(report)),
-		function(i) sum(report$id[seq_len(i)] == report$id[i]),
-		integer(1)
-	)
+	report$occurrence <- .running_count(report$id)
 	n_of <- table(report$id)
 	repeated <- as.integer(n_of[report$id]) > 1L
 	report$placeholder <- ifelse(repeated, paste0(report$id, " #", report$occurrence), report$id)
