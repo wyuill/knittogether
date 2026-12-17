@@ -106,18 +106,16 @@
 	line_starts <- .line_starts(.split_lines(txt))
 	line_of <- function(pos) findInterval(pos, line_starts)
 	heading_at <- .heading_paths(.split_lines(txt))
-	tracked <- .tracked_regions(txt)
-	no_content <- list(text = "", raw = "", marker_first = NA)
+	no_content <- list(text = "", raw = "", marker_first = NA, image = NA_character_, caption = NA_character_)
 	contents <- lapply(seq_len(nrow(blocks)), function(b) {
 		if (!blocks$complete[b]) no_content else .block_content(txt, blocks[b, ], tokens, nchar(draft_mode_prefix))
 	})
 
 	occurrence_row <- function(token, pos, len, block) {
 		content <- if (is.na(block)) no_content else contents[[block]]
-		image <- .first_image(content$raw)
 		# Nothing to fingerprint in an empty block, and that's not worth a note: the status says it's empty
-		fingerprint <- if (nzchar(content$text) || !is.na(image$path)) {
-			.fingerprint(content$raw, image$path, base_dir)
+		fingerprint <- if (nzchar(content$text) || !is.na(content$image)) {
+			.fingerprint(content$raw, content$image, base_dir)
 		} else {
 			list(hash = NA_character_, note = "")
 		}
@@ -137,10 +135,10 @@
 			heading = heading_at[line_of(pos)],
 			context_before = around[["before"]],
 			context_after = around[["after"]],
-			tracked = .tracked_at(pos, tracked),
+			tracked = "",
 			output_text = content$text,
-			image = image$path,
-			caption = image$caption,
+			image = content$image,
+			caption = content$caption,
 			fingerprint = fingerprint$hash,
 			note = fingerprint$note,
 			stringsAsFactors = FALSE
@@ -160,6 +158,7 @@
 
 	out <- do.call(rbind, c(list(cbind(pos = integer(), .empty_stage())), rows))
 	out <- out[order(out$pos), , drop = FALSE]
+	out$tracked <- .tracked_at(txt, out$pos)
 	has_token <- !is.na(out$token)
 	out$occurrence[has_token] <- .running_count(out$token[has_token])
 	rownames(out) <- NULL
@@ -281,39 +280,35 @@
 	c(before = tidy(before), after = tidy(after))
 }
 
-#' Where tracked changes (CriticMarkup) delete or insert text (internal)
+#' The tracked change (CriticMarkup) covering each position: `"deleted"`, `"inserted"` or `""` (internal)
 #'
 #' A substitution `{~~old~>new~~}` deletes its old half and inserts its new half.
 #'
-#' @return A list of two-column matrices of start and end positions: `deleted` and `inserted`.
+#' @param txt The whole text.
+#' @param pos Character positions in it.
 #' @noRd
-.tracked_regions <- function(txt) {
-	regions <- function(pattern) {
-		m <- gregexpr(pattern, txt, perl = TRUE)[[1]]
-		if (m[1] == -1) {
-			return(matrix(integer(), ncol = 2))
-		}
-		cbind(as.integer(m), as.integer(m) + attr(m, "match.length") - 1L)
+.tracked_at <- function(txt, pos) {
+	covered <- function(patterns) {
+		hits <- lapply(patterns, function(p) gregexpr(p, txt, perl = TRUE)[[1]])
+		starts <- unlist(lapply(hits, function(m) m[m != -1L]))
+		ends <- unlist(lapply(hits, function(m) (m + attr(m, "match.length") - 1L)[m != -1L]))
+		vapply(pos, function(p) any(starts <= p & ends >= p), logical(1))
 	}
-	list(
-		deleted = rbind(regions("(?s)\\{--.*?--\\}"), regions("(?s)\\{~~.*?~>")),
-		inserted = rbind(regions("(?s)\\{\\+\\+.*?\\+\\+\\}"), regions("(?s)~>.*?~~\\}"))
-	)
-}
-
-#' `"deleted"`, `"inserted"` or `""`: the tracked change covering a position (internal)
-#' @noRd
-.tracked_at <- function(pos, tracked) {
-	covered <- function(region) any(region[, 1] <= pos & region[, 2] >= pos)
-	if (covered(tracked$deleted)) "deleted" else if (covered(tracked$inserted)) "inserted" else ""
+	out <- rep("", length(pos))
+	out[covered(c("(?s)\\{\\+\\+.*?\\+\\+\\}", "(?s)~>.*?~~\\}"))] <- "inserted"
+	out[covered(c("(?s)\\{--.*?--\\}", "(?s)\\{~~.*?~>"))] <- "deleted"
+	out
 }
 
 #' A complete block's content, without its marker (internal)
 #'
 #' @param block One row of the blocks table.
-#' @return A list with `text` (white space collapsed, for showing and comparing), `raw` (for finding images and
-#'   fingerprinting tables) and `marker_first` (whether only white space comes before the marker, or `NA` if there's
-#'   no placeholder).
+#' @return A list with:
+#'   * `text`: white space collapsed, for showing and comparing,
+#'   * `raw`: for fingerprinting,
+#'   * `marker_first`: whether only white space comes before the marker, or `NA` if there's no placeholder,
+#'   * `image` and `caption`: the first image's path and alt text, or `NA`. A plot is fingerprinted by its image file,
+#'     and its caption is what the report shows.
 #' @noRd
 .block_content <- function(txt, block, tokens, start_len) {
 	inner_from <- block$start + start_len
@@ -325,7 +320,15 @@
 		rel <- tokens$pos[k] - inner_from + 1L
 		inner <- paste0(substr(inner, 1L, rel - 1L), substr(inner, rel + tokens$len[k], nchar(inner)))
 	}
-	list(text = trimws(gsub("\\s+", " ", inner)), raw = inner, marker_first = marker_first)
+	# Pandoc writes a path with spaces in angle brackets: ![alt](<media/my image.png>)
+	image <- regmatches(inner, regexec("!\\[((?:[^\\]\\\\]|\\\\.)*)\\]\\(\\s*(?:<([^>\n]+)>|([^)\\s]+))", inner, perl = TRUE))[[1]]
+	list(
+		text = trimws(gsub("\\s+", " ", inner)),
+		raw = inner,
+		marker_first = marker_first,
+		image = if (length(image)) (if (nzchar(image[3])) image[3] else image[4]) else NA_character_,
+		caption = if (length(image)) trimws(gsub("\\s+", " ", image[2])) else NA_character_
+	)
 }
 
 #' The columns of `.parse_stage()`, with no rows (internal)
@@ -378,20 +381,6 @@
 		out[i] <- paste(stack[!is.na(stack)], collapse = " \u203a ")
 	}
 	out
-}
-
-#' The first image link in some Markdown (internal)
-#'
-#' @param x A single string.
-#' @return A list with `path` and `caption` (the alt text), both `NA` if there's no image.
-#' @noRd
-.first_image <- function(x) {
-	# Pandoc writes a path with spaces in angle brackets: ![alt](<media/my image.png>)
-	m <- regmatches(x, regexec("!\\[((?:[^\\]\\\\]|\\\\.)*)\\]\\(\\s*(?:<([^>\n]+)>|([^)\\s]+))", x, perl = TRUE))[[1]]
-	if (!length(m)) {
-		return(list(path = NA_character_, caption = NA_character_))
-	}
-	list(path = if (nzchar(m[3])) m[3] else m[4], caption = trimws(gsub("\\s+", " ", m[2])))
 }
 
 #' A fingerprint of a block's output (internal)

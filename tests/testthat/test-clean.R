@@ -1,14 +1,16 @@
 # Helpers
-test_that(".extract_placeholder() finds the first placeholder, with any prefix", {
-	expect_equal(.extract_placeholder("This has placeholder_abc123 inside"), "placeholder_abc123")
-	expect_equal(.extract_placeholder("x placeholder_a y placeholder_b"), "placeholder_a")
-	expect_true(is.na(.extract_placeholder("no token here")))
-	expect_equal(.extract_placeholder("prefix (placeholder_test)."), "placeholder_test")
-	expect_equal(.extract_placeholder("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
-	expect_equal(.extract_placeholder("This has knit_plot inside", placeholder_prefix = "knit_"), "knit_plot")
-	expect_true(is.na(.extract_placeholder("This has placeholder_plot inside", placeholder_prefix = "knit_")))
+test_that("a cleared draft block keeps its first placeholder, with any prefix", {
+	clear <- function(inner, prefix = "placeholder_") {
+		paste(.clear_draft_stream(paste("START", inner, "END"), "START", "END", prefix), collapse = "\n")
+	}
+	expect_identical(clear("x placeholder_a y placeholder_b"), "placeholder_a")
+	expect_identical(clear("no placeholder here"), "")
+	expect_identical(clear("(placeholder_test)."), "placeholder_test")
+	expect_identical(clear("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
+	expect_identical(clear("knit_plot", "knit_"), "knit_plot")
+	expect_identical(clear("placeholder_plot", "knit_"), "")
 	# Regex characters in the prefix are matched literally
-	expect_equal(.extract_placeholder("a ph.x and phax", placeholder_prefix = "ph."), "ph.x")
+	expect_identical(clear("a ph.x and phax", "ph."), "ph.x")
 })
 
 # Clean

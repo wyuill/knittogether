@@ -99,24 +99,64 @@ clean_markdown <- function(
 	.check_file(markdown_file)
 	text <- readLines(markdown_file, warn = FALSE)
 
-	# Tracked changes first, so the other steps see the text that will be kept
+	# Tracked changes first, so the other steps see the text that will be kept. They work on the whole text, as a
+	# change can span line breaks.
 	if (!identical(criticmarkup, "keep")) {
-		text <- .resolve_criticmarkup(text, criticmarkup)
+		accept <- identical(criticmarkup, "accept")
+		txt <- paste(text, collapse = "\n")
+		# Comments: {==text==}{>>comment<<} keeps the text, and a lone {>>comment<<} is removed
+		txt <- gsub("(?s)\\{>>.*?<<\\}", "", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{==(.*?)==\\}", "\\1", txt, perl = TRUE)
+		# Substitutions {~~old~>new~~}, insertions {++new++} and deletions {--old--}
+		txt <- gsub("(?s)\\{~~(.*?)~>(.*?)~~\\}", if (accept) "\\2" else "\\1", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{\\+\\+(.*?)\\+\\+\\}", if (accept) "\\1" else "", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{--(.*?)--\\}", if (accept) "" else "\\1", txt, perl = TRUE)
+		text <- .split_lines(txt)
 	}
 
 	if (isTRUE(clear_draft)) {
 		# Look for broken blocks first. Clearing one could lose R output or the writer's text without a trace, so by
 		# default nothing is written until they're fixed.
 		problems <- .draft_problems(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
-		.report_draft_problems(problems, markdown_file, on_problem)
+		if (length(problems)) {
+			msg <- c("Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:", problems)
+			if (identical(on_problem, "error")) {
+				cli::cli_abort(
+					c(
+						msg,
+						"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
+						">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
+					),
+					class = "knittogether_error"
+				)
+			}
+			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
+		}
 		# Problems already reported above aren't warned about a second time
 		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix, warn = !length(problems))
 	}
 
 	# Styling left around a placeholder would end up around its R output when it's filled, so a chunk could come out
-	# in superscript or inside a Word style span
+	# in superscript or inside a Word style span. Only brackets holding nothing but a placeholder are changed. Other
+	# styled text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
 	if (isTRUE(clear_placeholder_styling)) {
-		text <- .clear_placeholder_styling(text, placeholder_prefix)
+		token <- .token_pattern(placeholder_prefix)
+		# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
+		# ^placeholder_x^ or **[placeholder_x]{...}**
+		formatting <- "[\\^~*]+"
+		# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be
+		# inside or outside them
+		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", token, ")\u27E7?\\1(?![\\^~*])")
+		wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
+		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
+		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
+		# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
+		text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
+		text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
+		# [placeholder_x]{custom-style="..."} and [placeholder_x] become placeholder_x. Brackets followed by ( { or [
+		# are a link or a span with other settings, so they stay.
+		text <- gsub(paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}"), "\\1", text, perl = TRUE)
+		text <- gsub(paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])"), "\\1", text, perl = TRUE)
 	}
 
 	if (isTRUE(clean_citations)) {
@@ -126,7 +166,14 @@ clean_markdown <- function(
 	}
 
 	if (isTRUE(pptx_section_offset)) {
-		text <- .deepen_headings(text, .headings_with_body(text))
+		# In a converted PowerPoint file, a Section Header slide is a heading followed straight away by the next slide's
+		# heading. An ordinary slide's heading has content under it. Moving only the ordinary slides down a level puts
+		# them inside their sections.
+		is_heading <- .is_heading_line(text)
+		headings <- which(is_heading)
+		non_empty <- which(nzchar(trimws(text)))
+		next_line <- non_empty[findInterval(headings, non_empty) + 1L]
+		text <- .deepen_headings(text, headings[!is.na(next_line) & !is_heading[next_line]])
 	}
 
 	if (isTRUE(heading_offset)) {
@@ -141,79 +188,6 @@ clean_markdown <- function(
 	invisible(text)
 }
 
-#' Stop or warn about broken draft blocks (internal)
-#'
-#' @param problems The messages from `.draft_problems()`.
-#' @keywords internal
-#' @noRd
-.report_draft_problems <- function(problems, markdown_file, on_problem) {
-	if (!length(problems)) {
-		return(invisible())
-	}
-	msg <- c("Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:", problems)
-	if (identical(on_problem, "warn")) {
-		cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
-		return(invisible())
-	}
-	cli::cli_abort(
-		c(
-			msg,
-			"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
-			">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
-		),
-		class = "knittogether_error",
-		call = rlang::caller_env()
-	)
-}
-
-#' Remove Word styling and formatting from placeholders (internal)
-#'
-#' `[placeholder_x]{custom-style="..."}` and `[placeholder_x]` both become `placeholder_x`. Only brackets holding
-#' nothing but a placeholder are changed. Other styled text is left alone, and so is white space, which can matter
-#' in lists, code, tables and line breaks.
-#'
-#' @keywords internal
-#' @noRd
-.clear_placeholder_styling <- function(text, placeholder_prefix) {
-	token <- .token_pattern(placeholder_prefix)
-	# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
-	# ^placeholder_x^ or **[placeholder_x]{...}**. It's removed so it isn't put on the R output.
-	formatting <- "[\\^~*]+"
-	# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be inside
-	# or outside them
-	wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", token, ")\u27E7?\\1(?![\\^~*])")
-	wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
-	text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
-	text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
-	# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
-	text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
-	text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
-
-	styled_pattern <- paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
-	# Brackets followed by ( { or [ are a link or a span with other settings, so they stay
-	bare_pattern <- paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])")
-	text <- gsub(styled_pattern, "\\1", text, perl = TRUE)
-	gsub(bare_pattern, "\\1", text, perl = TRUE)
-}
-
-#' Headings with text under them before the next heading (internal)
-#'
-#' In a converted PowerPoint file, a Section Header slide is a heading followed straight away by the next slide's
-#' heading. An ordinary slide's heading has content under it. Moving only the ordinary slides down a level puts them
-#' inside their sections.
-#'
-#' @return Line numbers.
-#' @keywords internal
-#' @noRd
-.headings_with_body <- function(text) {
-	is_heading <- .is_heading_line(text)
-	headings <- which(is_heading)
-	non_empty <- which(nzchar(trimws(text)))
-	# The first non-empty line after each heading
-	next_line <- non_empty[findInterval(headings, non_empty) + 1L]
-	headings[!is.na(next_line) & !is_heading[next_line]]
-}
-
 #' Move headings down a level, leaving level 6 as it is, since Markdown has no level 7 (internal)
 #'
 #' @param lines Line numbers of the headings to move.
@@ -223,20 +197,6 @@ clean_markdown <- function(
 	lines <- lines[!grepl("^#{6}", text[lines])]
 	text[lines] <- paste0("#", text[lines])
 	text
-}
-
-#' The first placeholder in some text (internal)
-#'
-#' @param x A single string.
-#' @return The placeholder, such as `placeholder_plot`, or `NA` if there isn't one.
-#' @keywords internal
-#' @noRd
-.extract_placeholder <- function(x, placeholder_prefix = "placeholder_") {
-	m <- regexpr(.token_pattern(placeholder_prefix), x, perl = TRUE)
-	if (m[1] == -1) {
-		return(NA_character_)
-	}
-	regmatches(x, m)
 }
 
 #' Turn each draft block back into its placeholder (internal)
@@ -264,8 +224,9 @@ clean_markdown <- function(
 	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), ".*?", .regex_escape(draft_mode_suffix))
 	txt <- .replace_matches(txt, block_pattern, function(block) {
 		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
-		placeholder <- .extract_placeholder(inner, placeholder_prefix)
-		if (is.na(placeholder)) "" else placeholder
+		# The first placeholder is the marker, as replace_placeholders() writes it first
+		placeholder <- regmatches(inner, regexpr(.token_pattern(placeholder_prefix), inner, perl = TRUE))
+		if (length(placeholder)) placeholder else ""
 	})
 
 	# A start marker left over has no end after it, so it and everything after it were left as they were
@@ -279,29 +240,3 @@ clean_markdown <- function(
 	.split_lines(txt)
 }
 
-#' Accept or reject CriticMarkup (internal)
-#'
-#' Resolves the CriticMarkup written by `convert_markdown(track_changes = "all")`. Works on the whole text, so a
-#' change can span line breaks.
-#'
-#' @param lines Character vector of lines.
-#' @param action `"accept"` or `"reject"`.
-#' @return Character vector of lines.
-#' @keywords internal
-#' @noRd
-.resolve_criticmarkup <- function(lines, action = c("accept", "reject")) {
-	action <- match.arg(action)
-	txt <- paste(lines, collapse = "\n")
-	accept <- identical(action, "accept")
-
-	# Comments first: {==text==}{>>comment<<} keeps the text, and a lone {>>comment<<} is removed
-	txt <- gsub("(?s)\\{>>.*?<<\\}", "", txt, perl = TRUE)
-	txt <- gsub("(?s)\\{==(.*?)==\\}", "\\1", txt, perl = TRUE)
-	# Substitutions: {~~old~>new~~}
-	txt <- gsub("(?s)\\{~~(.*?)~>(.*?)~~\\}", if (accept) "\\2" else "\\1", txt, perl = TRUE)
-	# Insertions and deletions
-	txt <- gsub("(?s)\\{\\+\\+(.*?)\\+\\+\\}", if (accept) "\\1" else "", txt, perl = TRUE)
-	txt <- gsub("(?s)\\{--(.*?)--\\}", if (accept) "" else "\\1", txt, perl = TRUE)
-
-	.split_lines(txt)
-}

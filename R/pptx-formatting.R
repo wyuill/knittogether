@@ -67,23 +67,19 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
 	line_start <- .line_starts(lines)
 
-	# Breaking before a heading keeps each section together, so it's preferred to breaking mid-paragraph. The heading
-	# is kept as it is, so it can still start the new slide.
+	# Breaking before a heading keeps each section together, so it's preferred to breaking mid-paragraph
 	pos <- .heading_break_position(lines, line_start, limit, slide_levels)
-	if (!is.na(pos)) {
-		if (.has_break_after(text, pos, break_token)) {
-			return(text)
-		}
-		return(paste0(substr(text, 1, pos), break_token, substr(text, pos + 1, nchar(text))))
+	at_heading <- !is.na(pos)
+	if (!at_heading) {
+		pos <- .text_break_position(text, lines, line_start, limit)
 	}
-
-	code_lines <- .code_or_yaml_lines(lines)
-	pos <- .text_break_position(text, limit, code_lines, line_start)
-	if (is.na(pos)) {
-		pos <- .position_outside_code(limit, lines, line_start, code_lines)
-	}
-	if (.has_break_after(text, pos, break_token)) {
+	# A break is there already, so adding one would make an empty slide
+	if (substr(text, pos + 1, pos + nchar(break_token)) == break_token) {
 		return(text)
+	}
+	# The heading is kept as it is, so it can still start the new slide
+	if (at_heading) {
+		return(paste0(substr(text, 1, pos), break_token, substr(text, pos + 1, nchar(text))))
 	}
 
 	# Drop the white space either side of the break, but keep the indentation of the line after it
@@ -96,13 +92,6 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	}
 
 	paste0(left, break_token, right)
-}
-
-#' Is there already a slide break straight after `pos`? (internal)
-#' @keywords internal
-#' @noRd
-.has_break_after <- function(text, pos, break_token) {
-	substr(text, pos + 1, pos + nchar(break_token)) == break_token
 }
 
 #' Where to break before a heading, if there's one before the limit (internal)
@@ -130,15 +119,20 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	NA_integer_
 }
 
-#' Where to break in running text: the last sentence end, paragraph break or space before the limit (internal)
+#' Where to break in running text (internal)
 #'
-#' A sentence ends at `.`, `?` or `!` followed by white space, so "3.5", "e.g" and URLs aren't split. A break never
-#' goes inside code, which would cut a chunk in two.
+#' The last sentence end, paragraph break or space before the limit, in that order of preference. A sentence ends at
+#' `.`, `?` or `!` followed by white space, so "3.5", "e.g" and URLs aren't split. With none of those, the text is cut
+#' at the limit.
 #'
-#' @return The position to cut after, or `NA`.
+#' A break never goes inside code, which would cut a chunk in two. A cut at the limit that falls in a code block moves
+#' before the block, or after it if the text starts with it.
+#'
+#' @return The position to cut after.
 #' @keywords internal
 #' @noRd
-.text_break_position <- function(text, limit, code_lines, line_start) {
+.text_break_position <- function(text, lines, line_start, limit) {
+	code_lines <- .code_or_yaml_lines(lines)
 	for (pattern in c("[.?!](?=\\s)", "\n\n", " ")) {
 		found <- gregexpr(pattern, text, perl = TRUE)[[1]]
 		found <- found[found != -1 & found <= limit]
@@ -148,17 +142,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 			return(max(found))
 		}
 	}
-	NA_integer_
-}
 
-#' Cut at the limit, unless that falls inside a code block (internal)
-#'
-#' With no sentence, paragraph or space to break at, the text is cut at the limit. Cutting a code block would break
-#' the chunk, so the cut moves before the block, or after it if the text starts with it.
-#'
-#' @keywords internal
-#' @noRd
-.position_outside_code <- function(limit, lines, line_start, code_lines) {
 	k <- findInterval(limit + 1L, line_start)
 	if (!code_lines[k]) {
 		return(limit)
