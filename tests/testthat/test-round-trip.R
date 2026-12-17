@@ -147,6 +147,9 @@ test_that("the report finds a deleted placeholder, a moved plot and a replaced i
 	plot_notes <- report$notes[report$placeholder == "plot"]
 	print(report[report$placeholder == "plot", c("returned_status", "notes", "fingerprint")])
 	print(list.files(r2, recursive = TRUE))
+	print(tools::md5sum(list.files(c(r1, r2, "edit"), pattern = "png$", recursive = TRUE, full.names = TRUE)))
+	print(grep("png", readLines(file.path(r2, "03_cleaned.md")), value = TRUE))
+	print(list.files(r1, recursive = TRUE))
 	expect_match(plot_notes, "moved", fixed = TRUE)
 	expect_match(plot_notes, "output changed in Word", fixed = TRUE)
 })
