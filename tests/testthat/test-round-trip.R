@@ -145,6 +145,8 @@ test_that("the report finds a deleted placeholder, a moved plot and a replaced i
 	expect_identical(status[["plot"]], "warn")
 	expect_match(report$notes[report$placeholder == "total #2"], "missing: it was between", fixed = TRUE)
 	plot_notes <- report$notes[report$placeholder == "plot"]
+	print(report[report$placeholder == "plot", c("returned_status", "notes", "fingerprint")])
+	print(list.files(r2, recursive = TRUE))
 	expect_match(plot_notes, "moved", fixed = TRUE)
 	expect_match(plot_notes, "output changed in Word", fixed = TRUE)
 })
