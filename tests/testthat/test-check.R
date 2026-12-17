@@ -89,6 +89,13 @@ test_that("diff_drafts() ignores draft blocks and shows the writer's changes", {
 	expect_match(paste(as.character(d_all), collapse = "\n"), "VALUE_FORTY_TWO")
 })
 
+test_that("diff_drafts() names a broken draft block by line, as check_markers() does", {
+	skip_if_not_installed("diffobj")
+	old <- write_md(c("Intro.", "", "DRAFT_CONTENT_START [placeholder_total]{custom-style=\"PlaceholderMarker\"} 42"))
+	new <- write_md("Intro.")
+	expect_warning(diff_drafts(old, new, format = "raw"), "line 3: the block for placeholder_total has no DRAFT_CONTENT_END")
+})
+
 test_that("check_markers() handles several one-line blocks on the same line", {
 	md <- write_md(
 		"DRAFT_CONTENT_START [placeholder_a]{custom-style=\"PlaceholderMarker\"} 1 DRAFT_CONTENT_END and DRAFT_CONTENT_START lost marker DRAFT_CONTENT_END"

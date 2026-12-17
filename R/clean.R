@@ -132,8 +132,7 @@ clean_markdown <- function(
 			}
 			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
 		}
-		# Problems already reported above aren't warned about a second time
-		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix, warn = !length(problems))
+		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)
 	}
 
 	# Styling left around a placeholder would end up around its R output when it's filled, so a chunk could come out
@@ -211,7 +210,6 @@ clean_markdown <- function(
 #' @param lines Character vector of lines.
 #' @param draft_mode_prefix,draft_mode_suffix The start and end markers, as plain text.
 #' @param placeholder_prefix As in [replace_placeholders()].
-#' @param warn Warn about a start marker with no end. `FALSE` when the caller has already reported it.
 #' @return Character vector of lines.
 #' @keywords internal
 #' @noRd
@@ -219,8 +217,7 @@ clean_markdown <- function(
 	lines,
 	draft_mode_prefix,
 	draft_mode_suffix,
-	placeholder_prefix = "placeholder_",
-	warn = TRUE
+	placeholder_prefix = "placeholder_"
 ) {
 	txt <- paste(lines, collapse = "\n")
 	# Lazy, so each block stops at its own end marker rather than the last one in the document
@@ -231,15 +228,6 @@ clean_markdown <- function(
 		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
 		if (length(placeholder)) placeholder else ""
 	})
-
-	# A start marker left over has no end after it, so it and everything after it were left as they were
-	if (warn && grepl(draft_mode_prefix, txt, fixed = TRUE)) {
-		cli::cli_warn(c(
-			"!" = "A draft block has {.val {draft_mode_prefix}} but no {.val {draft_mode_suffix}} after it.",
-			"i" = "That block and everything after it were left unchanged.",
-			">" = "Run {.fn check_markers} on the file to find the problem."
-		))
-	}
 	.split_lines(txt)
 }
 

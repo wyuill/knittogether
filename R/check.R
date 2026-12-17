@@ -96,6 +96,9 @@ check_markers <- function(
 #' A typical use is to compare the filled Markdown you sent to Word with the converted Markdown of the version that
 #' came back.
 #'
+#' A draft block that is broken, for example missing its end marker, can't be reduced, so you'll get a warning naming
+#' its line, as [check_markers()] would.
+#'
 #' Pandoc wraps long lines, so an edit near the start of a paragraph can shift every line after it. Convert with
 #' `convert_markdown(pandoc_args = "--wrap=none")` to keep each paragraph on one line and get a cleaner diff.
 #'
@@ -131,10 +134,17 @@ diff_drafts <- function(
 	read <- function(path) {
 		.check_file(path)
 		lines <- readLines(path, warn = FALSE)
-		if (isTRUE(ignore_draft)) {
-			lines <- .clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)
+		if (!isTRUE(ignore_draft)) {
+			return(lines)
 		}
-		lines
+		# A broken block can't be reduced to its placeholder, so its R output may show as a change. Say which blocks,
+		# in the same words as clean_markdown().
+		problems <- .draft_problems(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+		if (length(problems)) {
+			intro <- "Found {length(problems)} broken draft block{?s} in {.file {path}}, so {?its/their} R output may show as changes:"
+			cli::cli_warn(c(intro, problems))
+		}
+		.clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)
 	}
 
 	diffobj::diffChr(read(old), read(new), tar.banner = basename(old), cur.banner = basename(new), ...)

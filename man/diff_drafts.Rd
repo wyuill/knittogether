@@ -41,6 +41,9 @@ in both files first, so the R output itself doesn't show up as a change.
 A typical use is to compare the filled Markdown you sent to Word with the converted Markdown of the version that
 came back.
 
+A draft block that is broken, for example missing its end marker, can't be reduced, so you'll get a warning naming
+its line, as \code{\link[=check_markers]{check_markers()}} would.
+
 Pandoc wraps long lines, so an edit near the start of a paragraph can shift every line after it. Convert with
 \code{convert_markdown(pandoc_args = "--wrap=none")} to keep each paragraph on one line and get a cleaner diff.
 
