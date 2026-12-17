@@ -19,10 +19,10 @@ diff_drafts(
 
 \item{ignore_draft}{Logical. If \code{TRUE} (the default), replace each draft block with its placeholder in both files before comparing.}
 
-\item{placeholder_prefix}{The text every placeholder starts with, used exactly as given. The placeholder is the prefix followed by the
-ID, so the default \code{"placeholder_"} with the ID \code{plot} gives \code{placeholder_plot}. Choose any prefix that won't
-appear by accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}. Use the same prefix in \code{\link[=clean_markdown]{clean_markdown()}}
-and \code{\link[=replace_placeholders]{replace_placeholders()}}. Defaults to \code{"placeholder_"}.}
+\item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
+accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
+for it. Defaults to \code{"placeholder_"}.}
 
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}

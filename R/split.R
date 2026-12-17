@@ -14,7 +14,8 @@
 #' `order` so the pages stay in sequence, and is removed from the body. Quarto's automatic side navigation
 #' (`contents: <folder>` in `_quarto.yml`) lists the pages in that order.
 #'
-#' Moving sections into folders also moves things that pointed between them. `split_markdown()` fixes them:
+#' Moving sections into separate folders breaks anything that points from one section to another, or to a file
+#' beside the document. `split_markdown()` fixes these:
 #' * **Footnotes.** Pandoc writes every footnote at the end of the document. Each one is moved to the page that
 #'   refers to it, or copied to each page if more than one does.
 #' * **Paths** (when `qmd` is `"separate"` or `"embed"`). Relative paths to images, linked files and
@@ -25,20 +26,20 @@
 #'   page, such as a Word cross-reference, is pointed at that page. Links whose target can't be found are left
 #'   alone and listed in a message.
 #'
-#' Each page is run in its own R session when Quarto renders the site, so filled code chunks need their data
-#' loaded on every page. Give `setup` a file that does this and it's included at the top of each page.
+#' When Quarto renders the site, each page runs in its own R session. So filled code chunks need their data loaded
+#' on every page. Give `setup` a file that does this, and it's added to the top of each page.
 #'
-#' When `output_dir` is one folder, the page folders made are listed in a file called `.knittogether-split` inside
-#' it. When a later run no longer makes one of them (because a heading was renamed or removed), the files
-#' `split_markdown()` wrote there are deleted, so the old page doesn't stay in the navigation. Any other files in
-#' that folder are left, with a warning.
+#' When `output_dir` is one folder, `split_markdown()` lists the page folders it made in a file called
+#' `.knittogether-split` inside it. If a later run no longer makes one of them, because a heading was renamed or
+#' removed, the files `split_markdown()` wrote there are deleted. Otherwise the old page would stay in the site's
+#' navigation. Any other files in that folder are left alone, with a warning.
 #'
 #' @param markdown_file
 #'   Path to the Markdown file to split.
 #' @param output_dir
-#'   Where to write the pages. A single folder (the usual choice) puts the landing page in it and a folder for each
-#'   other section inside it, named after its heading. `NULL` (the default) does the same in the working directory.
-#'   Otherwise, give one folder per page, landing page first.
+#'   Where to write the pages. Usually one folder: the landing page goes in it, and each other section gets a folder
+#'   inside it, named after its heading. `NULL` (the default) does the same in the working directory. Or give one
+#'   folder per page, landing page first.
 #' @param split_pattern
 #'   A regular expression matching the lines to split at. Defaults to `"^# "`, level 1 headings.
 #' @param qmd
@@ -221,7 +222,8 @@ split_markdown <- function(
 		return(pages)
 	}
 	front <- .split_front_matter(preamble_lines)
-	# split_markdown() writes its own title and order for every page, so the document's would be duplicate keys
+	# split_markdown() writes its own title and order for every page. YAML doesn't allow a key twice, so the
+	# document's own are dropped
 	extra_yaml <- .yaml_without(front$yaml, c("title", "order"))
 
 	if (identical(landing, "first")) {
@@ -300,8 +302,8 @@ split_markdown <- function(
 .rewrite_page_links <- function(bodies, lines, pages, page_dirs) {
 	anchors <- .document_anchors(lines)
 	anchors$page <- .page_of_line(anchors$line, pages)
-	# A link to the heading that became a page's title should open the page, not jump to a fragment that no longer
-	# exists once the heading has moved into the YAML
+	# A link to the heading that became a page's title should open that page. The heading itself is now in the YAML,
+	# so a #fragment pointing at it would lead nowhere
 	anchors$top <- vapply(
 		seq_len(nrow(anchors)),
 		function(k) {
@@ -310,7 +312,7 @@ split_markdown <- function(
 		},
 		logical(1)
 	)
-	# Pandoc uses the first of two identical ids, so the later ones can't be link targets
+	# Pandoc links to the first of two identical ids, so the later ones can't be reached
 	anchors <- anchors[!is.na(anchors$page) & !duplicated(anchors$id), , drop = FALSE]
 
 	rewritten <- lapply(seq_along(bodies), function(i) .rewrite_anchor_links(bodies[[i]], i, anchors, page_dirs))
@@ -330,7 +332,7 @@ split_markdown <- function(
 .write_pages <- function(pages, bodies, page_dirs, page_files, qmd_files, qmd, setup) {
 	for (i in seq_along(pages)) {
 		dir.create(page_dirs[i], recursive = TRUE, showWarnings = FALSE)
-		# order keeps Quarto's automatic side navigation in document order rather than alphabetical
+		# `order` keeps Quarto's automatic side navigation in document order rather than alphabetical
 		yaml <- c(
 			"---",
 			paste0("title: ", .yaml_string(pages[[i]]$title)),
@@ -598,7 +600,7 @@ split_markdown <- function(
 #' is touched. Lines in code chunks are skipped.
 #'
 #' @param lines Character vector of lines.
-#' @param prefix Relative path from the new file's folder to the source file's folder, e.g. `"../.."`.
+#' @param prefix Relative path from the new file's folder to the source file's folder, such as `"../.."`.
 #' @param source_dir The folder of the original file.
 #' @keywords internal
 #' @noRd
@@ -619,8 +621,8 @@ split_markdown <- function(
 			from <- attr(m, "capture.start")[1]
 			to <- from + attr(m, "capture.length")[1] - 1L
 			path <- substr(link, from, to)
-			# Only paths to files beside the source are moved: anything else might be a URL scheme or a route the site
-			# serves, and prefixing it would break it
+			# Only paths to files that exist beside the source are changed. Anything else might be a web address or a
+			# page the site serves, and adding a prefix would break it
 			if (!.is_relative_path(path) || (check_file && !.local_file_exists(path, source_dir))) {
 				return(link)
 			}

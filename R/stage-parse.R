@@ -1,18 +1,17 @@
-#' Read one stage of a round: every placeholder occurrence and its draft block (internal)
+#' Read one stage of a round: every use of a placeholder, and its draft block (internal)
 #'
-#' Scans the Markdown of one stage (converted, cleaned, filled or rendered) and returns one row per placeholder
-#' occurrence, with what the validation report needs to compare stages: whether it sits in an intact draft block,
-#' where it is (heading path and the text either side), whether a tracked change deletes it, and a fingerprint of its
-#' output.
+#' Reads the Markdown of one stage (converted, cleaned, filled or rendered) and returns a row for each time a
+#' placeholder appears. Each row has what the validation report needs to compare stages: whether the placeholder is
+#' in an intact draft block, where it is (the headings above it and the text either side), whether a tracked change
+#' deletes it, and a fingerprint of its output.
 #'
-#' The text is read as one stream, as [clean_markdown()] does, so a block can span lines. [check_markers()] and
-#' `clean_markdown()`'s broken-block check use this too, so all agree on which blocks are broken. Draft blocks with no
-#' placeholder in them, and end markers with no start, get rows
-#' of their own with `token = NA`.
+#' The text is read as one string, as [clean_markdown()] reads it, so a block can span lines. [check_markers()] and
+#' `clean_markdown()` use this to find broken blocks too, so all three agree on which blocks are broken. A draft
+#' block with no placeholder in it, and an end marker with no start, get rows of their own with `token = NA`.
 #'
-#' Context is taken from a copy of the text in which every complete draft block is reduced to its placeholder and stray
-#' markers are removed. The context of a placeholder is then the same in every stage, and a neighbouring block whose
-#' output changes doesn't make it look moved.
+#' The text either side of a placeholder is taken from a copy of the document in which every complete draft block
+#' has been shrunk to its placeholder. That way the text around a placeholder reads the same in every stage, and a
+#' neighbouring block whose output changed doesn't make it look as if the placeholder moved.
 #'
 #' @param lines Character vector, one element per line.
 #' @param placeholder_prefix,draft_mode_prefix,draft_mode_suffix As in [replace_placeholders()].
@@ -20,10 +19,12 @@
 #'   image fingerprints.
 #' @param context_chars How many characters of context to keep on each side.
 #'
-#' @return A data frame with one row per occurrence (and per orphan block or stray end marker) and columns:
-#'   * `token`: the placeholder, e.g. `placeholder_total` (`NA` for an orphan block or stray end),
+#' @return A data frame with a row for each use of a placeholder, each block with no placeholder, and each end marker
+#'   with no start. Its columns:
+#'   * `token`: the placeholder, such as `placeholder_total`. `NA` for a block with no placeholder or an end marker
+#'     with no start.
 #'   * `id`: the placeholder without its prefix,
-#'   * `occurrence`: 1 for the first time this token appears, 2 for the second, and so on,
+#'   * `occurrence`: 1 the first time this placeholder appears, 2 the second time, and so on,
 #'   * `line`: the line it is on,
 #'   * `block_line`: the line its draft block starts on (`NA` if it is not in one),
 #'   * `block`: the number of the draft block it is in, or `NA` if it is not in one,
@@ -31,7 +32,7 @@
 #'   * `marker_first`: `TRUE` if nothing but white space comes between the start marker and this marker,
 #'   * `problem`: `""`, or the block's problems: `"start-without-end"`, `"nested-start"`, `"no-placeholder"`,
 #'     `"end-without-start"`, separated by `"; "`,
-#'   * `heading`: the heading path, e.g. `"Results › Fuel economy"` (`""` before the first heading),
+#'   * `heading`: the headings it sits under, such as `"Results › Fuel economy"` (`""` before the first heading),
 #'   * `context_before`, `context_after`: the text either side, with white space collapsed,
 #'   * `tracked`: `"deleted"` or `"inserted"` if a tracked change (CriticMarkup) covers it, otherwise `""`,
 #'   * `output_text`: the content of its block without the marker, with white space collapsed (`""` if none),
@@ -85,13 +86,14 @@
 		)
 	}, character(1))
 
-	# Step 4. A nested start inside a complete block is removed with the block; one in a block with no end is removed
-	# on its own, like the block's own start marker.
+	# Step 4. Markers that belong to no complete block are removed on their own: end markers with no start, the start
+	# of a block with no end, and any second start inside such a block. A second start inside a complete block goes
+	# with the rest of the block.
 	loose_starts <- c(blocks$start[!blocks$complete], markers$nested$pos[!blocks$complete[markers$nested$block]])
 	reduced <- .reduce_text(txt, blocks, markers$stray_ends, loose_starts, nchar(draft_mode_prefix), nchar(draft_mode_suffix))
 	spans <- reduced$spans
-	# A complete block's context is taken around its marker in the reduced text; anything else is located by
-	# shifting its position back past what was removed before it
+	# Where something now sits in the shrunk copy. A complete block has become its placeholder, so its text either
+	# side is read from around that. Anything else has moved back by however much was removed before it.
 	position_in_reduced <- function(pos, block) {
 		if (!is.na(block) && blocks$complete[block]) {
 			return(spans$reduced_start[match(block, spans$block)])
@@ -182,13 +184,16 @@
 
 #' Pair start and end markers, in order, and say which block each placeholder is in (internal)
 #'
-#' Paired as clean_markdown() reads them: a second start before an end is nested and swallowed into the open block,
-#' and an end with no open block is stray.
+#' Markers are paired the way clean_markdown() reads them. A second start before an end is "nested": it becomes part
+#' of the block already open. An end with no block open is "stray".
 #'
 #' @param token_pos Where each placeholder starts.
-#' @return A list with `blocks` (a data frame of `start`, `end` (`NA` if none) and `nested`), `nested` (a data frame of
-#'   each nested start's `pos` and the `block` it's in), `stray_ends` (positions) and `token_block` (each
-#'   placeholder's block, or `NA`).
+#' @return A list with:
+#'   * `blocks`: a data frame of each block's `start`, `end` (`NA` if it has none) and `nested` (whether it has a
+#'     second start inside it),
+#'   * `nested`: a data frame of each second start's position (`pos`) and the `block` it's in,
+#'   * `stray_ends`: the positions of end markers with no start,
+#'   * `token_block`: the block each placeholder is in, or `NA`.
 #' @noRd
 .pair_markers <- function(txt, start_marker, end_marker, token_pos) {
 	starts <- .match_positions(gregexpr(start_marker, txt, fixed = TRUE))
@@ -227,10 +232,11 @@
 	list(blocks = blocks, nested = nested, stray_ends = stray_ends, token_block = token_block)
 }
 
-#' The text with each complete draft block reduced to its marker, and stray markers removed (internal)
+#' A copy of the text with each complete draft block shrunk to its placeholder, and leftover markers removed (internal)
 #'
-#' @return A list with `text` and `spans`: what was replaced (`from`, `to`, `replacement`, `block`) and where each
-#'   replacement starts in the reduced text (`reduced_start`).
+#' @return A list with the shrunk `text`, and `spans`: a data frame of each piece that was replaced. Its columns are
+#'   `from` and `to` (where it was in the original text), `replacement`, `block` (`NA` for a removed marker) and
+#'   `reduced_start` (where the replacement starts in the shrunk text).
 #' @noRd
 .reduce_text <- function(txt, blocks, stray_ends, loose_starts, start_len, end_len) {
 	complete <- blocks$complete
@@ -426,8 +432,8 @@
 
 #' Broken draft blocks, one row each (internal)
 #'
-#' `.parse_stage()` gives a row per placeholder, so a block with two placeholders in it (as a nested block has) would
-#' be reported twice. Stray end markers have no block, so each keeps its own row.
+#' `.parse_stage()` gives a row per placeholder, so a block with two placeholders in it, as a block with a second
+#' start often has, would be reported twice. End markers with no start belong to no block, so each keeps its own row.
 #'
 #' @param lines Character vector, one element per line.
 #' @inheritParams .parse_stage

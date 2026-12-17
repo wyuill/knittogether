@@ -23,12 +23,12 @@ validation_report(
 \arguments{
 \item{code_content}{The content for each placeholder, as made by \code{\link[=placeholder_map]{placeholder_map()}}.}
 
-\item{round_dir}{A round folder made by \code{\link[=run_workflow]{run_workflow()}}. Any stage file not given is taken from it, and the previous round is
-found next to it. If the folder has a rendered \code{.docx} or \code{.pptx} but no \verb{05_rendered.md}, it is converted
-first. Defaults to \code{NULL}.}
+\item{round_dir}{A round folder made by \code{\link[=run_workflow]{run_workflow()}}. Any stage file you don't give is taken from it, and the previous
+round is found beside it. If the folder has a rendered \code{.docx} or \code{.pptx} but no \verb{05_rendered.md}, it's
+converted first. Defaults to \code{NULL}.}
 
-\item{returned, cleaned, filled, rendered, previous}{Paths to the Markdown of each stage, to use instead of (or without) a round folder. \code{previous} is the
-rendered (or filled) Markdown of the previous round.}
+\item{returned, cleaned, filled, rendered, previous}{Paths to the Markdown of each stage, to use instead of a round folder or as well as one. \code{previous} is the
+previous round's rendered Markdown, or its filled Markdown.}
 
 \item{output_dir}{Folder to write the report to. Defaults to \code{round_dir}. If both are \code{NULL}, nothing is written.}
 
@@ -36,10 +36,10 @@ rendered (or filled) Markdown of the previous round.}
 added to it, so it keeps a history. The HTML is a table of the latest run, and needs the \code{reactable} and
 \code{htmlwidgets} packages. Set either to \code{NULL} to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}.}
 
-\item{placeholder_prefix}{The text every placeholder starts with, used exactly as given. The placeholder is the prefix followed by the
-ID, so the default \code{"placeholder_"} with the ID \code{plot} gives \code{placeholder_plot}. Choose any prefix that won't
-appear by accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}. Use the same prefix in \code{\link[=clean_markdown]{clean_markdown()}}
-and \code{\link[=replace_placeholders]{replace_placeholders()}}. Defaults to \code{"placeholder_"}.}
+\item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
+accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
+for it. Defaults to \code{"placeholder_"}.}
 
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}
@@ -68,39 +68,55 @@ the previous round.
 \item \strong{Rendered}: the rendered document has output for it, with no R error.
 }
 
-Each stage is marked \code{ok}, \code{warn} (worth a look: moved, copied, output changed, a tracked change deletes it),
-\code{problem} (missing, a broken draft block, no content defined, not filled) or \code{not_run} (no file for that stage).
+Each stage is marked one of:
+\itemize{
+\item \code{ok}.
+\item \code{warn}: worth a look. For example, it moved, was copied, its output changed, or a tracked change deletes it.
+\item \code{problem}: for example, it's missing, its draft block is broken, it has no content defined, or it wasn't
+filled.
+\item \code{not_run}: there's no file for that stage.
+}
 
-The previous round is used to tell whether a placeholder is missing or moved: its rendered document if there is
-one, otherwise its filled Markdown. Whether an output changed is told from a fingerprint: the image file for a
-plot, the text for anything else. Image files can change when the plot looks the same (on another computer, or
-when Word compresses pictures), so a changed output is only ever a \code{warn}.
+To tell whether a placeholder is missing or has moved, the report compares with the previous round: its rendered
+document if there is one, otherwise its filled Markdown.
+
+To tell whether an output changed, the report compares a fingerprint of it: a short code worked out from the
+image file for a plot, or from the text for anything else. An image file can change even when the plot looks the
+same, for example on another computer or when Word compresses pictures. So a changed output is only ever a
+\code{warn}.
 }
 
 \section{Placeholders used more than once}{
 
-Each use of a placeholder is a row of its own (column \code{occurrence}). Uses are matched with the same use in the
-previous round by the words right next to them (up to eight on each side), keeping their order, rather than by
-their position alone. So if the writer deletes the second of three, it's the second that is reported missing,
-with the text it used to sit between, and the other two are \code{ok}.
+Each use of a placeholder gets a row of its own, numbered in the \code{occurrence} column. Each use is matched with
+the same use in the previous round by the words right next to it, up to eight on each side, keeping their order.
+So if the writer deletes the second of three, it's the second that is reported missing, along with the text it
+used to sit between, and the other two are \code{ok}.
 
-A use counts as moved only when the word right next to it changed on both sides. An edit elsewhere in the
+A use only counts as moved when the word right next to it changed on both sides. An edit elsewhere in the
 sentence isn't flagged, but the new text around it is shown in \code{context_now}.
 
-Two uses with the same words around them (the same phrase in two table cells, say) can't be told apart, and are
-matched in order. The same goes when the text around them was rewritten as well. The number reported missing is
-then right, but the row may point at the wrong use.
+Two uses with the same words around them, such as the same phrase in two table cells, can't be told apart. They
+are matched in order. The same happens when the text around them has been rewritten. The number reported missing
+is still right, but the row may point at the wrong use.
 }
 
 \section{Columns}{
 
-\code{placeholder}, \code{id} and \code{occurrence} say which use the row is about; \code{description} and \code{code} come from
-\code{code_content}; \code{code_status} to \code{rendered_status} are the stages above, and \code{overall} the worst of them;
-\code{value} is its output in the rendered document (empty if there's no rendered stage); \code{fingerprint} is that
-output's fingerprint and \code{output_changed} whether it differs from the previous round's rendered document;
-\code{location} is the heading it sits under; \code{context_before} and \code{context_after} are the text either side of it in
-the previous round (or the earliest stage there is), and \code{context_now} the text around it in the writer's file,
-given only when that's different; \code{notes} says why a stage isn't \code{ok}.
+\itemize{
+\item \code{placeholder}, \code{id} and \code{occurrence}: which use of which placeholder the row is about.
+\item \code{description} and \code{code}: from \code{code_content}.
+\item \code{code_status}, \code{returned_status}, \code{cleaned_status}, \code{filled_status} and \code{rendered_status}: the stages above.
+\item \code{overall}: the worst of those.
+\item \code{value}: its output in the rendered document. Empty if there's no rendered stage.
+\item \code{fingerprint}: the fingerprint of that output.
+\item \code{output_changed}: whether the output differs from the previous round's rendered document.
+\item \code{location}: the heading it sits under.
+\item \code{context_before} and \code{context_after}: the text either side of it in the previous round, or in the earliest
+stage there is.
+\item \code{context_now}: the text around it in the writer's file. Only filled in when it's different.
+\item \code{notes}: why a stage isn't \code{ok}.
+}
 }
 
 \examples{

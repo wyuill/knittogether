@@ -20,9 +20,9 @@ split_markdown(
 \arguments{
 \item{markdown_file}{Path to the Markdown file to split.}
 
-\item{output_dir}{Where to write the pages. A single folder (the usual choice) puts the landing page in it and a folder for each
-other section inside it, named after its heading. \code{NULL} (the default) does the same in the working directory.
-Otherwise, give one folder per page, landing page first.}
+\item{output_dir}{Where to write the pages. Usually one folder: the landing page goes in it, and each other section gets a folder
+inside it, named after its heading. \code{NULL} (the default) does the same in the working directory. Or give one
+folder per page, landing page first.}
 
 \item{split_pattern}{A regular expression matching the lines to split at. Defaults to \code{"^# "}, level 1 headings.}
 
@@ -83,7 +83,8 @@ With \code{qmd = "separate"} or \code{"embed"}, each section's heading becomes t
 \code{order} so the pages stay in sequence, and is removed from the body. Quarto's automatic side navigation
 (\verb{contents: <folder>} in \verb{_quarto.yml}) lists the pages in that order.
 
-Moving sections into folders also moves things that pointed between them. \code{split_markdown()} fixes them:
+Moving sections into separate folders breaks anything that points from one section to another, or to a file
+beside the document. \code{split_markdown()} fixes these:
 \itemize{
 \item \strong{Footnotes.} Pandoc writes every footnote at the end of the document. Each one is moved to the page that
 refers to it, or copied to each page if more than one does.
@@ -96,13 +97,13 @@ page, such as a Word cross-reference, is pointed at that page. Links whose targe
 alone and listed in a message.
 }
 
-Each page is run in its own R session when Quarto renders the site, so filled code chunks need their data
-loaded on every page. Give \code{setup} a file that does this and it's included at the top of each page.
+When Quarto renders the site, each page runs in its own R session. So filled code chunks need their data loaded
+on every page. Give \code{setup} a file that does this, and it's added to the top of each page.
 
-When \code{output_dir} is one folder, the page folders made are listed in a file called \code{.knittogether-split} inside
-it. When a later run no longer makes one of them (because a heading was renamed or removed), the files
-\code{split_markdown()} wrote there are deleted, so the old page doesn't stay in the navigation. Any other files in
-that folder are left, with a warning.
+When \code{output_dir} is one folder, \code{split_markdown()} lists the page folders it made in a file called
+\code{.knittogether-split} inside it. If a later run no longer makes one of them, because a heading was renamed or
+removed, the files \code{split_markdown()} wrote there are deleted. Otherwise the old page would stay in the site's
+navigation. Any other files in that folder are left alone, with a warning.
 }
 \examples{
 \dontrun{

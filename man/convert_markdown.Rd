@@ -23,9 +23,10 @@ convert_markdown(
 \item{media_base_dir}{Folder to save images in. Pandoc creates a \verb{media/} folder inside it, but only if the document has images.
 Defaults to \code{"."}, the working directory. Use \code{NULL} to skip saving images.}
 
-\item{pandoc_args}{Extra Pandoc arguments, as a string or character vector, for example \code{"--wrap=none"}, or \code{"-t gfm"} for tables
-with long text. They are passed to Pandoc as written, so quote any path inside them yourself. Some Markdown
-flavours add escaping to citations, which \code{clean_markdown(clean_citations = TRUE)} removes. Defaults to \code{NULL}.}
+\item{pandoc_args}{Extra Pandoc arguments, as a string or character vector. For example, \code{"--wrap=none"} keeps each paragraph on
+one line, and \code{"-t gfm"} suits tables with long text. They're passed to Pandoc as written, so quote any path in
+them yourself. Some Markdown flavours escape citations, which \code{clean_markdown(clean_citations = TRUE)} undoes.
+Defaults to \code{NULL}.}
 
 \item{pandoc_version}{Which Pandoc to use, passed to \code{pandoc::pandoc_run()}. Defaults to \code{"default"}. If that Pandoc is missing or
 older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead.}

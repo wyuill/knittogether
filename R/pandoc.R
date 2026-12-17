@@ -3,7 +3,7 @@
 #' @noRd
 .pandoc_min_version <- function() numeric_version("3.8.3")
 
-#' Read the version of a Pandoc binary (internal)
+#' The version of a Pandoc program (internal)
 #'
 #' @param bin Path to a pandoc executable.
 #' @return A `numeric_version`, or `NULL` if the binary can't be run or reports no version.
@@ -23,7 +23,7 @@
 	numeric_version(v)
 }
 
-#' Locate Pandoc binaries bundled with RStudio/Positron or Quarto (internal)
+#' Pandoc programs that come with RStudio, Positron or Quarto (internal)
 #'
 #' Checks the `RSTUDIO_PANDOC` directory and the `tools` folder beside the Quarto binary.
 #'

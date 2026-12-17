@@ -12,9 +12,10 @@
 #'   Folder to save images in. Pandoc creates a `media/` folder inside it, but only if the document has images.
 #'   Defaults to `"."`, the working directory. Use `NULL` to skip saving images.
 #' @param pandoc_args
-#'   Extra Pandoc arguments, as a string or character vector, for example `"--wrap=none"`, or `"-t gfm"` for tables
-#'   with long text. They are passed to Pandoc as written, so quote any path inside them yourself. Some Markdown
-#'   flavours add escaping to citations, which `clean_markdown(clean_citations = TRUE)` removes. Defaults to `NULL`.
+#'   Extra Pandoc arguments, as a string or character vector. For example, `"--wrap=none"` keeps each paragraph on
+#'   one line, and `"-t gfm"` suits tables with long text. They're passed to Pandoc as written, so quote any path in
+#'   them yourself. Some Markdown flavours escape citations, which `clean_markdown(clean_citations = TRUE)` undoes.
+#'   Defaults to `NULL`.
 #' @param pandoc_version
 #'   Which Pandoc to use, passed to `pandoc::pandoc_run()`. Defaults to `"default"`. If that Pandoc is missing or
 #'   older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead.

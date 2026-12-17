@@ -146,15 +146,15 @@ diff_drafts <- function(
 #' [replace_placeholders()] to warn and by [check_markers()] to report.
 #'
 #' @param lines Character vector of lines.
-#' @param token The full placeholder, e.g. `"placeholder_plot"`.
+#' @param placeholder The full placeholder, such as `"placeholder_plot"`.
 #' @return A data frame with `line`, `where` (`"heading"`, `"table"` or `"text"`) and `snippet`, one row per line
 #'   where the placeholder isn't alone.
 #' @keywords internal
 #' @noRd
-.chunk_placement_problems <- function(lines, token) {
-	token_pattern <- .token_regex(token)
-	hits <- which(grepl(token_pattern, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
-	alone <- trimws(lines[hits]) == token
+.chunk_placement_problems <- function(lines, placeholder) {
+	placeholder_pattern <- .token_regex(placeholder)
+	hits <- which(grepl(placeholder_pattern, lines, perl = TRUE) & !.code_or_yaml_lines(lines))
+	alone <- trimws(lines[hits]) == placeholder
 	hits <- hits[!alone]
 
 	where <- ifelse(
@@ -169,14 +169,14 @@ diff_drafts <- function(
 #'
 #' @keywords internal
 #' @noRd
-.warn_chunk_placement <- function(problems, token) {
+.warn_chunk_placement <- function(problems, placeholder) {
 	if (!nrow(problems)) {
 		return(invisible())
 	}
 	places <- sprintf("line %d (%s)", problems$line, problems$where)
 	cli::cli_warn(
 		c(
-			"!" = "{.val {token}} is filled with a code chunk, but it shares its line with other text at {places}.",
+			"!" = "{.val {placeholder}} is filled with a code chunk, but it shares its line with other text at {places}.",
 			"i" = "knitr only runs a chunk that starts on a line of its own, so this chunk won't run.",
 			">" = "Put the placeholder on a line of its own in the document, or use {.code output_mode = \"inline\"}."
 		),

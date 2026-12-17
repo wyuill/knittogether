@@ -1,9 +1,9 @@
 #' Round folders: a copy of every stage of one run of run_workflow() (internal)
 #'
 #' Each run of [run_workflow()] can keep a copy of every file it reads and writes in a folder of its own, so the
-#' stages can be compared later. The folder sits next to the Markdown file, under `rounds_dir` (by default
-#' `_rounds`; Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a
-#' project). Each round is named after the Markdown file and the time it started, for example
+#' stages can be compared later. The folder sits beside the Markdown file, inside `rounds_dir`, which is `_rounds` by
+#' default. Quarto ignores folders whose names start with `_`, so the copies aren't rendered as pages of a project.
+#' Each round is named after the Markdown file and the time it started, for example
 #' `_rounds/report_20261217_103000/`.
 #'
 #' @name rounds
@@ -153,9 +153,10 @@ NULL
 
 #' Find the round before this one (internal)
 #'
-#' Rounds named by `.start_round()` end in `_<YYYYmmdd>_<HHMMSS>` and maybe a counter. The previous round is the
-#' folder next to `round`, for the same Markdown file, with the latest time (and counter) before this one. A round
-#' with a name of its own counts as the newest round for the purpose of finding the one before it.
+#' Rounds named by `.start_round()` end in `_<YYYYmmdd>_<HHMMSS>`, sometimes followed by a counter. The previous
+#' round is the folder beside `round`, for the same Markdown file, with the latest time before this one. A round
+#' the user named themselves counts as the newest, and the one before it is the latest timed round in the folder,
+#' whichever Markdown file that was for.
 #'
 #' @return The path to the previous round folder, or `NULL` if there isn't one.
 #' @noRd

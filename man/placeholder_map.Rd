@@ -10,8 +10,8 @@ placeholder_map(specs = list(), scalars = list())
 \item{specs}{A list of objects made with \code{\link[=define_content]{define_content()}}.}
 
 \item{scalars}{A named list of plain values, each inserted inline. The name is the placeholder ID, so
-\code{list(total = 42)} fills \code{placeholder_total}. Quicker than \code{\link[=define_content]{define_content()}}, but with no description in the
-validation log.}
+\code{list(total = 42)} fills \code{placeholder_total}. This is quicker than \code{\link[=define_content]{define_content()}}, but the value has no
+description in the \code{\link[=validation_report]{validation_report()}}.}
 }
 \value{
 A named list, with one entry per placeholder ID.

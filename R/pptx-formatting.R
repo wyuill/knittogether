@@ -21,11 +21,17 @@ slide_break <- function() {
 #' Break text into a new slide once, before a character limit
 #'
 #' @description
-#' If `text` is longer than `limit` characters, adds one slide break at the best place before the limit. It looks,
-#' in order, for a heading that starts a slide (level 1 or 2 by default), a heading that doesn't (level 3 to 6), the
-#' end of a sentence, a paragraph break or a space, and takes the last one of the first kind it finds. It cuts at
-#' `limit` only if it finds none. A heading at the very start of `text` is ignored, and a break never goes inside a
-#' code block. [auto_slide_break()] repeats this until the whole text fits.
+#' If `text` is longer than `limit` characters, adds one slide break at the best place before the limit. It looks
+#' for these, in order, and breaks at the last one of the first kind it finds:
+#'
+#' 1. A heading that starts a slide (level 1 or 2 by default).
+#' 2. Any other heading.
+#' 3. The end of a sentence.
+#' 4. A paragraph break.
+#' 5. A space.
+#'
+#' If there's none of these, it cuts at `limit`. A heading at the very start of `text` is ignored, and a break never
+#' goes inside a code block. [auto_slide_break()] repeats this until all the text fits.
 #'
 #' @param text A single string of Markdown.
 #' @param limit Maximum number of characters before a break. Defaults to 800.
@@ -101,8 +107,8 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 
 #' Where to break before a heading, if there's one before the limit (internal)
 #'
-#' A heading at a slide level starts a new slide anyway, so breaking there costs nothing; any other heading is still
-#' a better place than mid-paragraph. Within each kind, the last one before the limit fills the slide most.
+#' A heading at a slide level starts a new slide anyway, so breaking there costs nothing. Any other heading is still
+#' a better place than the middle of a paragraph. Of each kind, the last one before the limit fills the slide most.
 #'
 #' @return The position to cut after, or `NA`.
 #' @keywords internal
@@ -262,19 +268,12 @@ pptx_col_end <- function() {
 
 # Slide backgrounds ----
 
-#' Compose/merge a background-image attribute (internal)
+#' Add a background image to a heading's attributes (internal)
 #'
-#' @description
-#' Internal utility used by header-processing functions. It takes the inner
-#' contents of a header attribute block (e.g., `"foo='bar' size=large"`) and
-#' either inserts or replaces a `background-image='...'` attribute.
-#'
-#' @param attr_inner Character string containing attributes without braces.
-#' @param bg_path The background image path to insert.
-#' @param overwrite Should existing `background-image` be replaced?
-#'
-#' @return A character string representing the merged attribute list, without
-#'   braces.
+#' @param attr_inner What's inside the heading's `{ }`, such as `"#results .wide"`.
+#' @param bg_path The image's path.
+#' @param overwrite If the heading already has a background, replace it?
+#' @return The new contents for the `{ }`.
 #'
 #' @keywords internal
 #' @noRd
@@ -290,8 +289,9 @@ pptx_col_end <- function() {
 
 #' The one background image in a folder whose name matches (internal)
 #'
-#' Matched by file name without the extension, so the user can name `"blue"` whether it's a `.png` or a `.jpg`. More
-#' than one match is an error rather than a guess, because the wrong background on a slide is easy to miss.
+#' Files are matched by name without the extension, so the user can ask for `"blue"` whether it's a `.png` or a
+#' `.jpg`. More than one match is an error rather than a guess, because the wrong background on a slide is easy to
+#' miss.
 #'
 #' @param bg_dir The folder that holds the backgrounds.
 #' @param keys Names to look for, any of which may match.

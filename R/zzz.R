@@ -1,5 +1,5 @@
 #' @noRd
-#' @description This function checks Pandoc availability and version requirements when the package is attached.
+#' @description At start-up, tells the user if no Pandoc new enough to convert PowerPoint was found.
 .onAttach <- function(libname, pkgname) {
 	pandoc_min_version <- .pandoc_min_version()
 

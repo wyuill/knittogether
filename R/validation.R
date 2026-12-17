@@ -18,46 +18,58 @@
 #' * **Filled**: replaced with its content, in a draft block.
 #' * **Rendered**: the rendered document has output for it, with no R error.
 #'
-#' Each stage is marked `ok`, `warn` (worth a look: moved, copied, output changed, a tracked change deletes it),
-#' `problem` (missing, a broken draft block, no content defined, not filled) or `not_run` (no file for that stage).
+#' Each stage is marked one of:
+#' * `ok`.
+#' * `warn`: worth a look. For example, it moved, was copied, its output changed, or a tracked change deletes it.
+#' * `problem`: for example, it's missing, its draft block is broken, it has no content defined, or it wasn't
+#'   filled.
+#' * `not_run`: there's no file for that stage.
 #'
-#' The previous round is used to tell whether a placeholder is missing or moved: its rendered document if there is
-#' one, otherwise its filled Markdown. Whether an output changed is told from a fingerprint: the image file for a
-#' plot, the text for anything else. Image files can change when the plot looks the same (on another computer, or
-#' when Word compresses pictures), so a changed output is only ever a `warn`.
+#' To tell whether a placeholder is missing or has moved, the report compares with the previous round: its rendered
+#' document if there is one, otherwise its filled Markdown.
+#'
+#' To tell whether an output changed, the report compares a fingerprint of it: a short code worked out from the
+#' image file for a plot, or from the text for anything else. An image file can change even when the plot looks the
+#' same, for example on another computer or when Word compresses pictures. So a changed output is only ever a
+#' `warn`.
 #'
 #' @section Placeholders used more than once:
-#' Each use of a placeholder is a row of its own (column `occurrence`). Uses are matched with the same use in the
-#' previous round by the words right next to them (up to eight on each side), keeping their order, rather than by
-#' their position alone. So if the writer deletes the second of three, it's the second that is reported missing,
-#' with the text it used to sit between, and the other two are `ok`.
+#' Each use of a placeholder gets a row of its own, numbered in the `occurrence` column. Each use is matched with
+#' the same use in the previous round by the words right next to it, up to eight on each side, keeping their order.
+#' So if the writer deletes the second of three, it's the second that is reported missing, along with the text it
+#' used to sit between, and the other two are `ok`.
 #'
-#' A use counts as moved only when the word right next to it changed on both sides. An edit elsewhere in the
+#' A use only counts as moved when the word right next to it changed on both sides. An edit elsewhere in the
 #' sentence isn't flagged, but the new text around it is shown in `context_now`.
 #'
-#' Two uses with the same words around them (the same phrase in two table cells, say) can't be told apart, and are
-#' matched in order. The same goes when the text around them was rewritten as well. The number reported missing is
-#' then right, but the row may point at the wrong use.
+#' Two uses with the same words around them, such as the same phrase in two table cells, can't be told apart. They
+#' are matched in order. The same happens when the text around them has been rewritten. The number reported missing
+#' is still right, but the row may point at the wrong use.
 #'
 #' @section Columns:
-#' `placeholder`, `id` and `occurrence` say which use the row is about; `description` and `code` come from
-#' `code_content`; `code_status` to `rendered_status` are the stages above, and `overall` the worst of them;
-#' `value` is its output in the rendered document (empty if there's no rendered stage); `fingerprint` is that
-#' output's fingerprint and `output_changed` whether it differs from the previous round's rendered document;
-#' `location` is the heading it sits under; `context_before` and `context_after` are the text either side of it in
-#' the previous round (or the earliest stage there is), and `context_now` the text around it in the writer's file,
-#' given only when that's different; `notes` says why a stage isn't `ok`.
+#' * `placeholder`, `id` and `occurrence`: which use of which placeholder the row is about.
+#' * `description` and `code`: from `code_content`.
+#' * `code_status`, `returned_status`, `cleaned_status`, `filled_status` and `rendered_status`: the stages above.
+#' * `overall`: the worst of those.
+#' * `value`: its output in the rendered document. Empty if there's no rendered stage.
+#' * `fingerprint`: the fingerprint of that output.
+#' * `output_changed`: whether the output differs from the previous round's rendered document.
+#' * `location`: the heading it sits under.
+#' * `context_before` and `context_after`: the text either side of it in the previous round, or in the earliest
+#'   stage there is.
+#' * `context_now`: the text around it in the writer's file. Only filled in when it's different.
+#' * `notes`: why a stage isn't `ok`.
 #'
 #' @inheritParams replace_placeholders
 #' @param code_content
 #'    The content for each placeholder, as made by [placeholder_map()].
 #' @param round_dir
-#'    A round folder made by [run_workflow()]. Any stage file not given is taken from it, and the previous round is
-#'    found next to it. If the folder has a rendered `.docx` or `.pptx` but no `05_rendered.md`, it is converted
-#'    first. Defaults to `NULL`.
+#'    A round folder made by [run_workflow()]. Any stage file you don't give is taken from it, and the previous
+#'    round is found beside it. If the folder has a rendered `.docx` or `.pptx` but no `05_rendered.md`, it's
+#'    converted first. Defaults to `NULL`.
 #' @param returned,cleaned,filled,rendered,previous
-#'    Paths to the Markdown of each stage, to use instead of (or without) a round folder. `previous` is the
-#'    rendered (or filled) Markdown of the previous round.
+#'    Paths to the Markdown of each stage, to use instead of a round folder or as well as one. `previous` is the
+#'    previous round's rendered Markdown, or its filled Markdown.
 #' @param output_dir
 #'    Folder to write the report to. Defaults to `round_dir`. If both are `NULL`, nothing is written.
 #' @param csv_file,html_file
@@ -259,7 +271,10 @@ validation_report <- function(
 	do.call(rbind, rows)
 }
 
-#' The code hash of each placeholder in the latest run of earlier reports (internal)
+#' Each placeholder's code hash from the last report (internal)
+#'
+#' The CSV report keeps a row for every run, so only the latest run's hashes are used: those are what the code is
+#' compared with to say whether it changed.
 #'
 #' @param paths CSV reports to look in, in order of preference. Missing files are skipped.
 #' @return A named character vector: code hash by placeholder ID.
@@ -317,8 +332,9 @@ validation_report <- function(
 
 #' How alike the surroundings of two occurrences are, from 0 to about 1 (internal)
 #'
-#' Mostly the words right next to the placeholder, counted outward on each side, because those tell two occurrences
-#' of the same placeholder apart; the overlap of all the words breaks ties.
+#' Mostly it counts the matching words right next to the placeholder, working outward on each side, because those
+#' are what tell two uses of the same placeholder apart. The words they share overall count for a little, to break
+#' ties.
 #'
 #' @param a,b Lists with `before` and `after`.
 #' @noRd
@@ -332,7 +348,7 @@ validation_report <- function(
 
 #' Has a placeholder moved? The words right next to it changed on both sides (internal)
 #'
-#' Text edited on one side only isn't counted: the report shows the new context, without a warning.
+#' Text edited on one side only isn't counted as a move. The report shows the new text around it, without a warning.
 #' @noRd
 .moved <- function(before_then, after_then, before_now, after_now) {
 	adj <- .adjacent_match(before_then, after_then, before_now, after_now, k = 1L)

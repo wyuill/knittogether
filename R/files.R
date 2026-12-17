@@ -5,8 +5,8 @@
 #' a writer has saved. Lock files Word creates while a document is open (names starting with `~$`) are ignored.
 #'
 #' @param dir Folder to search. Defaults to the working directory.
-#' @param base_name Optional. Only files whose name starts with this text are considered, for example
-#'   `"report"` matches `report.docx` and `report_1031.docx`.
+#' @param base_name Optional. Only look at files whose names start with this text. For example, `"report"` matches
+#'   `report.docx` and `report_1031.docx`.
 #' @param ext File extensions to consider. Defaults to `c("docx", "pptx")`.
 #'
 #' @return The path to the newest matching file, as a character string. Errors if no file matches.
@@ -45,9 +45,9 @@ latest_word_file <- function(dir = ".", base_name = NULL, ext = c("docx", "pptx"
 #' Add the date and time to a file name
 #'
 #' @description
-#' Adds the current time to a file name, for example `report.docx` becomes `report_20261127_093015.docx`, so each
-#' output is kept and the input is never overwritten. If a file with that name already exists (for example two
-#' outputs made in the same second), a counter is added: `report_20261127_093015_2.docx`.
+#' Adds the current time to a file name, so `report.docx` becomes `report_20261127_093015.docx`. Each output is kept,
+#' and nothing is written over. If a file with that name already exists, for example because two outputs were made
+#' in the same second, a counter is added: `report_20261127_093015_2.docx`.
 #'
 #' @param path Path to the file the name is based on. Only its folder, base name and extension are used.
 #' @param time The time to stamp. Defaults to now.
@@ -112,8 +112,8 @@ check_overwrite <- function(path, overwrite) {
 
 #' The folder Pandoc saved images to (internal)
 #'
-#' `--extract-media` puts images under `media/` for Word, but has also used `ppt/media/` and `docx/media/`
-#' (mirroring the paths inside the Office zip) depending on the Pandoc version and input format, so each is tried.
+#' Pandoc usually puts images in `media/`. Depending on its version and the input format, it has also used
+#' `ppt/media/` and `docx/media/`, copying the folders inside the Office file. So each is tried.
 #'
 #' @param base The folder given to `--extract-media`.
 #' @return The first of those folders that exists, or `NULL`.

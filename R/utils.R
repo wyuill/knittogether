@@ -40,7 +40,7 @@ is_docx <- function() {
 #' @rdname is_html
 #' @export
 is_pdf <- function() {
-	# PDF via LaTeX, or via Typst in Quarto
+	# PDF made with LaTeX, or with Typst in Quarto
 	knitr::is_latex_output() || isTRUE(.pandoc_to("typst"))
 }
 
@@ -83,9 +83,9 @@ output_type <- function() {
 
 #' Flag lines that are code or YAML front matter (internal)
 #'
-#' Marks lines inside fenced code blocks (```` ``` ```` or `~~~`, including the fence lines) and inside YAML front
-#' matter at the top of the document. Header scanners use this so that `#| echo: false` and `# comments` in code are
-#' never treated as headings.
+#' Marks lines inside fenced code blocks (```` ``` ```` or `~~~`, fence lines included) and inside YAML front
+#' matter at the top of the document. Anything that looks for headings uses this, so that `#| echo: false` and
+#' `# comments` in code are never taken for headings.
 #'
 #' @param lines Character vector, one element per line.
 #' @return Logical vector the same length as `lines`.
@@ -145,7 +145,7 @@ output_type <- function() {
 	cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
 }
 
-#' Escape regex metacharacters in a literal string (internal)
+#' Make text safe to search for with a regular expression (internal)
 #'
 #' Prefixes and draft markers are the user's own text, so a prefix such as `"ph."` must match a dot, not any
 #' character.
@@ -166,10 +166,10 @@ output_type <- function() {
 	paste0(.regex_escape(prefix), "[A-Za-z0-9_]+")
 }
 
-#' Regular expression matching a placeholder token as a whole word (internal)
+#' Regular expression that finds one placeholder, as a whole word (internal)
 #'
-#' Matches `token` literally, but only where it is not part of a longer identifier, so `placeholder_content_plot`
-#' does not match inside `placeholder_content_plot_2` or `my_placeholder_content_plot`.
+#' Matches `token` exactly, but not as part of a longer name, so `placeholder_plot` isn't found inside
+#' `placeholder_plot_2` or `my_placeholder_plot`.
 #'
 #' @keywords internal
 #' @noRd
@@ -195,7 +195,7 @@ output_type <- function() {
 	x
 }
 
-#' Flag Markdown ATX heading lines outside code and YAML (internal)
+#' Which lines are Markdown headings (`#`, `##` and so on), outside code and YAML (internal)
 #'
 #' @param lines Character vector, one element per line.
 #' @return Logical vector the same length as `lines`.
@@ -219,7 +219,7 @@ output_type <- function() {
 	if (endsWith(txt, "\n")) c(out, "") else out
 }
 
-#' This allows mocking for testthat
+#' knitr::pandoc_to(), wrapped so tests can pretend to render to a given format (internal)
 #' @keywords internal
 #' @noRd
 .pandoc_to <- function(fmt) knitr::pandoc_to(fmt)
