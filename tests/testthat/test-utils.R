@@ -10,6 +10,12 @@ test_that(".code_or_yaml_lines marks fences, their contents and front matter", {
 	expect_identical(.code_or_yaml_lines(character()), logical())
 })
 
+test_that(".split_lines() undoes paste(collapse = '\\n'), trailing empty lines included", {
+	for (lines in list(character(), "a", c("a", ""), c("a", "", ""), c("", ""), c("a", "b"))) {
+		expect_identical(.split_lines(paste(lines, collapse = "\n")), if (identical(lines, "")) character() else lines)
+	}
+})
+
 test_that(".is_heading_line needs a space after the hashes", {
 	expect_identical(
 		.is_heading_line(c("# A", "#| opt", "#tag", "####### seven", "##")),

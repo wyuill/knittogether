@@ -14,7 +14,10 @@
 #'   still code, a chunk that calls `reactable()` or `girafe()` needs a `fig-cap`, `fig-alt` or `tbl-cap` option.
 #'
 #' Missing text, and text that says nothing about the content such as "Figure 1" or "Img 4", are both reported.
-#' Lines inside code chunks are only checked for those widget options.
+#'
+#' Images and HTML are checked everywhere, including inside code chunks, because code often writes them, for example
+#' an `<img>` tag in a raw HTML block. Markdown tables and caption lines inside code chunks are ignored, since they
+#' aren't rendered as tables.
 #'
 #' @param lines The text to check, Markdown or rendered HTML: a character vector with one line per element, a single
 #'   string with line breaks, or an `htmltools::HTML()` object.

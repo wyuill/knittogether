@@ -78,7 +78,10 @@ test_that("convert_markdown() warns for pptx when no Pandoc meets 3.8.3", {
 	)
 	local_mocked_bindings(.bundled_pandoc_bins = function() character())
 
-	expect_warning(convert_markdown(input_file = input, markdown_file = output, pandoc_version = "default"), "below")
+	expect_warning(
+		convert_markdown(input_file = input, markdown_file = output, pandoc_version = "default"),
+		"needs Pandoc"
+	)
 })
 
 test_that("convert_markdown() does not warn when a bundled Pandoc meets 3.8.3", {

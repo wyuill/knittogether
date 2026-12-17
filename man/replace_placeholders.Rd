@@ -33,8 +33,12 @@ and \code{\link[=replace_placeholders]{replace_placeholders()}}. Defaults to \co
 \item{code_content}{The content for each placeholder, as made by \code{\link[=placeholder_map]{placeholder_map()}}.}
 
 \item{draft_mode}{Logical. If \code{TRUE} (the default), wrap each piece of content in draft markers. Keep this on while the document
-is still going back to Word. If \code{FALSE}, no draft markers are written, and any draft blocks already in the file
-are turned back into placeholders and filled, so you can make the final version straight from a draft.}
+is still going back to Word. If \code{FALSE}, no draft markers are written, so you can make the final version
+straight from a draft.
+
+Either way, draft blocks already in the file from an earlier run are turned back into their placeholders and
+filled again, so running twice refreshes the content rather than nesting it. A block whose placeholder isn't in
+\code{code_content} is left as a bare placeholder. Blocks without a marker are left unchanged.}
 
 \item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
 Avoid \verb{--}, which Word turns into a dash.}
@@ -47,8 +51,9 @@ last run. If the \code{quarto} and \code{reactable} packages are installed, an H
 \itemize{
 \item \code{"hidden"} (the default) uses the \code{placeholder_style_hidden} style, which can be set to hidden text in Word.
 \item \code{"show"} uses the \code{placeholder_style_visible} style.
-\item \code{"off"} writes no marker. Use this only for the final version: nothing is left to show where the content came
-from, so it can't be refreshed after another round in Word.
+\item \code{"off"} writes no marker. Use this only for the final version, with \code{draft_mode = FALSE}: nothing is left to
+show where the content came from, so it can't be refreshed after another round in Word. With
+\code{draft_mode = TRUE} it gives a warning.
 }
 
 In HTML output, \code{\link[=hide_markers_css]{hide_markers_css()}} hides the markers.}
@@ -95,6 +100,8 @@ Word, so it can be filled again. \code{vignette("knittogether")} explains the ro
 A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
 text, for example inside a sentence, heading or table cell, a warning names the line. The placeholder is still
 filled, so fix the document and run again.
+
+Placeholders are found anywhere in the file, including in code chunks and inline code.
 }
 \examples{
 \dontrun{

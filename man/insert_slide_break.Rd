@@ -26,9 +26,10 @@ insert_slide_break(
 }
 \description{
 If \code{text} is longer than \code{limit} characters, adds one slide break at the best place before the limit. It looks,
-in order, for a heading that doesn't start a slide by itself (level 3 to 6 by default), the end of a sentence, a
-paragraph break or a space, and cuts at \code{limit} only if it finds none. A heading at the very start of \code{text} is
-ignored. \code{\link[=auto_slide_break]{auto_slide_break()}} repeats this until the whole text fits.
+in order, for a heading that starts a slide (level 1 or 2 by default), a heading that doesn't (level 3 to 6), the
+end of a sentence, a paragraph break or a space, and takes the last one of the first kind it finds. It cuts at
+\code{limit} only if it finds none. A heading at the very start of \code{text} is ignored, and a break never goes inside a
+code block. \code{\link[=auto_slide_break]{auto_slide_break()}} repeats this until the whole text fits.
 }
 \examples{
 text <- paste(rep("A sentence of text.", 60), collapse = " ")

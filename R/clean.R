@@ -10,6 +10,9 @@
 #' * removes Word styling and formatting from placeholders,
 #' * accepts or rejects tracked changes kept by `convert_markdown(track_changes = "all")`.
 #'
+#' Each fix works on the whole file, including code chunks and inline code, so a placeholder, `\@` or CriticMarkup
+#' written in code is changed too.
+#'
 #' @inheritParams replace_placeholders
 #' @param markdown_file
 #'    Path to the Markdown file to clean.
@@ -240,8 +243,7 @@ clean_markdown <- function(
 		txt <- paste0(before, placeholder, tail)
 	}
 
-	# split back to lines
-	strsplit(txt, "\n", fixed = TRUE)[[1]]
+	.split_lines(txt)
 }
 
 #' Accept or reject CriticMarkup (internal)
@@ -268,5 +270,5 @@ clean_markdown <- function(
 	txt <- gsub("(?s)\\{\\+\\+(.*?)\\+\\+\\}", if (accept) "\\1" else "", txt, perl = TRUE)
 	txt <- gsub("(?s)\\{--(.*?)--\\}", if (accept) "" else "\\1", txt, perl = TRUE)
 
-	strsplit(txt, "\n", fixed = TRUE)[[1]]
+	.split_lines(txt)
 }

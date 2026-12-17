@@ -433,3 +433,9 @@ test_that("clean_citations only unescapes brackets around citations", {
 test_that("clean_markdown() needs markdown_file", {
 	expect_error(clean_markdown(), "markdown_file")
 })
+
+test_that("clean_markdown() keeps blank lines at the end of the file", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("DRAFT_CONTENT_START", "placeholder_a", "1", "DRAFT_CONTENT_END", "", ""), tmp)
+	expect_identical(clean_markdown(tmp, clear_draft = TRUE, criticmarkup = "accept"), c("placeholder_a", "", ""))
+})

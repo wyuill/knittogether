@@ -35,8 +35,15 @@
 * Inline content with several statements, such as `{ a <- nrow(mtcars); a * 2 }`, is written as valid one-line R. Statements were previously run together, giving a syntax error at render time.
 * In draft mode, an inline placeholder in a heading or table cell no longer breaks it.
 * `run_workflow(overwrite = FALSE)` works. It checks before starting that none of the files it will write exist, rather than stopping at the second step on the file the first step had just written.
-* `accessibility_scan()` no longer reports list items starting with `+` as tables, accepts `fig-alt` as alt text, accepts a `Table:` or `:` caption before or after a table, and ignores lines in code chunks.
+* `accessibility_scan()` no longer reports list items starting with `+` as tables, accepts `fig-alt` as alt text, accepts a `Table:` or `:` caption before or after a table, and ignores Markdown tables in code chunks. Images and HTML are still checked inside code, because code often writes them.
 * `clean_markdown(pptx_section_offset = TRUE)` is faster on long documents.
+* Running `replace_placeholders()` again in draft mode, on a file that is already filled, refreshes the content. It previously filled the marker inside each old draft block, nesting a new block inside it.
+* `replace_placeholders(draft_mode = TRUE, marker_mode = "off")` warns. Its draft blocks have no marker, so `clean_markdown(clear_draft = TRUE)` would remove the content with nothing to fill again.
+* With `overwrite = FALSE`, `replace_placeholders()` checks its output file before writing anything, so `as_child` files are no longer written when the run then stops.
+* `clean_markdown()` and `replace_placeholders()` no longer drop a blank line from the end of the file.
+* `insert_slide_break()` and `auto_slide_break()` prefer the end of a sentence to a paragraph break, and a paragraph break to a space, as documented. They previously broke at whichever came last, usually a space. A sentence end must be followed by white space, so numbers such as `3.5` and URLs are no longer split, and a break never goes inside a code block.
+* `pptx_section_slide()` uses the `bg` image when one is given, rather than erroring when an image named after the heading level is also in `bg_dir`.
+* The Pandoc version warning and start-up message are reworded, and say that only PowerPoint conversion needs Pandoc 3.8.3.
 
 ## Documentation
 * DESCRIPTION has a fuller description, the GitHub URL and `BugReports`. All links point to `wyuill/knittogether`.

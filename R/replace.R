@@ -492,6 +492,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' text, for example inside a sentence, heading or table cell, a warning names the line. The placeholder is still
 #' filled, so fix the document and run again.
 #'
+#' Placeholders are found anywhere in the file, including in code chunks and inline code.
+#'
 #' @param markdown_file
 #'    Path to the Markdown file to fill.
 #' @param placeholder_prefix
@@ -503,8 +505,12 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    The content for each placeholder, as made by [placeholder_map()].
 #' @param draft_mode
 #'    Logical. If `TRUE` (the default), wrap each piece of content in draft markers. Keep this on while the document
-#'    is still going back to Word. If `FALSE`, no draft markers are written, and any draft blocks already in the file
-#'    are turned back into placeholders and filled, so you can make the final version straight from a draft.
+#'    is still going back to Word. If `FALSE`, no draft markers are written, so you can make the final version
+#'    straight from a draft.
+#'
+#'    Either way, draft blocks already in the file from an earlier run are turned back into their placeholders and
+#'    filled again, so running twice refreshes the content rather than nesting it. A block whose placeholder isn't in
+#'    `code_content` is left as a bare placeholder. Blocks without a marker are left unchanged.
 #' @param draft_mode_prefix,draft_mode_suffix
 #'    The lines that start and end a draft block. Defaults to `"DRAFT_CONTENT_START"` and `"DRAFT_CONTENT_END"`.
 #'    Avoid `--`, which Word turns into a dash.
@@ -516,8 +522,9 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    How the marker naming each placeholder is written:
 #'    * `"hidden"` (the default) uses the `placeholder_style_hidden` style, which can be set to hidden text in Word.
 #'    * `"show"` uses the `placeholder_style_visible` style.
-#'    * `"off"` writes no marker. Use this only for the final version: nothing is left to show where the content came
-#'      from, so it can't be refreshed after another round in Word.
+#'    * `"off"` writes no marker. Use this only for the final version, with `draft_mode = FALSE`: nothing is left to
+#'      show where the content came from, so it can't be refreshed after another round in Word. With
+#'      `draft_mode = TRUE` it gives a warning.
 #'
 #'    In HTML output, [hide_markers_css()] hides the markers.
 #' @param placeholder_style_hidden,placeholder_style_visible
@@ -591,6 +598,17 @@ replace_placeholders <- function(
 	if (!file.exists(markdown_file)) {
 		cli::cli_abort("File not found: {.file {markdown_file}}", class = "knittogether_error")
 	}
+	# A draft block without a marker can't be turned back into its placeholder
+	if (isTRUE(draft_mode) && identical(marker_mode, "off")) {
+		cli::cli_warn(
+			c(
+				"!" = "{.code draft_mode = TRUE} with {.code marker_mode = \"off\"} writes draft blocks with no marker.",
+				"i" = "{.code clean_markdown(clear_draft = TRUE)} can't tell which placeholder such a block came from, so it removes the content.",
+				">" = "Use {.code marker_mode = \"hidden\"} while the document is a draft, and {.code \"off\"} only with {.code draft_mode = FALSE}."
+			),
+			class = "knittogether_marker_off"
+		)
+	}
 	if (!is.list(code_content) || is.null(names(code_content))) {
 		cli::cli_abort(
 			"{.arg code_content} must be a named list, as made by {.fn placeholder_map}.",
@@ -600,11 +618,14 @@ replace_placeholders <- function(
 
 	text <- paste(readLines(markdown_file, warn = FALSE), collapse = "\n")
 
-	# Draft mode off: draft blocks from an earlier draft pass are reduced to their placeholders first,
-	# so the output has no draft markers
-	if (!draft_mode) {
-		text <- .strip_draft_blocks(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
-	}
+	# Draft blocks already in the file, from an earlier run, are reduced to their placeholders first. Otherwise the
+	# marker inside an old block would be filled again, nesting a new block inside it.
+	text <- .strip_draft_blocks(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+
+	# Check the output can be written before anything (such as a child file) is written
+	ext <- tolower(gsub("^\\.", "", output_file_ext))
+	markdown_file2 <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
+	check_overwrite(markdown_file2, overwrite)
 
 	log <- data.frame(
 		slug = character(),
@@ -753,12 +774,7 @@ replace_placeholders <- function(
 		)
 	}
 
-	final <- strsplit(text, "\n", fixed = TRUE)[[1]]
-
-	# Allow writing directly to qmd
-	ext <- tolower(gsub("^\\.", "", output_file_ext))
-	markdown_file2 <- if (is.null(output_file)) paste0(sub("\\.[^.]+$", "", markdown_file), ".", ext) else output_file
-	check_overwrite(markdown_file2, overwrite)
+	final <- .split_lines(text)
 	writeLines(final, markdown_file2, useBytes = TRUE)
 
 	# Optional validation

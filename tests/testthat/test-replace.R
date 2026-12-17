@@ -338,6 +338,26 @@ test_that("as_child respects overwrite = FALSE", {
 	expect_equal(readLines(file.path(tmp, "child_kid.qmd")), "existing")
 })
 
+test_that("with overwrite = FALSE, an existing output file stops the run before child files are written", {
+	tmp <- withr::local_tempdir()
+	md <- file.path(tmp, "doc.md")
+	out <- file.path(tmp, "out.md")
+	writeLines("placeholder_kid", md)
+	writeLines("existing", out)
+	spec <- define_content(
+		placeholder_id = "kid",
+		output_mode = "chunk",
+		content = plot(1),
+		chunk_options = list(as_child = TRUE)
+	)
+
+	expect_error(
+		replace_placeholders(md, code_content = placeholder_map(specs = list(spec)), output_file = out, overwrite = FALSE),
+		class = "knittogether_error"
+	)
+	expect_false(file.exists(file.path(tmp, "child_kid.qmd")))
+})
+
 # Chunk options and inline code ----
 
 test_that("chunk options with several values or quotes are written as valid R", {
@@ -491,4 +511,41 @@ test_that("a chunk placeholder on its own line doesn't warn", {
 	writeLines(c("Some text.", "", "  placeholder_plot  ", "", "More text."), tmp)
 	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
 	expect_no_warning(replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec))))
+})
+
+# Running again ----
+
+test_that("running replace_placeholders() twice in draft mode refreshes the content instead of nesting it", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Total placeholder_total here.", "", "placeholder_plot", "", "End"), tmp)
+	spec <- function(n) define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(!!n))
+
+	first <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(1)), scalars = list(total = 5)))
+	second <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(2)), scalars = list(total = 6)))
+
+	txt <- paste(second, collapse = "\n")
+	expect_equal(lengths(regmatches(txt, gregexpr("DRAFT_CONTENT_START", txt, fixed = TRUE))), 2L)
+	expect_identical(second[1], gsub("5", "6", first[1], fixed = TRUE))
+	expect_match(txt, "plot(2)", fixed = TRUE)
+	expect_false(grepl("plot(1)", txt, fixed = TRUE))
+	expect_identical(second[length(second)], "End")
+})
+
+test_that("draft_mode = TRUE with marker_mode = 'off' warns that the content can't be cleared", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines("Total placeholder_total here.", tmp)
+	expect_warning(
+		replace_placeholders(tmp, code_content = list(total = 5), marker_mode = "off"),
+		class = "knittogether_marker_off"
+	)
+	writeLines("Total placeholder_total here.", tmp)
+	expect_no_warning(replace_placeholders(tmp, code_content = list(total = 5), marker_mode = "off", draft_mode = FALSE))
+})
+
+test_that("replace_placeholders() keeps blank lines at the end of the file", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("placeholder_total", "", ""), tmp)
+	out <- replace_placeholders(tmp, code_content = list(total = 1), draft_mode = FALSE, marker_mode = "off")
+	expect_identical(out, c("1", "", ""))
+	expect_identical(readLines(tmp), c("1", "", ""))
 })

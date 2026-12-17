@@ -80,6 +80,9 @@ Each fix is optional:
 \item removes Word styling and formatting from placeholders,
 \item accepts or rejects tracked changes kept by \code{convert_markdown(track_changes = "all")}.
 }
+
+Each fix works on the whole file, including code chunks and inline code, so a placeholder, \verb{\\@} or CriticMarkup
+written in code is changed too.
 }
 \examples{
 \dontrun{

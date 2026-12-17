@@ -22,9 +22,10 @@ slide_break <- function() {
 #'
 #' @description
 #' If `text` is longer than `limit` characters, adds one slide break at the best place before the limit. It looks,
-#' in order, for a heading that doesn't start a slide by itself (level 3 to 6 by default), the end of a sentence, a
-#' paragraph break or a space, and cuts at `limit` only if it finds none. A heading at the very start of `text` is
-#' ignored. [auto_slide_break()] repeats this until the whole text fits.
+#' in order, for a heading that starts a slide (level 1 or 2 by default), a heading that doesn't (level 3 to 6), the
+#' end of a sentence, a paragraph break or a space, and takes the last one of the first kind it finds. It cuts at
+#' `limit` only if it finds none. A heading at the very start of `text` is ignored, and a break never goes inside a
+#' code block. [auto_slide_break()] repeats this until the whole text fits.
 #'
 #' @param text A single string of Markdown.
 #' @param limit Maximum number of characters before a break. Defaults to 800.
@@ -94,25 +95,55 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 		}
 	}
 
-	# Other good break locations
-	safe_max <- function(x) if (length(x) == 0) -Inf else max(x)
-	pick <- function(pos) pos[pos <= limit & pos != -1]
+	# Otherwise the last sentence end before the limit, then the last paragraph break, then the last space. A sentence
+	# ends at . ? or ! followed by white space, so "3.5", "e.g" and URLs aren't split. A break never goes inside code,
+	# which would cut a chunk in two. The text is cut after `pos`.
+	code_lines <- .code_or_yaml_lines(lines)
+	line_of <- function(pos) findInterval(pos, line_start)
+	usable <- function(pos) {
+		pos <- pos[pos != -1 & pos <= limit]
+		# Test the character after the cut: for a paragraph break that's the blank line, which is never code
+		pos[!code_lines[line_of(pos + 1L)]]
+	}
 
-	sentence <- safe_max(pick(gregexpr("[\\.\\?\\!]", text)[[1]]))
-	para <- safe_max(pick(gregexpr("\n\n", text)[[1]]))
-	space <- safe_max(pick(gregexpr(" ", text)[[1]]))
+	pos <- NA_integer_
+	for (pattern in c("[.?!](?=\\s)", "\n\n", " ")) {
+		found <- usable(gregexpr(pattern, text, perl = TRUE)[[1]])
+		if (length(found)) {
+			pos <- max(found)
+			break
+		}
+	}
 
-	pos <- max(sentence, para, space)
-
-	if (!is.finite(pos)) {
+	if (is.na(pos)) {
 		pos <- limit
+		k <- line_of(pos + 1L)
+		if (code_lines[k]) {
+			# The limit falls inside a code block: break before it, or after it if the text starts with it
+			first <- k
+			while (first > 1L && code_lines[first - 1L]) {
+				first <- first - 1L
+			}
+			last <- k
+			while (last < length(lines) && code_lines[last + 1L]) {
+				last <- last + 1L
+			}
+			pos <- if (first > 1L) line_start[first] - 1L else line_start[last] + nchar(lines[last])
+		}
 	}
 
 	if (substr(text, pos + 1, pos + nchar(BREAK_TOKEN)) == BREAK_TOKEN) {
 		return(text)
 	}
 
-	paste0(substr(text, 1, pos), BREAK_TOKEN, substr(text, pos + 1, nchar(text)))
+	# Drop the white space either side of the break, but keep the indentation of the line after it
+	left <- sub("\\s+$", "", substr(text, 1, pos))
+	right <- sub("^[ \t]*\n+|^[ \t]+", "", substr(text, pos + 1, nchar(text)))
+	if (!nzchar(left) || !nzchar(right)) {
+		return(text)
+	}
+
+	paste0(left, BREAK_TOKEN, right)
 }
 
 #' Break text into slides that fit
@@ -259,9 +290,9 @@ pptx_col_end <- function() {
 #' In PowerPoint output, returns a heading with a background image, for section or title slides. In other formats it
 #' returns a plain heading, or nothing if `include_html = FALSE`.
 #'
-#' The image is looked up in `bg_dir` by file name without its extension. It can be named after the heading level
-#' (`level1.png` or `1.png`) or after `bg`. Exactly one file must match. Make the image the same size as your
-#' slides.
+#' The image is looked up in `bg_dir` by file name without its extension: the file named `bg` if you give it,
+#' otherwise one named after the heading level (`level1.png` or `1.png`). Exactly one file must match. Make the
+#' image the same size as your slides.
 #'
 #' @param level Heading level: 1 for `#`, 2 for `##` and so on. Defaults to 1.
 #' @param title The heading text.
@@ -295,7 +326,8 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 		files <- list.files(bg_dir, full.names = TRUE)
 		base <- tools::file_path_sans_ext(basename(files))
 
-		keys <- c(paste0("level", level), as.character(level), if (!is.null(bg)) as.character(bg))
+		# A named background wins; otherwise look for one named after the level
+		keys <- if (!is.null(bg)) as.character(bg) else c(paste0("level", level), as.character(level))
 
 		hit <- match(base, keys, nomatch = 0)
 

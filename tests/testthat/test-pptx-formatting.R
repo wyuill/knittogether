@@ -28,6 +28,33 @@ test_that("insert_slide_break() breaks at a sentence that fits, otherwise at a w
 	expect_identical(split_at(20), c("This is sentence", "one. This is sentence two."))
 })
 
+test_that("insert_slide_break() prefers the last sentence end to a later space", {
+	txt <- paste("This first sentence ends here.", paste(rep("word", 40), collapse = " "))
+	out <- insert_slide_break(txt, limit = 100, break_fun = function() "---")
+	expect_identical(strsplit(out, "\n\n---\n\n", fixed = TRUE)[[1]][1], "This first sentence ends here.")
+})
+
+test_that("insert_slide_break() doesn't split a decimal number or a URL", {
+	txt <- paste("Costs rose by 3.5 percent at example.com/a.b overall", strrep("x ", 30))
+	out <- insert_slide_break(txt, limit = 40, break_fun = function() "---")
+	expect_match(out, "3.5 percent", fixed = TRUE)
+	expect_match(out, "example.com/a.b", fixed = TRUE)
+})
+
+test_that("insert_slide_break() never breaks inside a code block", {
+	code <- c("```{r}", "x <- 1. ", "y <- 2", "z <- 3", "```")
+	# The limit falls inside the code: break before it
+	txt <- paste(c("Intro", "", code, "", "After."), collapse = "\n")
+	out <- insert_slide_break(txt, limit = 20, break_fun = function() "---")
+	expect_match(out, "Intro\n\n---\n\n```{r}\nx <- 1. \ny <- 2\nz <- 3\n```", fixed = TRUE)
+
+	# The text starts with the code: break after it, so the prose after it can still be split
+	txt <- paste(c(code, "", strrep("word ", 30)), collapse = "\n")
+	out <- auto_slide_break(txt, limit = 20, break_fun = function() "---")
+	expect_true(startsWith(out, paste(code, collapse = "\n")))
+	expect_match(out, "```\n\n---\n\nword", fixed = TRUE)
+})
+
 test_that("insert_slide_break() prefers non-slide headers (###) over sentence/paragraph/word breaks", {
 	txt <- paste0(
 		"First sentence ends here. ", # sentence boundary
@@ -139,6 +166,15 @@ test_that("pptx_section_slide() selects correct background file and emits PPTX h
 	out_chr <- as.character(out)
 	expect_match(out_chr, "^# Intro \\{background-image='")
 	expect_match(out_chr, "blue\\.png'\\}$")
+})
+
+test_that("pptx_section_slide() uses bg over a level-named background", {
+	dir <- withr::local_tempdir()
+	file.create(file.path(dir, c("level1.png", "blue.png")))
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx", is_html = function() FALSE)
+
+	expect_match(as.character(pptx_section_slide(1, "Intro", bg = "blue", bg_dir = dir)), "blue.png", fixed = TRUE)
+	expect_match(as.character(pptx_section_slide(1, "Intro", bg_dir = dir)), "level1.png", fixed = TRUE)
 })
 
 test_that("pptx_section_slide() errors when no match", {

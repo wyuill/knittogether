@@ -24,9 +24,9 @@ The heading, ready to print in a chunk with \code{output: asis}, or \code{NULL}.
 In PowerPoint output, returns a heading with a background image, for section or title slides. In other formats it
 returns a plain heading, or nothing if \code{include_html = FALSE}.
 
-The image is looked up in \code{bg_dir} by file name without its extension. It can be named after the heading level
-(\code{level1.png} or \verb{1.png}) or after \code{bg}. Exactly one file must match. Make the image the same size as your
-slides.
+The image is looked up in \code{bg_dir} by file name without its extension: the file named \code{bg} if you give it,
+otherwise one named after the heading level (\code{level1.png} or \verb{1.png}). Exactly one file must match. Make the
+image the same size as your slides.
 }
 \examples{
 \dontrun{

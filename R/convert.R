@@ -80,9 +80,9 @@ convert_markdown <- function(
 
 	if (identical(ext, "pptx") && pandoc$ver < .pandoc_min_version()) {
 		cli::cli_warn(c(
-			"!" = "The {.str {as.character(pandoc_version)}} pandoc version selected ({.val {as.character(pandoc$ver)}}) is below that required {.val 3.8.3} for .pptx file conversion.",
-			"i" = "This may result in failures or unexpected outputs",
-			">" = "You can update your version of pandoc using the {.pkg pandoc} package and running {.run pandoc::pandoc_install()}.\nYou may need to tell R about this new version by running {.run pandoc::pandoc_activate()}."
+			"!" = "Converting .pptx files needs Pandoc {.val {as.character(.pandoc_min_version())}} or later, but the Pandoc found is version {.val {as.character(pandoc$ver)}}.",
+			"i" = "The conversion may fail or give unexpected output.",
+			">" = "Install a newer Pandoc with {.run pandoc::pandoc_install()}, then tell R to use it with {.run pandoc::pandoc_activate()}."
 		))
 	}
 

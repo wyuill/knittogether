@@ -140,6 +140,20 @@ output_type <- function() {
 	grepl("^#{1,6}([ \t]|$)", lines) & !.code_or_yaml_lines(lines)
 }
 
+#' Split text into lines, keeping trailing empty lines (internal)
+#'
+#' The inverse of `paste(lines, collapse = "\n")`. `strsplit()` drops one trailing empty line, which would remove a
+#' blank line from the end of a file each time it is read and written.
+#'
+#' @param txt A single string.
+#' @return Character vector, one element per line.
+#' @keywords internal
+#' @noRd
+.split_lines <- function(txt) {
+	out <- strsplit(txt, "\n", fixed = TRUE)[[1]]
+	if (endsWith(txt, "\n")) c(out, "") else out
+}
+
 #' This allows mocking for testthat
 #' @keywords internal
 #' @noRd

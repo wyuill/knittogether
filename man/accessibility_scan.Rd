@@ -30,7 +30,10 @@ still code, a chunk that calls \code{reactable()} or \code{girafe()} needs a \co
 }
 
 Missing text, and text that says nothing about the content such as "Figure 1" or "Img 4", are both reported.
-Lines inside code chunks are only checked for those widget options.
+
+Images and HTML are checked everywhere, including inside code chunks, because code often writes them, for example
+an \verb{<img>} tag in a raw HTML block. Markdown tables and caption lines inside code chunks are ignored, since they
+aren't rendered as tables.
 }
 \examples{
 accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs.png)"))
