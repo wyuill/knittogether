@@ -6,7 +6,9 @@ knittogether lets you write a report with colleagues who work in Word or PowerPo
 
 Most reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.
 
-With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF. The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review, and `check_markers()` and `diff_drafts()` show what's broken and what's changed before you refresh the output.
+With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF.
+
+The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review. Before you refresh the output, `check_markers()` shows anything that's broken and `diff_drafts()` shows what the writer changed.
 
 ## Installation
 
@@ -71,7 +73,9 @@ replace_placeholders(
 
 ## Related approaches
 
-[redoc](https://github.com/tribalxg/redoc) takes a different approach to the same problem. The coder renders an R Markdown file to Word with redoc, which stores the code inside the `.docx`, and turns the edited Word file back into R Markdown with `dedoc()`. It works with R Markdown and Word only, and hasn't changed since September 2025. knittogether works whichever of you starts, supports PowerPoint as well as Word, and keeps your code in your R scripts. Its tracked-changes handling and `diff_drafts()` are adapted from redoc. `vignette("knittogether")` compares the two.
+[redoc](https://github.com/tribalxg/redoc) takes a different approach to the same problem. The coder renders an R Markdown file to Word with redoc, which stores the code inside the `.docx`. Then `dedoc()` turns the edited Word file back into R Markdown. It works with R Markdown and Word only, and hasn't changed since September 2025.
+
+knittogether works whichever of you starts, supports PowerPoint as well as Word, and keeps your code in your R scripts. Its tracked-changes handling and `diff_drafts()` are adapted from redoc. `vignette("knittogether")` compares the two.
 
 ## Learn more
 

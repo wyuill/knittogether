@@ -292,7 +292,9 @@ The number of rows in the data set is `r knitr::inline_expr("{ nrow(mtcars) }")`
 
 ## Check the output
 
-Because `validation_path` was set, the `validation/` folder now has a `validation_report()`: a CSV with each placeholder, whether it was filled, whether it has content defined, and whether its code changed since the last run. If the `reactable` and `htmlwidgets` packages are installed there's also an HTML table you can search and sort. Markers are off in this example, so the report can't see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with `run_workflow()`, it checks every stage of the round.
+Because `validation_path` was set, the `validation/` folder now has a `validation_report()`. It's a CSV listing each placeholder, whether it was filled, whether it has content defined, and whether its code changed since the last run. If the reactable and htmlwidgets packages are installed, there's also an HTML table you can search and sort.
+
+Markers are off in this example, so the report can't see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with `run_workflow()`, it checks every stage of the round.
 
 ## Render
 
@@ -326,10 +328,10 @@ knittogether::split_markdown(
 
 The first section ("Introduction" here) becomes the landing page, `report/index.qmd`. Each later top-level heading gets a folder named after it, such as `report/main-content/index.qmd`. Each page's heading becomes its `title`, and an `order` keeps the pages in sequence. Use `landing = "preamble"` if the landing page is the text before the first heading, or `landing = "none"` to give every section its own folder.
 
-Splitting moves things that pointed between sections, so `split_markdown()` also:
+Putting sections in separate folders breaks anything that points from one section to another, or to a file beside the document. So `split_markdown()` also:
 
-* moves each footnote to the page that refers to it (Pandoc puts them all at the end);
-* rewrites relative paths to images, linked files and includes so they work from each page's folder;
+* moves each footnote to the page that refers to it, since Pandoc puts them all at the end,
+* rewrites relative paths to images, linked files and includes, so they work from each page's folder,
 * points links to headings and bookmarks on other pages, such as Word cross-references, at those pages.
 
 ### Loading data on every page

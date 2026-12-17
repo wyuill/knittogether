@@ -111,7 +111,7 @@ A **chunk** placeholder must be on a line of its own, with nothing else on that 
 check_markers("draft.md", code_content = content)
 ```
 
-`description` is optional but worth adding. It goes into the validation log (see step 4), which makes it much easier to check the right output has landed in the right place.
+`description` is optional but worth adding. It goes into the validation report (see step 4), which makes it much easier to check the right output has landed in the right place.
 
 For a plain value that doesn't need a description, you can skip `define_content()` and pass it straight to the map:
 
@@ -136,7 +136,7 @@ replace_placeholders(
 )
 ```
 
-Each placeholder is swapped for its content. With `validation_path` set, knittogether also writes a log of which placeholders it found and filled, and what changed since the last run. If the `quarto` and `reactable` packages are installed you also get an HTML page that's easier to browse. Smaller, more specific placeholders give you a more useful log.
+Each placeholder is swapped for its content. With `validation_path` set, knittogether also writes a report of which placeholders it found and filled, and whose code changed since the last run. If the reactable and htmlwidgets packages are installed, you also get an HTML version that's easier to browse. Smaller, more specific placeholders give you a more useful report.
 
 To check that every image and table has alt text or a caption, pass the Markdown to `accessibility_scan()`:
 
@@ -286,7 +286,9 @@ Set `overwrite = FALSE` if you'd rather get an error than overwrite an existing 
 
 ## Running every step at once
 
-`run_workflow()` runs convert, clean and replace in one call. Give it any argument the three functions take. Each step uses the previous step's output. If you give a folder as `input_file`, it uses the newest Word or PowerPoint file in it, and `base_name` narrows the choice to files whose names start with that text. Unlike `clean_markdown()`, it clears the last round's draft blocks by default (`clear_draft = TRUE`); a document with no draft blocks is left as it is.
+`run_workflow()` runs convert, clean and replace in one call. Give it any argument the three functions take. Each step uses the previous step's output. If you give a folder as `input_file`, it uses the newest Word or PowerPoint file in it, and `base_name` narrows the choice to files whose names start with that text.
+
+Unlike `clean_markdown()`, it clears the last round's draft blocks by default (`clear_draft = TRUE`). A document with no draft blocks is left as it is.
 
 ```{r}
 run_workflow(
@@ -338,7 +340,11 @@ The table also shows each placeholder's rendered value, its heading and the text
 
 Whether an output changed is told from a fingerprint: the image file for a plot, the text for anything else. Image files can change when the plot looks the same, for example on another computer or when Word compresses pictures, so a changed output is only ever a ⚠.
 
-A placeholder can be used more than once, for example a total quoted in the summary and again in the results. The report matches each use with the same use in the last round by the words right next to it, not by its position in the document. If the writer deletes the second of three, the second is reported missing, with the text it used to sit between, and the other two are ✓. A placeholder counts as moved only when the words right next to it changed on both sides; an edit elsewhere in the sentence just shows up in the text around it. Two uses with the same words around them, such as the same phrase in two table cells, can't be told apart, so they're matched in order: the number reported missing is right, but the row may point at the wrong one.
+A placeholder can be used more than once, for example a total quoted in the summary and again in the results. The report matches each use with the same use in the last round by the words right next to it, not by its position in the document. If the writer deletes the second of three, the second is reported missing, with the text it used to sit between, and the other two are ✓.
+
+A placeholder only counts as moved when the words right next to it changed on both sides. An edit elsewhere in the sentence just shows up in the text around it.
+
+Two uses with the same words around them, such as the same phrase in two table cells, can't be told apart, so they're matched in order. The number reported missing is right, but the row may point at the wrong one.
 
 You can also run the report yourself on any round folder:
 
