@@ -114,10 +114,7 @@ test_that("heading_offset can be disabled", {
 test_that("clear_draft keeps non-draft content unchanged", {
 	tmp <- tempfile(fileext = ".md")
 
-	writeLines(
-		c("Line 1", "DRAFT_CONTENT_START", "placeholder_x", "Generated stuff", "DRAFT_CONTENT_END", "Line 2"),
-		tmp
-	)
+	writeLines(c("Line 1", "DRAFT_CONTENT_START", "placeholder_x", "Generated stuff", "DRAFT_CONTENT_END", "Line 2"), tmp)
 
 	clean_markdown(tmp, clear_draft = TRUE)
 
@@ -183,10 +180,7 @@ test_that("clear_draft does nothing if no draft markers are present", {
 test_that("clear_draft removes content but keeps placeholder (default markers, own lines)", {
 	tmp <- tempfile(fileext = ".md")
 
-	writeLines(
-		c("Before text", "DRAFT_CONTENT_START", "placeholder_total", "42", "DRAFT_CONTENT_END", "After text"),
-		tmp
-	)
+	writeLines(c("Before text", "DRAFT_CONTENT_START", "placeholder_total", "42", "DRAFT_CONTENT_END", "After text"), tmp)
 
 	clean_markdown(tmp, clear_draft = TRUE)
 
@@ -241,10 +235,7 @@ test_that("clear_draft works with custom draft markers (inline-safe)", {
 test_that("clear_draft supports custom placeholder_prefix", {
 	tmp <- tempfile(fileext = ".md")
 
-	writeLines(
-		c("Top", "DRAFT_CONTENT_START", "placeholder_plot", "99", "DRAFT_CONTENT_END", "Bottom"),
-		tmp
-	)
+	writeLines(c("Top", "DRAFT_CONTENT_START", "placeholder_plot", "99", "DRAFT_CONTENT_END", "Bottom"), tmp)
 
 	clean_markdown(tmp, clear_draft = TRUE, placeholder_prefix = "placeholder_")
 
@@ -313,10 +304,7 @@ test_that("placeholder_markers supports custom placeholder_prefix", {
 		"Another marker: [placeholder_table_1]{custom-style=\"Two\"}."
 	)
 
-	expected <- c(
-		"Some text placeholder_plot more text",
-		"Another marker: placeholder_table_1."
-	)
+	expected <- c("Some text placeholder_plot more text", "Another marker: placeholder_table_1.")
 
 	tf <- tempfile(fileext = ".md")
 	writeLines(input, tf)
@@ -443,14 +431,7 @@ test_that("heading_offset does not touch chunk options, code comments or YAML", 
 })
 
 test_that("pptx_section_offset ignores # lines inside code", {
-	input <- c(
-		"# Slide",
-		"Body text",
-		"```{r}",
-		"# comment",
-		"x <- 1",
-		"```"
-	)
+	input <- c("# Slide", "Body text", "```{r}", "# comment", "x <- 1", "```")
 	tf <- tempfile(fileext = ".md")
 	writeLines(input, tf)
 
@@ -460,7 +441,7 @@ test_that("pptx_section_offset ignores # lines inside code", {
 	expect_identical(out[4], "# comment")
 })
 
-# Word formatting on placeholders (PHDAT-1198) ----
+# Word formatting on placeholders ----
 test_that("clean() removes superscript and subscript formatting tight around a placeholder", {
 	tf <- tempfile(fileext = ".md")
 	writeLines(c("^placeholder_plot^", "H~placeholder_sub~O"), tf)
@@ -470,10 +451,13 @@ test_that("clean() removes superscript and subscript formatting tight around a p
 
 test_that("clean() removes bold and italic formatting wrapped round a styled placeholder", {
 	tf <- tempfile(fileext = ".md")
-	writeLines(c(
-		'**[placeholder_plot]{custom-style="PlaceholderMarker"}**',
-		'*[placeholder_tab]{custom-style="PlaceholderMarker"}*'
-	), tf)
+	writeLines(
+		c(
+			'**[placeholder_plot]{custom-style="PlaceholderMarker"}**',
+			'*[placeholder_tab]{custom-style="PlaceholderMarker"}*'
+		),
+		tf
+	)
 	out <- clean_markdown(tf, clear_placeholder_styling = TRUE)
 	expect_identical(out, c("placeholder_plot", "placeholder_tab"))
 })
@@ -495,11 +479,7 @@ test_that("formatting removal only applies when clear_placeholder_styling is TRU
 test_that("clean_citations only unescapes brackets around citations", {
 	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines(
-		c(
-			"Group: \\[see @a; @b, p. 3\\]",
-			"In text: \\@smith2020 says",
-			"Not a citation: \\[1\\] and a\\] bracket"
-		),
+		c("Group: \\[see @a; @b, p. 3\\]", "In text: \\@smith2020 says", "Not a citation: \\[1\\] and a\\] bracket"),
 		tmp
 	)
 

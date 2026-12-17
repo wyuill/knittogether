@@ -21,7 +21,8 @@ auto_slide_break(
 \item{slide_levels}{Heading levels that already start a new slide. Defaults to \code{c(1, 2)}.}
 }
 \value{
-\code{text}, with slide breaks added.
+\code{text}, with slide breaks added. If \code{break_fun()} returns \code{NULL}, as \code{\link[=slide_break]{slide_break()}} does outside
+PowerPoint, \code{text} is returned unchanged.
 }
 \description{
 Adds slide breaks to \code{text} until no stretch between breaks is longer than \code{limit} characters, using

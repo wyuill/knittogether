@@ -213,91 +213,80 @@ test_that("add_pptx_backgrounds_to_headers() errors when bg name not found", {
 
 ## helpers ----
 skip_if_pandoc_too_old <- function() {
-  testthat::skip_if_not(pandoc::pandoc_available())
-  testthat::skip_if(pandoc::pandoc_version() < numeric_version("3.8.3"),
-                    message = "Pandoc < 3.8.3 does not support reliable PPTX conversion")
+	testthat::skip_if_not(pandoc::pandoc_available())
+	testthat::skip_if(
+		pandoc::pandoc_version() < numeric_version("3.8.3"),
+		message = "Pandoc < 3.8.3 does not support reliable PPTX conversion"
+	)
 }
 
 # Create a PPTX from Markdown using pandoc (returns path to created PPTX)
 make_pptx_from_md <- function(md_text, target_pptx) {
-  md_file <- tempfile(fileext = ".md")
-  writeLines(md_text, md_file)
-  pandoc::pandoc_run(paste0(shQuote(md_file), " -f markdown -t pptx -o ", shQuote(target_pptx)))
-  target_pptx
+	md_file <- tempfile(fileext = ".md")
+	writeLines(md_text, md_file)
+	pandoc::pandoc_run(paste0(shQuote(md_file), " -f markdown -t pptx -o ", shQuote(target_pptx)))
+	target_pptx
 }
 
 test_that("convert creates a markdown file from pptx", {
-  skip_if_pandoc_too_old()
+	skip_if_pandoc_too_old()
 
-  tmp <- withr::local_tempdir()
+	tmp <- withr::local_tempdir()
 
-  input  <- file.path(tmp, "simple.pptx")
-  output <- file.path(tmp, "simple_from_pptx.md")
+	input <- file.path(tmp, "simple.pptx")
+	output <- file.path(tmp, "simple_from_pptx.md")
 
-  make_pptx_from_md("Hello **slides**", input)
+	make_pptx_from_md("Hello **slides**", input)
 
-  res <- convert_markdown(
-    input_file     = input,
-    markdown_file  = output,
-    media_base_dir = NULL,
-    pandoc_version = "default"
-  )
+	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL, pandoc_version = "default")
 
-  expect_true(file.exists(output))
-  expect_null(res$media_dir)
-  expect_equal(res$markdown_file, output)
+	expect_true(file.exists(output))
+	expect_null(res$media_dir)
+	expect_equal(res$markdown_file, output)
 })
 
 test_that("media extraction works with a PPTX containing embedded images", {
-  skip_if(pandoc::pandoc_version() < numeric_version("3.8.3"),
-          "Pandoc < 3.8.3 does not fully support PPTX media extraction")
+	skip_if(
+		pandoc::pandoc_version() < numeric_version("3.8.3"),
+		"Pandoc < 3.8.3 does not fully support PPTX media extraction"
+	)
 
-  tmp <- withr::local_tempdir()
+	tmp <- withr::local_tempdir()
 
-  input      <- file.path(tmp, "with_media.pptx")
-  output     <- file.path(tmp, "with_media_from_pptx.md")
-  media_base <- tmp
+	input <- file.path(tmp, "with_media.pptx")
+	output <- file.path(tmp, "with_media_from_pptx.md")
+	media_base <- tmp
 
-  img <- file.path(tmp, "image.png")
-  png(img, width = 200, height = 200)
-  plot(1, main = "Test image")
-  dev.off()
+	img <- file.path(tmp, "image.png")
+	png(img, width = 200, height = 200)
+	plot(1, main = "Test image")
+	dev.off()
 
-  md <- file.path(tmp, "slide.md")
-  writeLines(c(
-    "# Slide with image",
-    "",
-    "Here is an embedded image:",
-    "",
-    "![alt text](image.png)"
-  ), md)
+	md <- file.path(tmp, "slide.md")
+	writeLines(c("# Slide with image", "", "Here is an embedded image:", "", "![alt text](image.png)"), md)
 
-  withr::with_dir(tmp, {
-    pandoc::pandoc_run(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx"))
-  })
+	withr::with_dir(tmp, {
+		pandoc::pandoc_run(c("slide.md", "-f", "markdown", "-t", "pptx", "-o", "with_media.pptx"))
+	})
 
-  res <- convert_markdown(
-    input_file     = input,
-    markdown_file  = output,
-    media_base_dir = media_base,
-    pandoc_version = "default"
-  )
+	res <- convert_markdown(
+		input_file = input,
+		markdown_file = output,
+		media_base_dir = media_base,
+		pandoc_version = "default"
+	)
 
-  expect_true(file.exists(output))
-  expect_false(is.null(res$media_dir))
-  expect_true(dir.exists(res$media_dir))
-  extracted <- list.files(res$media_dir, recursive = TRUE)
-  expect_true(length(extracted) >= 1)
-  expect_equal(res$markdown_file, output)
+	expect_true(file.exists(output))
+	expect_false(is.null(res$media_dir))
+	expect_true(dir.exists(res$media_dir))
+	extracted <- list.files(res$media_dir, recursive = TRUE)
+	expect_true(length(extracted) >= 1)
+	expect_equal(res$markdown_file, output)
 })
 
 # Headings inside code ----
 test_that("insert_slide_break() does not break at a comment inside a code chunk", {
-	txt <- paste0(
-		strrep("a ", 10), "\n\n",
-		"```{r}\n# comment\nx <- 1\n```\n\n",
-		strrep("b ", 40)
-	)
+	txt <- paste0(strrep("a ", 10), "\n\n", "```{r}\n# comment\nx <- 1\n```\n\n", strrep("b ", 40))
 	out <- insert_slide_break(txt, limit = 60, break_fun = function() "---")
 	expect_no_match(out, "---\n\n# comment", fixed = TRUE)
 	expect_match(out, "```{r}\n# comment", fixed = TRUE)
@@ -313,4 +302,11 @@ test_that("add_pptx_backgrounds_to_headers() skips # lines in code", {
 
 	expect_match(lines[1], "^# Real {background-image=", fixed = FALSE, perl = TRUE)
 	expect_identical(lines[4], "# comment")
+})
+
+test_that("slide break helpers leave text alone outside PowerPoint", {
+	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "docx")
+	txt <- paste(rep("A sentence of text.", 60), collapse = " ")
+	expect_identical(insert_slide_break(txt, limit = 100), txt)
+	expect_identical(auto_slide_break(txt, limit = 100), txt)
 })

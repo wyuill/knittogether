@@ -51,7 +51,12 @@ test_that("media extraction works with a DOCX containing embedded images", {
 
 	make_docx_with_image(input)
 
-	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = media_base, pandoc_version = "default")
+	res <- convert_markdown(
+		input_file = input,
+		markdown_file = output,
+		media_base_dir = media_base,
+		pandoc_version = "default"
+	)
 
 	media_dir <- file.path(media_base, "media")
 
@@ -59,10 +64,7 @@ test_that("media extraction works with a DOCX containing embedded images", {
 	expect_true(length(list.files(media_dir, recursive = TRUE)) >= 1)
 
 	expect_equal(res$markdown_file, output)
-	expect_equal(
-		normalizePath(res$media_dir, mustWork = FALSE),
-		normalizePath(media_dir, mustWork = FALSE)
-	)
+	expect_equal(normalizePath(res$media_dir, mustWork = FALSE), normalizePath(media_dir, mustWork = FALSE))
 })
 
 testthat::skip_if_not_installed("withr")
@@ -93,7 +95,12 @@ test_that("pandoc_args are passed safely", {
 
 	make_docx_from_md("Some *emphasis* text.", input)
 
-	res <- convert_markdown(input_file = input, markdown_file = output, pandoc_args = "--citeproc", pandoc_version = "default")
+	res <- convert_markdown(
+		input_file = input,
+		markdown_file = output,
+		pandoc_args = "--citeproc",
+		pandoc_version = "default"
+	)
 
 	expect_true(file.exists(res$markdown_file))
 })
@@ -106,10 +113,7 @@ test_that("convert errors when input file does not exist", {
 	missing <- file.path(tmp, "missing.docx")
 	out <- file.path(tmp, "out.md")
 
-	expect_error(
-		convert_markdown(input_file = missing, markdown_file = out),
-		"File not found"
-	)
+	expect_error(convert_markdown(input_file = missing, markdown_file = out), "File not found")
 })
 
 test_that("convert errors for unsupported extension", {
@@ -118,10 +122,7 @@ test_that("convert errors for unsupported extension", {
 	out <- file.path(tmp, "out.md")
 	writeLines("hello", input)
 
-	expect_error(
-		convert_markdown(input_file = input, markdown_file = out),
-		"must be a .docx or .pptx"
-	)
+	expect_error(convert_markdown(input_file = input, markdown_file = out), "must be a .docx or .pptx")
 })
 
 test_that("function returns invisible named list with expected fields", {

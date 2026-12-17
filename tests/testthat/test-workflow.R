@@ -1,10 +1,7 @@
 test_that("run_workflow() errors on an unrecognised argument name before doing any work", {
 	tmp <- tempfile(fileext = ".md")
 	writeLines("untouched", tmp)
-	expect_error(
-		run_workflow(markdown_file = tmp, heading_ofset = TRUE),
-		"heading_ofset"
-	)
+	expect_error(run_workflow(markdown_file = tmp, heading_ofset = TRUE), "heading_ofset")
 	expect_identical(readLines(tmp), "untouched")
 })
 

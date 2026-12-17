@@ -21,7 +21,8 @@ insert_slide_break(
 \item{slide_levels}{Heading levels that already start a new slide. Defaults to \code{c(1, 2)}.}
 }
 \value{
-\code{text}, with a slide break added if it was longer than \code{limit}.
+\code{text}, with a slide break added if it was longer than \code{limit}. If \code{break_fun()} returns \code{NULL}, as
+\code{\link[=slide_break]{slide_break()}} does outside PowerPoint, \code{text} is returned unchanged.
 }
 \description{
 If \code{text} is longer than \code{limit} characters, adds one slide break at the best place before the limit. It looks,

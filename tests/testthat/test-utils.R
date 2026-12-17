@@ -13,10 +13,7 @@ test_that("tools is declared in Imports", {
 
 test_that(".code_or_yaml_lines marks fences, their contents and front matter", {
 	lines <- c("---", "a: 1", "---", "text", "````", "```", "inner", "````", "after")
-	expect_identical(
-		.code_or_yaml_lines(lines),
-		c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE)
-	)
+	expect_identical(.code_or_yaml_lines(lines), c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
 	expect_identical(.code_or_yaml_lines(character()), logical())
 })
 

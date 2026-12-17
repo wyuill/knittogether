@@ -99,12 +99,7 @@ clean_markdown <- function(
 
 	# Draft mode
 	if (isTRUE(clear_draft)) {
-		text <- .clear_draft_stream(
-			text,
-			draft_mode_prefix,
-			draft_mode_suffix,
-			placeholder_prefix = placeholder_prefix
-		)
+		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix = placeholder_prefix)
 	}
 
 	# Placeholder styling

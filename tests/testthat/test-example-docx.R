@@ -1,5 +1,5 @@
 # The example template styles its placeholders as superscript (PlaceholderMarkerVisible) and subscript
-# (PlaceholderMarker), and brackets them with U+27E6 / U+27E7. (PHDAT-1198 follow-up)
+# (PlaceholderMarker), and brackets them with U+27E6 / U+27E7.
 test_that("cleaning the example docx removes the superscript/subscript wrapping and the brackets", {
 	skip_if_not(pandoc::pandoc_available(), "Pandoc not available")
 	docx <- system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")

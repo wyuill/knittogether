@@ -37,8 +37,13 @@ test_that("replace_placeholders() writes to output_file and leaves the input unc
 	writeLines("Total: placeholder_total", input)
 	before <- readLines(input)
 
-	replace_placeholders(input, code_content = list(total = "42"), draft_mode = FALSE,
-		marker_mode = "off", output_file = output)
+	replace_placeholders(
+		input,
+		code_content = list(total = "42"),
+		draft_mode = FALSE,
+		marker_mode = "off",
+		output_file = output
+	)
 
 	expect_identical(readLines(input), before)
 	expect_identical(readLines(output), "Total: 42")
@@ -52,8 +57,14 @@ test_that("replace_placeholders() with overwrite = FALSE refuses to write over a
 	writeLines("keep me", output)
 
 	expect_error(
-		replace_placeholders(input, code_content = list(total = "42"), draft_mode = FALSE,
-			marker_mode = "off", output_file = output, overwrite = FALSE),
+		replace_placeholders(
+			input,
+			code_content = list(total = "42"),
+			draft_mode = FALSE,
+			marker_mode = "off",
+			output_file = output,
+			overwrite = FALSE
+		),
 		"overwrite = FALSE"
 	)
 	expect_identical(readLines(output), "keep me")
@@ -66,9 +77,6 @@ test_that("convert_markdown() with overwrite = FALSE refuses an existing markdow
 	writeLines("dummy", input)
 	writeLines("keep me", md)
 
-	expect_error(
-		convert_markdown(input, markdown_file = md, overwrite = FALSE),
-		"overwrite = FALSE"
-	)
+	expect_error(convert_markdown(input, markdown_file = md, overwrite = FALSE), "overwrite = FALSE")
 	expect_identical(readLines(md), "keep me")
 })

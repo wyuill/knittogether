@@ -42,8 +42,11 @@ test_that("latest_word_file() errors clearly when nothing matches", {
 })
 
 test_that("timestamped_path() stamps the name with the time", {
-	p <- timestamped_path(file.path(tempdir(), "report.docx"),
-		time = as.POSIXct("2026-11-27 09:30:15", tz = "UTC"), format = "%Y%m%d_%H%M%S")
+	p <- timestamped_path(
+		file.path(tempdir(), "report.docx"),
+		time = as.POSIXct("2026-11-27 09:30:15", tz = "UTC"),
+		format = "%Y%m%d_%H%M%S"
+	)
 	expect_identical(basename(p), "report_20261127_093015.docx")
 })
 

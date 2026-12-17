@@ -31,7 +31,8 @@ slide_break <- function() {
 #' @param break_fun A function that returns the slide break. Defaults to [slide_break()].
 #' @param slide_levels Heading levels that already start a new slide. Defaults to `c(1, 2)`.
 #'
-#' @return `text`, with a slide break added if it was longer than `limit`.
+#' @return `text`, with a slide break added if it was longer than `limit`. If `break_fun()` returns `NULL`, as
+#'   [slide_break()] does outside PowerPoint, `text` is returned unchanged.
 #' @examples
 #' text <- paste(rep("A sentence of text.", 60), collapse = " ")
 #' insert_slide_break(text, limit = 200, break_fun = function() "---")
@@ -42,9 +43,10 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 		return(text)
 	}
 
+	# No break in this output format (break_fun() returned NULL), so leave the text alone rather than splitting it
 	br <- break_fun()
 	if (is.null(br)) {
-		br <- ""
+		return(text)
 	}
 	BREAK_TOKEN <- paste0("\n\n", br, "\n\n")
 
@@ -121,14 +123,19 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 #'
 #' @inheritParams insert_slide_break
 #'
-#' @return `text`, with slide breaks added.
+#' @return `text`, with slide breaks added. If `break_fun()` returns `NULL`, as [slide_break()] does outside
+#'   PowerPoint, `text` is returned unchanged.
 #' @examples
 #' text <- paste(rep("A sentence of text.", 100), collapse = " ")
 #' auto_slide_break(text, limit = 400, break_fun = function() "---")
 #' @family PowerPoint
 #' @export
 auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_levels = c(1, 2)) {
-	BREAK_TOKEN <- paste0("\n\n", break_fun(), "\n\n")
+	br <- break_fun()
+	if (is.null(br)) {
+		return(text)
+	}
+	BREAK_TOKEN <- paste0("\n\n", br, "\n\n")
 
 	# Every pass that changes the text adds at least one break before a later character, so there can never be more
 	# passes than characters. Exceeding that means no progress is being made.
@@ -297,7 +304,10 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 		}
 
 		if (sum(hit != 0) > 1) {
-			cli::cli_abort("Multiple matches found in {.file {bg_dir}}. Exactly one must match.", class = "knittogether_error")
+			cli::cli_abort(
+				"Multiple matches found in {.file {bg_dir}}. Exactly one must match.",
+				class = "knittogether_error"
+			)
 		}
 
 		bg_path <- files[hit != 0]
@@ -357,7 +367,10 @@ add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwr
 	}
 
 	if (sum(bg_match != 0) > 1) {
-		cli::cli_abort("Multiple matches found for background {.val {bg}} in {.file {bg_dir}}.", class = "knittogether_error")
+		cli::cli_abort(
+			"Multiple matches found for background {.val {bg}} in {.file {bg_dir}}.",
+			class = "knittogether_error"
+		)
 	}
 
 	bg_from_name <- files[bg_match != 0]

@@ -10,10 +10,9 @@
 #' @keywords internal
 #' @noRd
 .pandoc_version_at <- function(bin) {
-	out <- tryCatch(
-		suppressWarnings(system2(bin, "--version", stdout = TRUE, stderr = FALSE)),
-		error = function(e) character()
-	)
+	out <- tryCatch(suppressWarnings(system2(bin, "--version", stdout = TRUE, stderr = FALSE)), error = function(e) {
+		character()
+	})
 	if (!length(out)) {
 		return(NULL)
 	}

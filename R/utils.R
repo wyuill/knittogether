@@ -11,25 +11,25 @@
 #' @family output format
 #' @export
 hide_markers_css <- function() {
-  'span[data-custom-style="PlaceholderMarker"] { display: none !important; }'
+	'span[data-custom-style="PlaceholderMarker"] { display: none !important; }'
 }
 
 #' @rdname is_html
 #' @export
 is_pptx <- function() {
-  .pandoc_to("pptx")
+	.pandoc_to("pptx")
 }
 
 #' @rdname is_html
 #' @export
 is_docx <- function() {
-  .pandoc_to("docx")
+	.pandoc_to("docx")
 }
 
 #' @rdname is_html
 #' @export
 is_pdf <- function() {
-  knitr::is_latex_output()
+	knitr::is_latex_output()
 }
 
 #' Check the format being rendered
@@ -44,7 +44,7 @@ is_pdf <- function() {
 #' @family output format
 #' @export
 is_html <- function() {
-  knitr::is_html_output()
+	knitr::is_html_output()
 }
 
 #' Name the format being rendered
@@ -55,17 +55,17 @@ is_html <- function() {
 #' @family output format
 #' @export
 output_type <- function() {
-  if (is_pptx()) {
-    "pptx"
-  } else if (is_docx()) {
-    "docx"
-  } else if (is_pdf()) {
-    "pdf"
-  } else if (is_html()) {
-    "html"
-  } else {
-    "unknown"
-  }
+	if (is_pptx()) {
+		"pptx"
+	} else if (is_docx()) {
+		"docx"
+	} else if (is_pdf()) {
+		"pdf"
+	} else if (is_html()) {
+		"html"
+	} else {
+		"unknown"
+	}
 }
 
 #' Flag lines that are code or YAML front matter (internal)
@@ -79,42 +79,42 @@ output_type <- function() {
 #' @keywords internal
 #' @noRd
 .code_or_yaml_lines <- function(lines) {
-  out <- logical(length(lines))
-  if (!length(lines)) {
-    return(out)
-  }
+	out <- logical(length(lines))
+	if (!length(lines)) {
+		return(out)
+	}
 
-  i <- 1L
-  if (grepl("^---\\s*$", lines[1])) {
-    end <- which(grepl("^(---|\\.\\.\\.)\\s*$", lines))
-    end <- end[end > 1L][1]
-    if (!is.na(end)) {
-      out[1:end] <- TRUE
-      i <- end + 1L
-    }
-  }
+	i <- 1L
+	if (grepl("^---\\s*$", lines[1])) {
+		end <- which(grepl("^(---|\\.\\.\\.)\\s*$", lines))
+		end <- end[end > 1L][1]
+		if (!is.na(end)) {
+			out[1:end] <- TRUE
+			i <- end + 1L
+		}
+	}
 
-  fence <- NULL
-  while (i <= length(lines)) {
-    line <- lines[i]
-    if (is.null(fence)) {
-      m <- regmatches(line, regexec("^ {0,3}(`{3,}|~{3,})", line))[[1]]
-      if (length(m)) {
-        fence <- m[2]
-        out[i] <- TRUE
-      }
-    } else {
-      out[i] <- TRUE
-      ch <- substr(fence, 1, 1)
-      close_re <- paste0("^ {0,3}", if (ch == "`") "`" else "~", "{", nchar(fence), ",}\\s*$")
-      if (grepl(close_re, line)) {
-        fence <- NULL
-      }
-    }
-    i <- i + 1L
-  }
+	fence <- NULL
+	while (i <= length(lines)) {
+		line <- lines[i]
+		if (is.null(fence)) {
+			m <- regmatches(line, regexec("^ {0,3}(`{3,}|~{3,})", line))[[1]]
+			if (length(m)) {
+				fence <- m[2]
+				out[i] <- TRUE
+			}
+		} else {
+			out[i] <- TRUE
+			ch <- substr(fence, 1, 1)
+			close_re <- paste0("^ {0,3}", if (ch == "`") "`" else "~", "{", nchar(fence), ",}\\s*$")
+			if (grepl(close_re, line)) {
+				fence <- NULL
+			}
+		}
+		i <- i + 1L
+	}
 
-  out
+	out
 }
 
 #' Flag Markdown ATX heading lines outside code and YAML (internal)
@@ -124,7 +124,7 @@ output_type <- function() {
 #' @keywords internal
 #' @noRd
 .is_heading_line <- function(lines) {
-  grepl("^#{1,6}([ \t]|$)", lines) & !.code_or_yaml_lines(lines)
+	grepl("^#{1,6}([ \t]|$)", lines) & !.code_or_yaml_lines(lines)
 }
 
 #' This allows mocking for testthat

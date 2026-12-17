@@ -287,10 +287,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	path <- file.path(dir_out, fname)
 
 	if (file.exists(path) && !overwrite) {
-		cli::cli_abort(
-			"{.file {path}} already exists and {.code overwrite = FALSE}.",
-			class = "knittogether_error"
-		)
+		cli::cli_abort("{.file {path}} already exists and {.code overwrite = FALSE}.", class = "knittogether_error")
 	}
 
 	child_text <- c(paste0("```", .chunk_header(slug, chunk_options)), .chunk_body(expr), "```")
@@ -339,15 +336,19 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		return(text)
 	}
 
-	bare <- vapply(blocks, function(b) {
-		inner <- sub(paste0("^", block_re, "$"), "\\1", b, perl = TRUE)
-		first <- strsplit(inner, "\n", fixed = TRUE)[[1]][1]
-		if (!is.na(first) && grepl(marker_re, first, perl = TRUE)) {
-			sub(marker_re, "\\1", first, perl = TRUE)
-		} else {
-			b
-		}
-	}, character(1))
+	bare <- vapply(
+		blocks,
+		function(b) {
+			inner <- sub(paste0("^", block_re, "$"), "\\1", b, perl = TRUE)
+			first <- strsplit(inner, "\n", fixed = TRUE)[[1]][1]
+			if (!is.na(first) && grepl(marker_re, first, perl = TRUE)) {
+				sub(marker_re, "\\1", first, perl = TRUE)
+			} else {
+				b
+			}
+		},
+		character(1)
+	)
 
 	regmatches(text, m) <- list(bare)
 	text

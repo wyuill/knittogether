@@ -171,15 +171,13 @@ test_that("replace_placeholders() accepts log_file = NULL and html_file = NULL",
 	writeLines("Total: placeholder_total", md)
 	map <- placeholder_map(scalars = list(total = 42))
 
-	expect_no_warning(expect_no_error(
-		replace_placeholders(
-			md,
-			code_content = map,
-			validation_path = file.path(td, "validation"),
-			log_file = NULL,
-			html_file = NULL
-		)
-	))
+	expect_no_warning(expect_no_error(replace_placeholders(
+		md,
+		code_content = map,
+		validation_path = file.path(td, "validation"),
+		log_file = NULL,
+		html_file = NULL
+	)))
 	expect_false(file.exists(file.path(td, "validation", "quality_log.csv")))
 })
 
@@ -189,10 +187,7 @@ test_that("no report warning is shown when html_file = NULL", {
 	writeLines("placeholder_id1", md)
 	code_map <- list(id1 = list(placeholder_id = "id1", content_expr = quote(1 + 1)))
 
-	msgs <- capture.output(
-		generate_quality_check(code_map, validation_path = td, html_file = NULL),
-		type = "message"
-	)
+	msgs <- capture.output(generate_quality_check(code_map, validation_path = td, html_file = NULL), type = "message")
 	expect_false(any(grepl("HTML report", msgs)))
 })
 

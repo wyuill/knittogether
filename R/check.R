@@ -51,13 +51,16 @@ check_markers <- function(
 	# Every start and end marker, in the order they appear
 	find <- function(marker, type) {
 		hits <- gregexpr(marker, lines, fixed = TRUE)
-		do.call(rbind, lapply(seq_along(hits), function(i) {
-			pos <- hits[[i]]
-			if (pos[1] == -1) {
-				return(NULL)
-			}
-			data.frame(line = i, col = as.integer(pos), type = type, stringsAsFactors = FALSE)
-		}))
+		do.call(
+			rbind,
+			lapply(seq_along(hits), function(i) {
+				pos <- hits[[i]]
+				if (pos[1] == -1) {
+					return(NULL)
+				}
+				data.frame(line = i, col = as.integer(pos), type = type, stringsAsFactors = FALSE)
+			})
+		)
 	}
 	events <- rbind(
 		data.frame(line = integer(), col = integer(), type = character(), stringsAsFactors = FALSE),
@@ -101,10 +104,13 @@ check_markers <- function(
 		add(open$line, "start-without-end")
 	}
 
-	out <- do.call(rbind, c(
-		list(data.frame(line = integer(), issue = character(), snippet = character(), stringsAsFactors = FALSE)),
-		problems
-	))
+	out <- do.call(
+		rbind,
+		c(
+			list(data.frame(line = integer(), issue = character(), snippet = character(), stringsAsFactors = FALSE)),
+			problems
+		)
+	)
 	out <- out[order(out$line), , drop = FALSE]
 	rownames(out) <- NULL
 
@@ -169,11 +175,5 @@ diff_drafts <- function(
 		lines
 	}
 
-	diffobj::diffChr(
-		read(old),
-		read(new),
-		tar.banner = basename(old),
-		cur.banner = basename(new),
-		...
-	)
+	diffobj::diffChr(read(old), read(new), tar.banner = basename(old), cur.banner = basename(new), ...)
 }

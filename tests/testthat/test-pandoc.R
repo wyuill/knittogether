@@ -1,6 +1,8 @@
 real_pandoc <- function() {
 	p <- unname(Sys.which("pandoc"))
-	if (!nzchar(p)) testthat::skip("pandoc not installed")
+	if (!nzchar(p)) {
+		testthat::skip("pandoc not installed")
+	}
 	p
 }
 
@@ -39,7 +41,9 @@ test_that(".resolve_pandoc() uses pandoc::pandoc_run() for an explicit version",
 
 test_that(".resolve_pandoc() falls back to a bundled pandoc when the default is missing", {
 	p <- real_pandoc()
-	if (.pandoc_version_at(p) < .pandoc_min_version()) testthat::skip("bundled pandoc is older than 3.8.3")
+	if (.pandoc_version_at(p) < .pandoc_min_version()) {
+		testthat::skip("bundled pandoc is older than 3.8.3")
+	}
 
 	withr::local_envvar(RSTUDIO_PANDOC = dirname(p))
 	local_mocked_bindings(pandoc_version = function(version) stop("not installed"), .package = "pandoc")

@@ -241,12 +241,7 @@ test_that("replace_placeholders() inserts scalar and content_spec (inline, chunk
 	tmp <- tempfile(fileext = ".md")
 
 	writeLines(
-		c(
-			"Value: placeholder_total",
-			"Inline: placeholder_inline",
-			"Chunk: placeholder_plot",
-			"Asis: placeholder_raw"
-		),
+		c("Value: placeholder_total", "Inline: placeholder_inline", "Chunk: placeholder_plot", "Asis: placeholder_raw"),
 		tmp
 	)
 
@@ -313,9 +308,19 @@ test_that("replace_placeholders() result does not depend on the order of code_co
 	lines <- c("placeholder_a placeholder_a_b placeholder_a_b_c")
 
 	writeLines(lines, tmp)
-	out1 <- replace_placeholders(tmp, code_content = list(a = "1", a_b = "2", a_b_c = "3"), draft_mode = FALSE, marker_mode = "off")
+	out1 <- replace_placeholders(
+		tmp,
+		code_content = list(a = "1", a_b = "2", a_b_c = "3"),
+		draft_mode = FALSE,
+		marker_mode = "off"
+	)
 	writeLines(lines, tmp)
-	out2 <- replace_placeholders(tmp, code_content = list(a_b_c = "3", a = "1", a_b = "2"), draft_mode = FALSE, marker_mode = "off")
+	out2 <- replace_placeholders(
+		tmp,
+		code_content = list(a_b_c = "3", a = "1", a_b = "2"),
+		draft_mode = FALSE,
+		marker_mode = "off"
+	)
 
 	expect_identical(out1, "1 2 3")
 	expect_identical(out2, "1 2 3")
@@ -338,7 +343,15 @@ test_that("replace_placeholders() inserts backslashes in content literally", {
 test_that("a chunk used more than once gets a distinct label for each copy", {
 	tmp <- tempfile(fileext = ".md")
 	writeLines(c("first placeholder_plot", "second placeholder_plot"), tmp)
-	spec <- define_content("plot", "plot", "chunk", content = { plot(1:3) }, content_type = "plot")
+	spec <- define_content(
+		"plot",
+		"plot",
+		"chunk",
+		content = {
+			plot(1:3)
+		},
+		content_type = "plot"
+	)
 
 	out <- replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
 	txt <- paste(out, collapse = "\n")
@@ -352,7 +365,15 @@ test_that("a chunk used more than once gets a distinct label for each copy", {
 test_that("a chunk used once keeps its plain label", {
 	tmp <- tempfile(fileext = ".md")
 	writeLines("only placeholder_plot", tmp)
-	spec <- define_content("plot", "plot", "chunk", content = { plot(1:3) }, content_type = "plot")
+	spec <- define_content(
+		"plot",
+		"plot",
+		"chunk",
+		content = {
+			plot(1:3)
+		},
+		content_type = "plot"
+	)
 
 	out <- replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
 	expect_true(any(grepl("```{r plot}", out, fixed = TRUE)))
@@ -397,14 +418,10 @@ test_that("define_content() captures content injected with !! (for use in functi
 })
 
 test_that("a top-level { } block is unwrapped so each statement is its own line in a chunk", {
-	spec <- define_content(
-		placeholder_id = "two",
-		output_mode = "chunk",
-		content = {
-			a <- 1
-			a + 1
-		}
-	)
+	spec <- define_content(placeholder_id = "two", output_mode = "chunk", content = {
+		a <- 1
+		a + 1
+	})
 	chunk <- .format_chunk_expr(spec$content_expr, "two", list())
 	lines <- strsplit(chunk, "\n", fixed = TRUE)[[1]]
 	expect_identical(lines[1], "```{r two}")

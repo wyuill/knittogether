@@ -5,8 +5,12 @@ test_that("draft_mode = FALSE removes draft markers left by an earlier draft pas
 	replace_placeholders(tmp, code_content = list(total = "42", plot = "PLOT"), draft_mode = TRUE, marker_mode = "hidden")
 	expect_true(any(grepl("DRAFT_CONTENT_START", readLines(tmp), fixed = TRUE)))
 
-	out <- replace_placeholders(tmp, code_content = list(total = "43", plot = "PLOT2"), draft_mode = FALSE,
-		marker_mode = "hidden")
+	out <- replace_placeholders(
+		tmp,
+		code_content = list(total = "43", plot = "PLOT2"),
+		draft_mode = FALSE,
+		marker_mode = "hidden"
+	)
 	expect_false(any(grepl("DRAFT_CONTENT", out, fixed = TRUE)))
 	expect_true(any(grepl("43", out, fixed = TRUE)))
 	expect_true(any(grepl("PLOT2", out, fixed = TRUE)))

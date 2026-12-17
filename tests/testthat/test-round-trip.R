@@ -2,13 +2,17 @@
 # duplicated) when the R code changes. Needs Pandoc to stand in for Word.
 pandoc_bin <- function() {
 	p <- unname(Sys.which("pandoc"))
-	if (!nzchar(p)) testthat::skip("pandoc not installed")
+	if (!nzchar(p)) {
+		testthat::skip("pandoc not installed")
+	}
 	p
 }
 
 to_docx <- function(md, docx, bin) {
 	status <- system2(bin, c(shQuote(md), "-o", shQuote(docx)))
-	if (!identical(status, 0L)) stop("pandoc failed to write ", docx, call. = FALSE)
+	if (!identical(status, 0L)) {
+		stop("pandoc failed to write ", docx, call. = FALSE)
+	}
 	invisible(docx)
 }
 
@@ -28,7 +32,8 @@ test_that("draft content survives a Word round trip and is refreshed, not duplic
 	clean_markdown(md, clear_placeholder_styling = TRUE)
 	replace_placeholders(md, code_content = list(total = "42"), draft_mode = TRUE, marker_mode = "hidden")
 	filled <- paste(readLines(md, warn = FALSE), collapse = "\n")
-	start_marker <- eval(formals(replace_placeholders)$draft_mode_prefix); expect_match(filled, start_marker, fixed = TRUE)
+	start_marker <- eval(formals(replace_placeholders)$draft_mode_prefix)
+	expect_match(filled, start_marker, fixed = TRUE)
 	expect_match(filled, "42", fixed = TRUE)
 
 	# 3. The writer edits the filled draft in Word (modelled by pandoc round trip) and it comes back to the coder

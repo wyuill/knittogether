@@ -20,7 +20,6 @@
 #' @family checking
 #' @export
 accessibility_scan <- function(lines, output = NULL) {
-
 	# ---- Normalize input -------------------------------------------------------
 	if (!is.character(lines)) {
 		lines <- as.character(lines)

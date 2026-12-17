@@ -108,10 +108,7 @@ convert_markdown <- function(
 	} else {
 		status <- system2(pandoc$binary, pandoc_cmd)
 		if (!identical(status, 0L)) {
-			cli::cli_abort(
-				"Pandoc ({.file {pandoc$binary}}) failed with status {status}.",
-				class = "knittogether_error"
-			)
+			cli::cli_abort("Pandoc ({.file {pandoc$binary}}) failed with status {status}.", class = "knittogether_error")
 		}
 	}
 

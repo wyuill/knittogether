@@ -110,9 +110,7 @@ split_markdown <- function(
 	if (any(nzchar(trimws(preamble_lines)))) {
 		preamble_path <- file.path(source_dir, "split_preamble.md")
 		writeLines(preamble_lines, preamble_path)
-		cli::cli_inform(
-			"Content before the first split point was saved to {.file {preamble_path}} rather than dropped."
-		)
+		cli::cli_inform("Content before the first split point was saved to {.file {preamble_path}} rather than dropped.")
 	}
 
 	output_paths <- character(length(sections))
