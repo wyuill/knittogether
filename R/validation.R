@@ -389,252 +389,23 @@ validation_report <- function(
 #' @return A data frame with one row per placeholder occurrence.
 #' @noRd
 .build_report <- function(stages, code, prev_hash = character(), previous_kind = NULL) {
-	# The rows: occurrences are paired stage by stage, and an occurrence that pairs with nothing starts a new row.
-	# Each row keeps the context it had in the latest stage it was found in, to pair it with the next stage.
-	rows <- data.frame(id = character(), before = character(), after = character(), stringsAsFactors = FALSE)
-	match <- list()
-	order_stages <- c("previous", .report_stages)
-	for (s in order_stages) {
-		df <- stages[[s]]
-		match[[s]] <- rep(NA_integer_, nrow(rows))
-		if (is.null(df)) {
-			next
-		}
-		tokens <- which(!is.na(df$token))
-		for (id in unique(df$id[tokens])) {
-			b <- tokens[df$id[tokens] == id]
-			a <- which(rows$id == id)
-			ctx_b <- data.frame(before = df$context_before[b], after = df$context_after[b], stringsAsFactors = FALSE)
-			paired <- .align(rows[a, c("before", "after"), drop = FALSE], ctx_b)
-			for (j in seq_along(b)) {
-				if (!is.na(paired[j])) {
-					r <- a[paired[j]]
-				} else {
-					rows[nrow(rows) + 1L, ] <- list(id, "", "")
-					for (s2 in names(match)) {
-						match[[s2]] <- c(match[[s2]], NA_integer_)
-					}
-					r <- nrow(rows)
-				}
-				match[[s]][r] <- b[j]
-				rows$before[r] <- ctx_b$before[j]
-				rows$after[r] <- ctx_b$after[j]
-			}
-		}
-	}
-
-	# Placeholders with content but in no stage, so the report shows them
-	for (id in setdiff(code$id, rows$id)) {
-		rows[nrow(rows) + 1L, ] <- list(id, "", "")
-		for (s in names(match)) {
-			match[[s]] <- c(match[[s]], NA_integer_)
-		}
-	}
-
-	get <- function(s, r, col) {
-		k <- match[[s]][r]
-		if (is.null(stages[[s]]) || is.na(k)) NA else stages[[s]][[col]][k]
-	}
-	has <- function(s, r) !is.null(stages[[s]]) && !is.na(match[[s]][r])
-	stage_run <- function(s) !is.null(stages[[s]])
-	filled_has_markers <- stage_run("filled") && nrow(stages$filled) > 0
+	paired <- .pair_occurrences(stages, code$id)
+	rows <- paired$rows
+	stage_run <- function(stage) !is.null(stages[[stage]])
+	context <- list(
+		stage_run = stage_run,
+		previous_kind = previous_kind,
+		# With draft_mode = FALSE and marker_mode = "off" nothing in the filled file names its placeholder, so there's
+		# nothing there to check
+		filled_has_markers = stage_run("filled") && nrow(stages$filled) > 0,
+		# With no draft blocks anywhere, the file was filled with draft_mode = FALSE, so a bare marker is expected
+		filled_has_blocks = stage_run("filled") && any(!is.na(stages$filled$block)),
+		ids_in_previous = rows$id[!is.na(paired$match$previous)]
+	)
 
 	out <- lapply(seq_len(nrow(rows)), function(r) {
-		id <- rows$id[r]
-		defined <- id %in% code$id
-		in_doc <- any(vapply(c("previous", .report_stages), function(s) has(s, r), logical(1)))
-		status <- list()
-		note <- list()
-		set <- function(s, st, n = "") {
-			status[[s]] <<- st
-			note[[s]] <<- n
-		}
-
-		# Code
-		if (!defined) {
-			set("code", "problem", "no content defined: the placeholder will show as plain text")
-		} else {
-			h <- code$code_hash[code$id == id]
-			if (!is.na(prev_hash[id]) && !identical(unname(prev_hash[id]), h)) {
-				set("code", "warn", "code changed since the last report")
-			} else {
-				set("code", "ok")
-			}
-		}
-
-		# Returned
-		if (!stage_run("returned")) {
-			set("returned", "not_run")
-		} else if (!has("returned", r)) {
-			if (has("previous", r)) {
-				set("returned", "problem", sprintf(
-					"missing: it was between \"%s\" and \"%s\"",
-					get("previous", r, "context_before"),
-					get("previous", r, "context_after")
-				))
-			} else if (!in_doc) {
-				set("returned", "problem", "content defined but the placeholder isn't in the document")
-			} else {
-				set("returned", "not_run")
-			}
-		} else {
-			problems <- character()
-			warns <- character()
-			p <- get("returned", r, "problem")
-			if (nzchar(p)) problems <- c(problems, paste("broken draft block:", p))
-			if (identical(get("returned", r, "tracked"), "deleted")) warns <- c(warns, "a tracked change deletes it")
-			if (isFALSE(get("returned", r, "marker_first"))) warns <- c(warns, "the marker isn't at the start of its block")
-			if (has("previous", r)) {
-				if (.moved(
-					get("previous", r, "context_before"), get("previous", r, "context_after"),
-					get("returned", r, "context_before"), get("returned", r, "context_after")
-				)) {
-					warns <- c(warns, "moved: the text on both sides of it changed")
-				}
-				if (identical(previous_kind, "rendered")) {
-					now <- get("returned", r, "fingerprint")
-					then <- get("previous", r, "fingerprint")
-					if (!is.na(now) && !is.na(then) && !identical(now, then)) {
-						swapped <- .swapped_with(now, r, "previous", match, stages, rows)
-						warns <- c(warns, if (length(swapped)) {
-							paste0("output now matches what ", swapped, " showed: swapped?")
-						} else {
-							"output changed in Word (replaced or edited)"
-						})
-					}
-				}
-			} else if (!is.null(stages$previous)) {
-				if (id %in% rows$id[!is.na(match$previous)]) {
-					warns <- c(warns, "an extra copy of this placeholder")
-				} else {
-					warns <- c(warns, "new placeholder")
-				}
-			}
-			if (length(problems)) {
-				set("returned", "problem", paste(c(problems, warns), collapse = "; "))
-			} else if (length(warns)) {
-				set("returned", "warn", paste(warns, collapse = "; "))
-			} else {
-				set("returned", "ok")
-			}
-		}
-
-		# Cleaned
-		if (!stage_run("cleaned")) {
-			set("cleaned", "not_run")
-		} else if (!has("cleaned", r)) {
-			set("cleaned", if (has("returned", r)) "problem" else "not_run", if (has("returned", r)) "lost when clearing the draft" else "")
-		} else if (!is.na(get("cleaned", r, "block"))) {
-			set("cleaned", "problem", "still in a draft block: not cleared")
-		} else {
-			set("cleaned", "ok")
-		}
-
-		# Filled
-		if (!stage_run("filled")) {
-			set("filled", "not_run")
-		} else if (!filled_has_markers) {
-			set("filled", "not_run", "no markers to check (draft_mode = FALSE and marker_mode = \"off\")")
-		} else if (!has("filled", r)) {
-			set("filled", if (has("cleaned", r)) "warn" else "not_run", if (has("cleaned", r)) "no marker after filling" else "")
-		} else if (is.na(get("filled", r, "block"))) {
-			if (!defined) {
-				set("filled", "problem", "not filled: no content defined")
-			} else if (draft_blocks_in(stages$filled)) {
-				set("filled", "problem", "not filled")
-			} else {
-				set("filled", "ok", "filled (no draft block)")
-			}
-		} else if (nzchar(get("filled", r, "problem"))) {
-			set("filled", "problem", paste("broken draft block:", get("filled", r, "problem")))
-		} else {
-			set("filled", "ok")
-		}
-
-		# Rendered
-		if (!stage_run("rendered")) {
-			set("rendered", "not_run")
-		} else if (!has("rendered", r)) {
-			set("rendered", if (has("filled", r)) "problem" else "not_run", if (has("filled", r)) "not in the rendered document" else "")
-		} else {
-			text <- get("rendered", r, "output_text")
-			img <- get("rendered", r, "image")
-			if (is.na(get("rendered", r, "block"))) {
-				set("rendered", "problem", "no output: the placeholder shows as plain text")
-			} else if (!nzchar(text) && is.na(img)) {
-				set("rendered", "problem", "the output is empty")
-			} else if (grepl("(^|\\s)(## )?Error( in |:)", text)) {
-				set("rendered", "problem", "the output contains an R error")
-			} else if (identical(previous_kind, "rendered") && has("previous", r) &&
-				!is.na(get("rendered", r, "fingerprint")) && !is.na(get("previous", r, "fingerprint")) &&
-				!identical(get("rendered", r, "fingerprint"), get("previous", r, "fingerprint"))) {
-				set("rendered", "warn", "output changed since the last round")
-			} else {
-				set("rendered", "ok")
-			}
-		}
-
-		latest <- function(col) {
-			for (s in rev(c("previous", .report_stages))) {
-				v <- get(s, r, col)
-				if (!is.na(v) && !identical(v, "")) {
-					return(v)
-				}
-			}
-			NA_character_
-		}
-		first <- function(col) {
-			for (s in c("previous", .report_stages)) {
-				if (has(s, r)) return(get(s, r, col))
-			}
-			NA_character_
-		}
-		value <- if (has("rendered", r)) {
-			img <- get("rendered", r, "image")
-			txt <- get("rendered", r, "output_text")
-			if (!is.na(img)) {
-				cap <- get("rendered", r, "caption")
-				paste0("[image] ", if (!is.na(cap)) cap else basename(img))
-			} else {
-				substr(txt, 1L, 120L)
-			}
-		} else {
-			NA_character_
-		}
-		ctx_then <- c(first("context_before"), first("context_after"))
-		ctx_now <- if (has("returned", r)) c(get("returned", r, "context_before"), get("returned", r, "context_after")) else ctx_then
-		fp_now <- get("rendered", r, "fingerprint")
-		fp_then <- get("previous", r, "fingerprint")
-
-		statuses <- unlist(status)
-		data.frame(
-			placeholder = id,
-			id = id,
-			occurrence = NA_integer_,
-			description = if (defined) code$description[code$id == id] else NA_character_,
-			code = if (defined) substr(code$code[code$id == id], 1L, 400L) else NA_character_,
-			code_hash = if (defined) code$code_hash[code$id == id] else NA_character_,
-			code_status = status$code,
-			returned_status = status$returned,
-			cleaned_status = status$cleaned,
-			filled_status = status$filled,
-			rendered_status = status$rendered,
-			overall = if (any(statuses == "problem")) "problem" else if (any(statuses == "warn")) "warn" else "ok",
-			value = value,
-			output_changed = if (identical(previous_kind, "rendered") && !is.na(fp_now) && !is.na(fp_then)) !identical(fp_now, fp_then) else NA,
-			fingerprint = if (!is.na(fp_now)) fp_now else NA_character_,
-			location = latest("heading"),
-			context_before = ctx_then[1],
-			context_after = ctx_then[2],
-			context_now = if (!identical(ctx_now, ctx_then)) paste(ctx_now[1], "\u25ae", ctx_now[2]) else NA_character_,
-			notes = paste(
-				unlist(Map(function(s, n) if (nzchar(n)) paste0(s, ": ", n), names(note), note)),
-				collapse = "; "
-			),
-			stringsAsFactors = FALSE
-		)
+		.report_row(.occurrence(r, rows, paired$match, stages), code, prev_hash, context)
 	})
-
 	report <- do.call(rbind, c(list(.empty_report()), out))
 
 	# Number repeats, and give each a label such as "total #2"
@@ -653,20 +424,321 @@ validation_report <- function(
 	report
 }
 
-#' Does a stage have any draft blocks? (internal)
+#' Pair each placeholder's occurrences across the stages (internal)
+#'
+#' Occurrences are paired stage by stage, in the order the stages happen, and one that pairs with nothing starts a new
+#' row. Each row keeps the context it had in the latest stage it was found in, because that's what the next stage's
+#' text will look most like. Placeholders with content but in no stage get a row too, so the report shows them.
+#'
+#' @return A list with `rows` (a data frame of `id`, `before`, `after`) and `match` (for each stage, the row of that
+#'   stage's `.parse_stage()` result that each report row is paired with, or `NA`).
 #' @noRd
-draft_blocks_in <- function(df) any(!is.na(df$block))
-
-#' Which other placeholder showed this output in the previous stage (internal)
-#' @noRd
-.swapped_with <- function(fingerprint, r, base, match, stages, rows) {
-	df <- stages[[base]]
-	if (is.null(df)) {
-		return(character())
+.pair_occurrences <- function(stages, code_ids) {
+	rows <- data.frame(id = character(), before = character(), after = character(), stringsAsFactors = FALSE)
+	match <- list()
+	new_row <- function(id) {
+		rows[nrow(rows) + 1L, ] <<- list(id, "", "")
+		match <<- lapply(match, function(m) c(m, NA_integer_))
+		nrow(rows)
 	}
-	others <- which(!is.na(match[[base]]) & seq_along(match[[base]]) != r)
-	hits <- others[df$fingerprint[match[[base]][others]] %in% fingerprint]
-	unique(rows$id[hits])
+
+	for (stage in c("previous", .report_stages)) {
+		found <- stages[[stage]]
+		match[[stage]] <- rep(NA_integer_, nrow(rows))
+		if (is.null(found)) {
+			next
+		}
+		with_token <- which(!is.na(found$token))
+		for (id in unique(found$id[with_token])) {
+			now <- with_token[found$id[with_token] == id]
+			earlier <- which(rows$id == id)
+			context_now <- data.frame(before = found$context_before[now], after = found$context_after[now], stringsAsFactors = FALSE)
+			pairs <- .align(rows[earlier, c("before", "after"), drop = FALSE], context_now)
+			for (j in seq_along(now)) {
+				r <- if (is.na(pairs[j])) new_row(id) else earlier[pairs[j]]
+				match[[stage]][r] <- now[j]
+				rows$before[r] <- context_now$before[j]
+				rows$after[r] <- context_now$after[j]
+			}
+		}
+	}
+	for (id in setdiff(code_ids, rows$id)) {
+		new_row(id)
+	}
+	list(rows = rows, match = match)
+}
+
+#' Accessors for one report row's occurrence in each stage (internal)
+#'
+#' @return A list with `id`, `get(stage, col)` (the value in that stage, or `NA` if it isn't there), `has(stage)`
+#'   and `swapped_with(fingerprint)`.
+#' @noRd
+.occurrence <- function(r, rows, match, stages) {
+	force(r)
+	list(
+		id = rows$id[r],
+		get = function(stage, col) {
+			k <- match[[stage]][r]
+			if (is.null(stages[[stage]]) || is.na(k)) NA else stages[[stage]][[col]][k]
+		},
+		has = function(stage) !is.null(stages[[stage]]) && !is.na(match[[stage]][r]),
+		# Other placeholders whose output in the previous round is this one's output now. Two charts swapped in Word
+		# each look merely "changed" on their own; naming the other one says what actually happened.
+		swapped_with = function(fingerprint) {
+			others <- which(!is.na(match$previous) & seq_along(match$previous) != r)
+			hits <- others[stages$previous$fingerprint[match$previous[others]] %in% fingerprint]
+			unique(rows$id[hits])
+		}
+	)
+}
+
+#' One row of the report (internal)
+#' @noRd
+.report_row <- function(occ, code, prev_hash, context) {
+	id <- occ$id
+	defined <- id %in% code$id
+	all_stages <- c("previous", .report_stages)
+	in_doc <- any(vapply(all_stages, occ$has, logical(1)))
+	statuses <- list(
+		code = .status_code(id, code, prev_hash),
+		returned = .status_returned(occ, context, in_doc),
+		cleaned = .status_cleaned(occ, context),
+		filled = .status_filled(occ, context, defined),
+		rendered = .status_rendered(occ, context)
+	)
+	status <- vapply(statuses, `[[`, "", "status")
+	note <- vapply(statuses, `[[`, "", "note")
+
+	# Where the placeholder is: the heading from the latest stage that has one, since the writer may have moved it
+	latest <- function(col) {
+		for (stage in rev(all_stages)) {
+			value <- occ$get(stage, col)
+			if (!is.na(value) && !identical(value, "")) {
+				return(value)
+			}
+		}
+		NA_character_
+	}
+	# The context to show is from the earliest stage, which is what the writer was sent
+	first <- function(col) {
+		for (stage in all_stages) {
+			if (occ$has(stage)) {
+				return(occ$get(stage, col))
+			}
+		}
+		NA_character_
+	}
+	value <- NA_character_
+	if (occ$has("rendered")) {
+		image <- occ$get("rendered", "image")
+		caption <- occ$get("rendered", "caption")
+		value <- if (is.na(image)) {
+			substr(occ$get("rendered", "output_text"), 1L, 120L)
+		} else {
+			paste0("[image] ", if (!is.na(caption)) caption else basename(image))
+		}
+	}
+	context_then <- c(first("context_before"), first("context_after"))
+	context_now <- if (occ$has("returned")) {
+		c(occ$get("returned", "context_before"), occ$get("returned", "context_after"))
+	} else {
+		context_then
+	}
+	fingerprint_now <- occ$get("rendered", "fingerprint")
+	fingerprint_then <- occ$get("previous", "fingerprint")
+	comparable <- identical(context$previous_kind, "rendered") && !is.na(fingerprint_now) && !is.na(fingerprint_then)
+
+	data.frame(
+		placeholder = id,
+		id = id,
+		occurrence = NA_integer_,
+		description = if (defined) code$description[code$id == id] else NA_character_,
+		code = if (defined) substr(code$code[code$id == id], 1L, 400L) else NA_character_,
+		code_hash = if (defined) code$code_hash[code$id == id] else NA_character_,
+		code_status = status[["code"]],
+		returned_status = status[["returned"]],
+		cleaned_status = status[["cleaned"]],
+		filled_status = status[["filled"]],
+		rendered_status = status[["rendered"]],
+		overall = if (any(status == "problem")) "problem" else if (any(status == "warn")) "warn" else "ok",
+		value = value,
+		output_changed = if (comparable) !identical(fingerprint_now, fingerprint_then) else NA,
+		fingerprint = if (!is.na(fingerprint_now)) fingerprint_now else NA_character_,
+		location = latest("heading"),
+		context_before = context_then[1],
+		context_after = context_then[2],
+		context_now = if (!identical(context_now, context_then)) paste(context_now[1], "\u25ae", context_now[2]) else NA_character_,
+		notes = paste(paste0(names(note), ": ", note)[nzchar(note)], collapse = "; "),
+		stringsAsFactors = FALSE
+	)
+}
+
+# Helpers: the status of each stage ----
+
+#' A stage's status and the note explaining it (internal)
+#' @noRd
+.status <- function(status, note = "") {
+	list(status = status, note = note)
+}
+
+#' Do two fingerprints both exist and differ? (internal)
+#'
+#' A missing fingerprint (an image file that wasn't found, say) means "can't tell", not "changed".
+#' @noRd
+.fp_changed <- function(a, b) {
+	!is.na(a) && !is.na(b) && !identical(a, b)
+}
+
+#' Code: is content defined for the placeholder, and has its code changed? (internal)
+#' @noRd
+.status_code <- function(id, code, prev_hash) {
+	if (!id %in% code$id) {
+		return(.status("problem", "no content defined: the placeholder will show as plain text"))
+	}
+	if (!is.na(prev_hash[id]) && !identical(unname(prev_hash[id]), code$code_hash[code$id == id])) {
+		return(.status("warn", "code changed since the last report"))
+	}
+	.status("ok")
+}
+
+#' Returned: is the placeholder still in an intact draft block, where it was? (internal)
+#' @noRd
+.status_returned <- function(occ, context, in_doc) {
+	if (!context$stage_run("returned")) {
+		return(.status("not_run"))
+	}
+	if (!occ$has("returned")) {
+		if (occ$has("previous")) {
+			return(.status("problem", sprintf(
+				"missing: it was between \"%s\" and \"%s\"",
+				occ$get("previous", "context_before"),
+				occ$get("previous", "context_after")
+			)))
+		}
+		if (!in_doc) {
+			return(.status("problem", "content defined but the placeholder isn't in the document"))
+		}
+		return(.status("not_run"))
+	}
+
+	problems <- character()
+	warns <- character()
+	block_problem <- occ$get("returned", "problem")
+	if (nzchar(block_problem)) problems <- paste("broken draft block:", block_problem)
+	if (identical(occ$get("returned", "tracked"), "deleted")) warns <- c(warns, "a tracked change deletes it")
+	# clean_markdown() keeps the first placeholder in a block, so a marker that isn't first may not be the one kept
+	if (isFALSE(occ$get("returned", "marker_first"))) warns <- c(warns, "the marker isn't at the start of its block")
+	if (occ$has("previous")) {
+		warns <- c(warns, .changes_since_previous(occ, context$previous_kind))
+	} else if (context$stage_run("previous")) {
+		warns <- c(warns, if (occ$id %in% context$ids_in_previous) "an extra copy of this placeholder" else "new placeholder")
+	}
+
+	if (length(problems)) {
+		return(.status("problem", paste(c(problems, warns), collapse = "; ")))
+	}
+	if (length(warns)) {
+		return(.status("warn", paste(warns, collapse = "; ")))
+	}
+	.status("ok")
+}
+
+#' What the writer changed about a placeholder since the previous round (internal)
+#' @noRd
+.changes_since_previous <- function(occ, previous_kind) {
+	warns <- character()
+	moved <- .moved(
+		occ$get("previous", "context_before"), occ$get("previous", "context_after"),
+		occ$get("returned", "context_before"), occ$get("returned", "context_after")
+	)
+	if (moved) {
+		warns <- "moved: the text on both sides of it changed"
+	}
+	# Outputs can only be compared with a rendered document: a filled file holds code, not output
+	if (!identical(previous_kind, "rendered")) {
+		return(warns)
+	}
+	now <- occ$get("returned", "fingerprint")
+	if (!.fp_changed(now, occ$get("previous", "fingerprint"))) {
+		return(warns)
+	}
+	swapped <- occ$swapped_with(now)
+	c(warns, if (length(swapped)) {
+		paste0("output now matches what ", swapped, " showed: swapped?")
+	} else {
+		"output changed in Word (replaced or edited)"
+	})
+}
+
+#' Cleaned: is the placeholder back to bare, ready to fill? (internal)
+#' @noRd
+.status_cleaned <- function(occ, context) {
+	if (!context$stage_run("cleaned")) {
+		return(.status("not_run"))
+	}
+	if (!occ$has("cleaned")) {
+		return(if (occ$has("returned")) .status("problem", "lost when clearing the draft") else .status("not_run"))
+	}
+	if (!is.na(occ$get("cleaned", "block"))) {
+		return(.status("problem", "still in a draft block: not cleared"))
+	}
+	.status("ok")
+}
+
+#' Filled: was the placeholder replaced by its content? (internal)
+#' @noRd
+.status_filled <- function(occ, context, defined) {
+	if (!context$stage_run("filled")) {
+		return(.status("not_run"))
+	}
+	if (!context$filled_has_markers) {
+		return(.status("not_run", "no markers to check (draft_mode = FALSE and marker_mode = \"off\")"))
+	}
+	if (!occ$has("filled")) {
+		return(if (occ$has("cleaned")) .status("warn", "no marker after filling") else .status("not_run"))
+	}
+	if (is.na(occ$get("filled", "block"))) {
+		if (!defined) {
+			return(.status("problem", "not filled: no content defined"))
+		}
+		if (context$filled_has_blocks) {
+			return(.status("problem", "not filled"))
+		}
+		return(.status("ok", "filled (no draft block)"))
+	}
+	block_problem <- occ$get("filled", "problem")
+	if (nzchar(block_problem)) {
+		return(.status("problem", paste("broken draft block:", block_problem)))
+	}
+	.status("ok")
+}
+
+#' Rendered: did the placeholder produce output, without an R error? (internal)
+#' @noRd
+.status_rendered <- function(occ, context) {
+	if (!context$stage_run("rendered")) {
+		return(.status("not_run"))
+	}
+	if (!occ$has("rendered")) {
+		return(if (occ$has("filled")) .status("problem", "not in the rendered document") else .status("not_run"))
+	}
+	text <- occ$get("rendered", "output_text")
+	if (is.na(occ$get("rendered", "block"))) {
+		return(.status("problem", "no output: the placeholder shows as plain text"))
+	}
+	if (!nzchar(text) && is.na(occ$get("rendered", "image"))) {
+		return(.status("problem", "the output is empty"))
+	}
+	# knitr writes an error into the output, prefixed "## " when the chunk's output is shown as code
+	if (grepl("(^|\\s)(## )?Error( in |:)", text)) {
+		return(.status("problem", "the output contains an R error"))
+	}
+	changed <- identical(context$previous_kind, "rendered") && occ$has("previous") &&
+		.fp_changed(occ$get("rendered", "fingerprint"), occ$get("previous", "fingerprint"))
+	if (changed) {
+		return(.status("warn", "output changed since the last round"))
+	}
+	.status("ok")
 }
 
 #' Rows for draft blocks with no placeholder and stray end markers in a stage (internal)
