@@ -4,7 +4,7 @@
 #' Runs [convert_markdown()], [clean_markdown()] and [replace_placeholders()] in turn. Each step reads the file the
 #' step before it wrote, so if you give `clean_markdown()` a `markdown_output`, that's the file that gets filled.
 #'
-#' Pass any argument the three functions take, by name, and it goes to whichever function has it (an argument such
+#' Give any argument the three functions take, by name, and it goes to whichever function has it (an argument such
 #' as `placeholder_prefix` goes to both functions that use it). Anything you leave out uses that function's
 #' default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 #'
@@ -42,7 +42,12 @@
 #' aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
 #' your project uses git you may want to add `_rounds/` to `.gitignore`.
 #'
-#' @param ... Named arguments for [convert_markdown()], [clean_markdown()] and [replace_placeholders()].
+#' @inheritParams convert_markdown
+#' @inheritParams clean_markdown
+#' @inheritParams replace_placeholders
+#' @param ...
+#'    Not used. Every argument of the three steps is named below, and a misspelt or unnamed argument given here is an
+#'    error, so a typo is caught.
 #' @param base_name Optional. When `input_file` is a folder, only consider files whose names start with this text.
 #' @param rounds_dir
 #'    Folder to keep round folders in. A relative path is taken from the folder of `markdown_file`. Defaults to
@@ -80,6 +85,29 @@
 #' @export
 run_workflow <- function(
 	...,
+	input_file,
+	markdown_file = "markdown_output.md",
+	media_base_dir = ".",
+	pandoc_args = NULL,
+	pandoc_version = "default",
+	track_changes = c("accept", "reject", "all"),
+	verbose = FALSE,
+	clean_citations = TRUE,
+	criticmarkup = c("keep", "accept", "reject"),
+	pptx_section_offset = FALSE,
+	heading_offset = FALSE,
+	clear_draft = TRUE,
+	on_problem = c("error", "warn"),
+	clear_placeholder_styling = TRUE,
+	placeholder_prefix = "placeholder_",
+	code_content = list(),
+	draft_mode = TRUE,
+	fence_style = c("highlight", "bold", "italic", "none"),
+	validation_path = NULL,
+	log_file = "report.csv",
+	html_file = "report.html",
+	markdown_output_ext = "md",
+	markdown_output = NULL,
 	base_name = NULL,
 	rounds_dir = "_rounds",
 	round_name = NULL,
@@ -87,7 +115,12 @@ run_workflow <- function(
 	report = getOption("knittogether.report", "html")
 ) {
 	report <- match.arg(report, c("html", "csv", "none"))
-	dots <- list(...)
+	# Only the arguments that were given are passed on, so a step's own default applies to the rest. They're named in
+	# the signature so they show in help and autocomplete; anything else arrives in `...`.
+	step_args <- unique(unlist(lapply(list(convert_markdown, clean_markdown, replace_placeholders), function(f) names(formals(f)))))
+	env <- environment()
+	given <- intersect(names(match.call(expand.dots = FALSE)), step_args)
+	dots <- c(list(...), stats::setNames(lapply(given, function(n) get(n, envir = env)), given))
 	# The arguments are passed on by name to three functions, so a misspelt one (heading_ofset = TRUE) would otherwise be
 	# dropped without a word, and the run would quietly use the default
 	arg_names <- names(dots) %||% rep("", length(dots))

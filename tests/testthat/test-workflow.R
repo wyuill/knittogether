@@ -529,3 +529,21 @@ test_that(".previous_round() skips folders holding the same returned file", {
 	writeLines("came back", file.path(dir, "work_20261217_120000", "01_returned.docx"))
 	expect_identical(basename(.previous_round(file.path(dir, "work_20261217_120000"))), "work_20261217_100000")
 })
+
+test_that("run_workflow() has every argument of the three steps, with the same defaults", {
+	steps <- list(convert_markdown, clean_markdown, replace_placeholders)
+	step_formals <- unlist(lapply(steps, formals), recursive = FALSE)
+	step_formals <- step_formals[!duplicated(names(step_formals))]
+	own <- formals(run_workflow)
+
+	missing <- setdiff(names(step_formals), names(own))
+	expect_identical(missing, character(), info = "Add these to run_workflow()'s signature and docs")
+
+	# Defaults are only shown, not used (an argument is passed on only when given), but they should be right. The
+	# exceptions are markdown_file, which only convert_markdown() defaults, and clear_draft, which run_workflow() turns on.
+	same <- setdiff(names(step_formals), c("markdown_file", "input_file", "code_content", "clear_draft"))
+	for (name in same) {
+		expect_identical(own[[name]], step_formals[[name]], info = paste("default of", name))
+	}
+	expect_true(isTRUE(own$clear_draft))
+})
