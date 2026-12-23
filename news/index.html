@@ -45,7 +45,101 @@
       <small>Source: <a href="https://github.com/wyuill/knittogether/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
-  </main></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0" id="knittogether-020">knittogether 0.2.0<a class="anchor" aria-label="anchor" href="#knittogether-020"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-0-2-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-2-0"></a></h3>
+<ul><li>
+<strong>Fenced draft blocks:</strong> Draft blocks now use named fences (<code>placeholder_start_plot ... placeholder_end_plot</code>) instead of <code>DRAFT_CONTENT_START</code>/<code>END</code> and styled <code>[placeholder_plot]</code> markers. Legacy blocks convert automatically on read if intact; broken or markerless old blocks will stop <code>clean_markdown(clear_draft = TRUE)</code>.</li>
+<li>
+<strong>Removed styling &amp; marker arguments:</strong> Removed <code>marker_mode</code>, <code>placeholder_style_hidden</code>, <code>placeholder_style_visible</code>, <code>draft_mode_prefix</code>, <code>draft_mode_suffix</code>, <code>hide_markers_css()</code>, and <code>clear_placeholder_styling</code> (styling is now always stripped automatically). <code>PlaceholderMarker_example.docx</code> is replaced by <code>placeholder_styling_example.docx</code>.</li>
+<li>
+<strong>Reserved IDs:</strong> Placeholder IDs can no longer be <code>start</code> or <code>end</code>, or begin with <code>start_</code> or <code>end_</code>.</li>
+<li>
+<strong>File &amp; overwrite handling:</strong> Replaced <code>output_file</code> and <code>output_file_ext</code> with <code>markdown_output</code> and <code>markdown_output_ext</code>. Removed <code>overwrite</code> across workflow functions; functions now warn when overwriting an explicit <code>markdown_output</code> path (use <code><a href="../reference/timestamped_path.html">timestamped_path()</a></code> to preserve versions).</li>
+<li>
+<strong>Pipeline defaults:</strong> <code><a href="../reference/run_workflow.html">run_workflow()</a></code> now defaults to <code>clear_draft = TRUE</code> and stops on broken draft blocks (<code>on_problem = "warn"</code> overrides this). <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> now defaults to <code>clean_citations = TRUE</code> and requires an explicit <code>markdown_file</code>.</li>
+<li>
+<strong>Function signatures &amp; pipes:</strong> <code><a href="../reference/define_content.html">define_content()</a></code> drops <code>content_type</code> and moves <code>description</code> to the final argument. <code><a href="../reference/pptx_section_slide.html">pptx_section_slide()</a></code> and <code><a href="../reference/add_pptx_backgrounds_to_headers.html">add_pptx_backgrounds_to_headers()</a></code> now take required arguments first. Removed the <code>%&gt;%</code> re-export in favor of base <code>|&gt;</code>.</li>
+<li>
+<strong>PowerPoint &amp; split behavior:</strong> <code><a href="../reference/slide_break.html">slide_break()</a></code> and column helpers now only emit output for PowerPoint. <code><a href="../reference/split_markdown.html">split_markdown()</a></code> now makes the first section a top-level landing page by default (<code>landing = "first"</code>) and always rewrites relative include paths.</li>
+<li>
+<strong>Validation &amp; error formats:</strong> Validation outputs now default to <code>report.csv</code> and <code>report.html</code> using a stage-per-row schema. Errors now use <code><a href="https://cli.r-lib.org/reference/cli_abort.html" class="external-link">cli::cli_abort()</a></code> with class <code>knittogether_error</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-0-2-0">New features<a class="anchor" aria-label="anchor" href="#new-features-0-2-0"></a></h3>
+<ul><li>
+<strong>Round tracking (<code><a href="../reference/run_workflow.html">run_workflow()</a></code>):</strong> Saves every stage of a review cycle (input, converted, cleaned, filled, images, and rendered output) into <code>_rounds/&lt;name&gt;_&lt;date&gt;_&lt;time&gt;/</code>. Re-running on the same returned file refreshes that round’s folder.</li>
+<li>
+<strong>End-to-end validation (<code><a href="../reference/validation_report.html">validation_report()</a></code>):</strong> Tracks placeholders across stages, compares against the previous round to detect moved, swapped, missing, or overwritten outputs, and generates a fast <code>reactable</code>/<code>htmlwidgets</code> HTML report without requiring Quarto.</li>
+<li>
+<strong>Tracked changes (<code><a href="../reference/convert_markdown.html">convert_markdown()</a></code>):</strong> Added <code>track_changes</code> (<code>"accept"</code>, <code>"reject"</code>, or <code>"all"</code> to preserve changes and comments as CriticMarkup), paired with <code>criticmarkup</code> resolution in <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code>.</li>
+<li>
+<strong>Draft auditing (<code><a href="../reference/check_drafts.html">check_drafts()</a></code> &amp; <code><a href="../reference/diff_drafts.html">diff_drafts()</a></code>):</strong> Added tools to validate draft fence integrity before cleaning and to diff writer edits while ignoring R-generated output.</li>
+<li>
+<strong>Multi-page websites (<code><a href="../reference/split_markdown.html">split_markdown()</a></code>):</strong> Enhanced with <code>setup</code> script injection, cross-page bookmark/heading link rewriting, footnote routing, and automatic cleanup of stale pages when headings change.</li>
+<li>
+<strong>Visual &amp; accessibility improvements:</strong> Draft fences are now highlighted in Word by default (<code>fence_style = "highlight"</code>). <code><a href="../reference/accessibility_scan.html">accessibility_scan()</a></code> now checks <code>ggiraph</code> widgets and prints results visibly.</li>
+<li>
+<strong>Lighter dependencies:</strong> Lowered minimum R version to <code>4.1.0</code>, removed <code>dplyr</code> and <code>magrittr</code> from Imports, and moved <code>knitr</code> to Suggests.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-0-2-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-2-0"></a></h3>
+<ul><li>
+<strong>Parsing &amp; matching:</strong> Exact regex matching for <code>placeholder_prefix</code> (e.g., <code>"ph."</code>), whole-word placeholder matching, safer bracket unescaping for citations, and proper handling of file paths with spaces or apostrophes.</li>
+<li>
+<strong>Code &amp; layout generation:</strong> Fixed multi-value/quoted chunk options, multi-statement inline code, duplicate chunk labels, and inline placeholders inside headings or table cells.</li>
+<li>
+<strong>Tool discovery &amp; stability:</strong> Improved auto-detection of Pandoc and Quarto bundled with RStudio/Positron, fixed <code><a href="../reference/auto_slide_break.html">auto_slide_break()</a></code> boundary detection, and prevented <code><a href="../reference/split_markdown.html">split_markdown()</a></code> from splitting on <code>#</code> comments inside code chunks.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.5.2" id="knittogether-0152">knittogether 0.1.5.2<a class="anchor" aria-label="anchor" href="#knittogether-0152"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-0-1-5-2">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-1-5-2"></a></h3>
+<ul><li>
+<strong>Exact prefixes:</strong> <code>placeholder_prefix</code> is now used verbatim (default <code>"placeholder_"</code> rather than <code>"placeholder_content"</code> with an appended underscore). Pass <code>placeholder_prefix = "placeholder_content_"</code> for previous behavior.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes--documentation-0-1-5-2">Bug fixes &amp; documentation<a class="anchor" aria-label="anchor" href="#bug-fixes--documentation-0-1-5-2"></a></h3>
+<ul><li>Fixed package load error when Quarto is not installed.</li>
+<li>Rewrote README and vignettes around a single canonical terminology guide and fixed broken vignette examples.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.5.1" id="knittogether-0151">knittogether 0.1.5.1<a class="anchor" aria-label="anchor" href="#knittogether-0151"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-0-1-5-1">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-1-5-1"></a></h3>
+<ul><li>Removed <code><a href="https://rdrr.io/r/stats/ave.html" class="external-link">stats::ave()</a></code> in <code><a href="../reference/split_markdown.html">split_markdown()</a></code> to clear <code>R CMD check</code> notes without changing output folder names.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.5" id="knittogether-015">knittogether 0.1.5<a class="anchor" aria-label="anchor" href="#knittogether-015"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-0-1-5">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-1-5"></a></h3>
+<ul><li>
+<strong>Verb-noun function names:</strong> Renamed <code>convert()</code>, <code>clean()</code>, <code><a href="https://rdrr.io/r/base/split.html" class="external-link">split()</a></code>, and <code><a href="https://rdrr.io/r/base/replace.html" class="external-link">replace()</a></code> to <code><a href="../reference/convert_markdown.html">convert_markdown()</a></code>, <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code>, <code><a href="../reference/split_markdown.html">split_markdown()</a></code>, and <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code>.</li>
+<li>
+<strong>Draft markers:</strong> Changed default markers to <code>DRAFT_CONTENT_START</code> and <code>DRAFT_CONTENT_END</code> so Word does not convert <code>--</code> into en-dashes.</li>
+<li>
+<strong>R version:</strong> Bumped minimum R requirement to <code>4.4.0</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-0-1-5">New features<a class="anchor" aria-label="anchor" href="#new-features-0-1-5"></a></h3>
+<ul><li>Added <code><a href="../reference/latest_word_file.html">latest_word_file()</a></code> and <code><a href="../reference/timestamped_path.html">timestamped_path()</a></code> helpers, plus <code>overwrite</code> and <code>output_file</code> controls across pipeline steps.</li>
+<li>Added automatic fallback to Pandoc <code>&gt;= 3.8.3</code> bundled with RStudio, Positron, or Quarto.</li>
+<li>Allowed <code><a href="../reference/run_workflow.html">run_workflow()</a></code> to accept a directory as <code>input_file</code> and error on misspelled arguments.</li>
+<li>Updated <code>replace_placeholders(draft_mode = FALSE)</code> to strip prior draft markers for clean final renders.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-0-1-5">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-1-5"></a></h3>
+<ul><li>Fixed whole-word placeholder replacement, unique chunk labels for repeated placeholders, and <code><a href="../reference/is_html.html">is_pdf()</a></code> detection.</li>
+<li>Scoped heading offsets and slide breaks strictly to real Markdown headings outside code fences and YAML.</li>
+<li>Fixed <code><a href="../reference/split_markdown.html">split_markdown()</a></code> subfolder isolation and preserved pre-split preamble content.</li>
+</ul></div>
+</div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">
