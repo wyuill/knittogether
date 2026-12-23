@@ -7,7 +7,7 @@
 #'
 #' @param placeholder_id
 #'    The part of the placeholder after the prefix. With the default prefix `"placeholder_"`, the ID `"plot"` fills
-#'    `placeholder_plot`. Letters, numbers and underscores only, and not starting with `start_` or `end_`, which
+#'    `placeholder_plot`. Letters, numbers and underscores only, and not `start`, `end`, or starting with `start_` or `end_`, which
 #'    are kept for draft fences such as `placeholder_start_plot`.
 #' @param output_mode
 #'    How the content goes in:
@@ -193,7 +193,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' Stop if an ID is kept for draft fences (internal)
 #'
 #' A draft block's fences are the prefix, `start_` or `end_`, and the ID, as in `placeholder_start_plot`. An ID
-#' starting `start_` or `end_` would make its placeholder look like a fence for another one.
+#' starting `start_` or `end_` would make its placeholder look like a fence for another one. `start` and `end` on their
+#' own are refused too, as `placeholder_start` reads like a fence with its ID missing.
 #' @keywords internal
 #' @noRd
 .check_not_reserved <- function(ids, call = rlang::caller_env()) {
@@ -202,7 +203,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		cli::cli_abort(
 			c(
 				"Placeholder ID{?s} {.val {reserved}} can't be used.",
-				"i" = "IDs starting {.code start_} or {.code end_} are kept for draft fences, such as {.code placeholder_start_plot}."
+				"i" = "The IDs {.code start} and {.code end}, and IDs starting {.code start_} or {.code end_}, are kept for draft fences, such as {.code placeholder_start_plot}."
 			),
 			class = "knittogether_error",
 			call = call

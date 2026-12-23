@@ -1,11 +1,15 @@
 #' Tidy converted Markdown for Quarto
 #'
 #' @description
-#' Fixes what Word and PowerPoint leave behind after [convert_markdown()], so the Markdown works in Quarto. Each fix
-#' is optional, and they run in this order:
+#' Fixes what Word and PowerPoint leave behind after [convert_markdown()], so the Markdown works in Quarto. They run
+#' in this order:
 #'
 #' 1. Accept or reject tracked changes kept by `convert_markdown(track_changes = "all")`.
-#' 2. Remove Word styling and formatting from placeholders and draft fences.
+#' 2. Remove Word styling and formatting from placeholders and draft fences, so
+#'    `[placeholder_total]{custom-style="MyStyle"}`, highlighted `[placeholder_total]{.mark}` or `**placeholder_total**`
+#'    becomes `placeholder_total`. This always runs: styling left on a placeholder would end up around its R output,
+#'    and [replace_placeholders()] writes the fences' own style afresh each time it fills. Only placeholders and fences
+#'    are changed.
 #' 3. Turn draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again.
 #' 4. Remove the escaping Pandoc adds to citations.
 #' 5. Move headings down a level: all of them, or only PowerPoint slides under a section.
@@ -50,11 +54,6 @@
 #'    * `"error"` (the default) stops and writes nothing, naming each broken block.
 #'    * `"warn"` warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
 #'      along with everything after it.
-#' @param clear_placeholder_styling
-#'    Logical. If `TRUE` (the default), remove the Word style and any bold, italic, superscript or subscript from
-#'    placeholders and draft fences, so `[placeholder_total]{custom-style="MyStyle"}` or highlighted
-#'    `[placeholder_total]{.mark}` becomes `placeholder_total`. Only placeholders and fences are changed. With `FALSE`, a styled draft block is cleared to
-#'    its placeholder in the same style.
 #' @param markdown_output
 #'    Where to write the result, leaving `markdown_file` unchanged. Defaults to `NULL`, which writes over
 #'    `markdown_file`.
@@ -91,7 +90,6 @@ clean_markdown <- function(
 	heading_offset = FALSE,
 	clear_draft = FALSE,
 	on_problem = c("error", "warn"),
-	clear_placeholder_styling = TRUE,
 	placeholder_prefix = "placeholder_",
 	markdown_output = NULL
 ) {
@@ -120,9 +118,7 @@ clean_markdown <- function(
 	# around a placeholder would end up around its R output when it's filled, so a chunk could come out in superscript
 	# or inside a Word style span. Only brackets holding nothing but a placeholder or fence are changed. Other styled
 	# text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
-	if (isTRUE(clear_placeholder_styling)) {
-		text <- .strip_placeholder_styling(text, placeholder_prefix)
-	}
+	text <- .strip_placeholder_styling(text, placeholder_prefix)
 
 	if (isTRUE(clear_draft)) {
 		# Look for broken blocks first. Clearing one could lose R output or the writer's text without a trace, so by
@@ -142,7 +138,7 @@ clean_markdown <- function(
 			}
 			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
 		}
-		text <- .clear_draft_stream(text, placeholder_prefix, styling = isTRUE(clear_placeholder_styling))
+		text <- .clear_draft_stream(text, placeholder_prefix)
 	}
 
 	if (isTRUE(clean_citations)) {
@@ -228,4 +224,3 @@ clean_markdown <- function(
 .styled_placeholder_pattern <- function(placeholder_prefix) {
 	paste0("\\[\\s*(", .placeholder_pattern(placeholder_prefix), ")\\s*\\](?:\\{(?![^}\n]*#)[^}\n]*\\}|(?![({\\[]))")
 }
-

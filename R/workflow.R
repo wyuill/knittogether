@@ -98,7 +98,6 @@ run_workflow <- function(
 	heading_offset = FALSE,
 	clear_draft = TRUE,
 	on_problem = c("error", "warn"),
-	clear_placeholder_styling = TRUE,
 	placeholder_prefix = "placeholder_",
 	code_content = list(),
 	draft_mode = TRUE,
@@ -127,8 +126,7 @@ run_workflow <- function(
 	if (any(!nzchar(arg_names))) {
 		cli::cli_abort("All arguments to {.fn run_workflow} must be named.", class = "knittogether_error")
 	}
-	known <- unlist(lapply(list(convert_markdown, clean_markdown, replace_placeholders), function(f) names(formals(f))))
-	unknown <- setdiff(arg_names, known)
+	unknown <- setdiff(arg_names, step_args)
 	if (length(unknown)) {
 		cli::cli_abort(
 			c(

@@ -880,7 +880,7 @@ validation_report <- function(
 				tags$ul(
 					term("Placeholder", "the placeholder as the writer typed it. A number after it, such as #2, is the second use of the same placeholder."),
 					term("Description", "what you said the content is, in define_content()."),
-					term("Rendered (value)", "the output in the rendered document, if there is one."),
+					term("Output", "what the placeholder shows in the rendered document, if there is one."),
 					term("Location", "the heading the placeholder sits under."),
 					term("Context", "the text either side of it last round. The black box marks the placeholder's position."),
 					term("Context now", "the text around it in the writer's file. Only shown when it differs from Context, so you can see what they changed."),
@@ -953,7 +953,7 @@ validation_report <- function(
 		list(
 			placeholder = reactable::colDef(name = "Placeholder", minWidth = 140),
 			description = reactable::colDef(name = "Description", minWidth = 160),
-			value = reactable::colDef(name = "Rendered", minWidth = 140),
+			value = reactable::colDef(name = "Output", minWidth = 140),
 			location = reactable::colDef(name = "Location", minWidth = 140),
 			context = reactable::colDef(name = "Context", minWidth = 220),
 			context_now = reactable::colDef(name = "Context now", minWidth = 220),

@@ -510,3 +510,21 @@ test_that("fence_style styles the fences, and clean_markdown() removes the styli
 		)
 	}
 })
+
+test_that("fence styling from Word is replaced by fence_style, not added to", {
+	# The writer's Word made the fences italic. Cleaning removes that, so a refill in bold is only bold.
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Total: *placeholder_start_x* 1 *placeholder_end_x*.", "", "[placeholder_start_y]{.mark} 2 [placeholder_end_y]{.mark}"), tmp)
+	clean_markdown(tmp, clear_draft = TRUE)
+	expect_identical(
+		replace_placeholders(tmp, code_content = list(x = 3, y = 4), fence_style = "bold"),
+		c("Total: **placeholder_start_x** 3 **placeholder_end_x**.", "", "**placeholder_start_y** 4 **placeholder_end_y**")
+	)
+
+	# replace_placeholders() clears styled blocks itself too, so refilling without cleaning first does the same
+	writeLines("Total: *placeholder_start_x* 1 *placeholder_end_x*.", tmp)
+	expect_identical(
+		replace_placeholders(tmp, code_content = list(x = 3), fence_style = "bold"),
+		"Total: **placeholder_start_x** 3 **placeholder_end_x**."
+	)
+})

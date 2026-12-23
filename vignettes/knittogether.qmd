@@ -24,7 +24,7 @@ This article follows one report from the first Word draft to the finished output
 
 **Draft block.** While the report is still a draft, each piece of R output sits between two fences that name its placeholder: `placeholder_start_plot` before it and `placeholder_end_plot` after it. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around the fences. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output. The fences are highlighted in Word so they are easy to see; `replace_placeholders(fence_style = )` changes that (see `vignette("office-styling")`).
 
-A writer can also type a placeholder as an empty pair of fences, `placeholder_start_plot placeholder_end_plot`, and it's filled just like `placeholder_plot`. Because of this, IDs can't start with `start_` or `end_`.
+A writer can also type a placeholder as an empty pair of fences, `placeholder_start_plot placeholder_end_plot`, and it's filled just like `placeholder_plot`. Because of this, IDs can't be `start` or `end`, or start with `start_` or `end_`.
 
 **Round.** One trip of the document to the writer and back: the file they return, and everything you make from it. If you run the steps again on the same returned file, for example after fixing your code, that's still the same round.
 
@@ -104,6 +104,18 @@ An **inline** placeholder can go anywhere text can: in a sentence, a heading or 
 n_cars <- nrow(mtcars)
 total <- define_content(placeholder_id = "total", output_mode = "inline", content = n_cars)
 ```
+
+Take care with placeholders in tables. Pandoc writes a Word table as a pipe table (`| a | b |`) when it can. Otherwise it writes a simple, multiline or grid table, whose columns line up by spacing. Filling a placeholder makes its cell longer, by the code and, in draft mode, both fences. In a pipe table that doesn't matter. In the other kinds the cell can run past its column and break the table. If a table holds placeholders, ask Pandoc for pipe tables when you convert:
+
+```{r}
+convert_markdown(
+  "draft.docx",
+  markdown_file = "draft.md",
+  pandoc_args = "--to=markdown-simple_tables-multiline_tables-grid_tables"
+)
+```
+
+A table that can't be a pipe table, for example one with lists or several paragraphs in a cell, then comes out as HTML. Markdown inside an HTML table isn't read, so highlighted fences would show as `[placeholder_start_x]{.mark}`. Keep placeholders out of those tables, or simplify their cells in Word.
 
 A **chunk** placeholder must be on a line of its own, with nothing else on that line. knitr only runs a chunk that starts on a line of its own, so a chunk placeholder inside a sentence, heading or table cell would leave raw code in the report. `replace_placeholders()` warns when this happens and names the line. Moving the chunk automatically would split the writer's sentence, or break the heading or table, so fix it in the Word document instead: ask the writer to put chunk placeholders in their own paragraph.
 

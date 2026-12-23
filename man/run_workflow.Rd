@@ -19,7 +19,6 @@ run_workflow(
   heading_offset = FALSE,
   clear_draft = TRUE,
   on_problem = c("error", "warn"),
-  clear_placeholder_styling = TRUE,
   placeholder_prefix = "placeholder_",
   code_content = list(),
   draft_mode = TRUE,
@@ -107,11 +106,6 @@ no end, an end fence with no start, a second start inside it, or an end fence fo
 along with everything after it.
 }}
 
-\item{clear_placeholder_styling}{Logical. If \code{TRUE} (the default), remove the Word style and any bold, italic, superscript or subscript from
-placeholders and draft fences, so \verb{[placeholder_total]\{custom-style="MyStyle"\}} or highlighted
-\verb{[placeholder_total]\{.mark\}} becomes \code{placeholder_total}. Only placeholders and fences are changed. With \code{FALSE}, a styled draft block is cleared to
-its placeholder in the same style.}
-
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
 the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
 \code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
@@ -183,7 +177,7 @@ step before it wrote, so if you give \code{clean_markdown()} a \code{markdown_ou
 
 Give any argument the three functions take, by name, and it goes to whichever function has it (an argument such
 as \code{placeholder_prefix} goes to both functions that use it). Anything you leave out uses that function's
-default, so the defaults shown below are only those of the functions, apart from \code{clear_draft}. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
+default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
 The one exception is \code{clear_draft}, which defaults to \code{TRUE} here (it's \code{FALSE} in \code{\link[=clean_markdown]{clean_markdown()}}). A
 document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks

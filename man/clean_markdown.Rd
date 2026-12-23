@@ -12,7 +12,6 @@ clean_markdown(
   heading_offset = FALSE,
   clear_draft = FALSE,
   on_problem = c("error", "warn"),
-  clear_placeholder_styling = TRUE,
   placeholder_prefix = "placeholder_",
   markdown_output = NULL
 )
@@ -56,11 +55,6 @@ no end, an end fence with no start, a second start inside it, or an end fence fo
 along with everything after it.
 }}
 
-\item{clear_placeholder_styling}{Logical. If \code{TRUE} (the default), remove the Word style and any bold, italic, superscript or subscript from
-placeholders and draft fences, so \verb{[placeholder_total]\{custom-style="MyStyle"\}} or highlighted
-\verb{[placeholder_total]\{.mark\}} becomes \code{placeholder_total}. Only placeholders and fences are changed. With \code{FALSE}, a styled draft block is cleared to
-its placeholder in the same style.}
-
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
 the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
 \code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
@@ -74,11 +68,15 @@ writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every 
 The cleaned lines, invisibly.
 }
 \description{
-Fixes what Word and PowerPoint leave behind after \code{\link[=convert_markdown]{convert_markdown()}}, so the Markdown works in Quarto. Each fix
-is optional, and they run in this order:
+Fixes what Word and PowerPoint leave behind after \code{\link[=convert_markdown]{convert_markdown()}}, so the Markdown works in Quarto. They run
+in this order:
 \enumerate{
 \item Accept or reject tracked changes kept by \code{convert_markdown(track_changes = "all")}.
-\item Remove Word styling and formatting from placeholders and draft fences.
+\item Remove Word styling and formatting from placeholders and draft fences, so
+\verb{[placeholder_total]\{custom-style="MyStyle"\}}, highlighted \verb{[placeholder_total]\{.mark\}} or \verb{**placeholder_total**}
+becomes \code{placeholder_total}. This always runs: styling left on a placeholder would end up around its R output,
+and \code{\link[=replace_placeholders]{replace_placeholders()}} writes the fences' own style afresh each time it fills. Only placeholders and fences
+are changed.
 \item Turn draft blocks written by \code{\link[=replace_placeholders]{replace_placeholders()}} back into their placeholders, ready to fill again.
 \item Remove the escaping Pandoc adds to citations.
 \item Move headings down a level: all of them, or only PowerPoint slides under a section.

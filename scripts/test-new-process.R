@@ -128,7 +128,7 @@ check(
 )
 
 cleaned <- timestamped_path(file.path(work, "work.md"))
-clean_markdown(md, clear_placeholder_styling = TRUE, placeholder_prefix = prefix, markdown_output = cleaned)
+clean_markdown(md, placeholder_prefix = prefix, markdown_output = cleaned)
 cleaned_text <- readLines(cleaned, warn = FALSE)
 check("clean_markdown(markdown_output=) writes the cleaned file", file.exists(cleaned))
 check("clean_markdown(markdown_output=) leaves the input unchanged", identical(readLines(md, warn = FALSE), raw))
@@ -179,7 +179,7 @@ check(
 	"the newest file (the writer's edit) is the one converted",
 	basename(latest_word_file(drafts, base_name = "report")) == "report_v3_edited.docx"
 )
-clean_markdown(reimport_md, clear_draft = TRUE, clear_placeholder_styling = TRUE, placeholder_prefix = prefix)
+clean_markdown(reimport_md, clear_draft = TRUE, placeholder_prefix = prefix)
 after_clear <- readLines(reimport_md, warn = FALSE)
 check("clear_draft removes the draft content", !any(grepl(paste0(prefix, "(start|end)_"), after_clear)))
 check(

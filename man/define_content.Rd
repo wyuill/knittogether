@@ -14,7 +14,7 @@ define_content(
 }
 \arguments{
 \item{placeholder_id}{The part of the placeholder after the prefix. With the default prefix \code{"placeholder_"}, the ID \code{"plot"} fills
-\code{placeholder_plot}. Letters, numbers and underscores only, and not starting with \code{start_} or \code{end_}, which
+\code{placeholder_plot}. Letters, numbers and underscores only, and not \code{start}, \code{end}, or starting with \code{start_} or \code{end_}, which
 are kept for draft fences such as \code{placeholder_start_plot}.}
 
 \item{output_mode}{How the content goes in:
