@@ -5,8 +5,8 @@
 #' is optional, and they run in this order:
 #'
 #' 1. Accept or reject tracked changes kept by `convert_markdown(track_changes = "all")`.
-#' 2. Turn draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again.
-#' 3. Remove Word styling and formatting from placeholders.
+#' 2. Remove Word styling and formatting from placeholders and draft fences.
+#' 3. Turn draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again.
 #' 4. Remove the escaping Pandoc adds to citations.
 #' 5. Move headings down a level: all of them, or only PowerPoint slides under a section.
 #'
@@ -38,19 +38,22 @@
 #'    Logical. If `TRUE`, move every heading down one level, up to level 6, so a Word "Heading 1" doesn't become the
 #'    page title in HTML. Applied after `pptx_section_offset`. Defaults to `FALSE`.
 #' @param clear_draft
-#'    Logical. If `TRUE`, replace each draft block with the placeholder it was filled from, ready for
-#'    [replace_placeholders()] to fill again. `placeholder_prefix` must be the one the draft was filled with. If it
-#'    isn't, no placeholder is found, and the block is removed with nothing left to fill. Defaults to `FALSE`.
+#'    Logical. If `TRUE`, replace each draft block, `placeholder_start_x ... placeholder_end_x`, with its placeholder
+#'    `placeholder_x`, ready for [replace_placeholders()] to fill again. `placeholder_prefix` must be the one the
+#'    draft was filled with. Draft blocks written by earlier versions of knittogether, `DRAFT_CONTENT_START ...
+#'    DRAFT_CONTENT_END` with a marker inside, are cleared too. Defaults to `FALSE`.
 #' @param on_problem
-#'    What to do when `clear_draft = TRUE` finds a broken draft block. A block is broken if it has a start with no
-#'    end, an end with no start, a second start inside it, or no marker. [check_markers()] finds the same problems.
+#'    What to do when `clear_draft = TRUE` finds a broken draft block. A block is broken if it has a start fence with
+#'    no end, an end fence with no start, a second start inside it, or an end fence for another placeholder.
+#'    [check_drafts()] finds the same problems.
 #'    * `"error"` (the default) stops and writes nothing, naming each broken block.
-#'    * `"warn"` warns, then clears the blocks that can be cleared. A block with no end is left as it is, along with
-#'      everything after it. A block with no marker is removed.
+#'    * `"warn"` warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
+#'      along with everything after it.
 #' @param clear_placeholder_styling
 #'    Logical. If `TRUE` (the default), remove the Word style and any bold, italic, superscript or subscript from
-#'    placeholders, so `[placeholder_total]{custom-style="PlaceholderMarker"}` becomes `placeholder_total`. Only
-#'    placeholders are changed.
+#'    placeholders and draft fences, so `[placeholder_total]{custom-style="MyStyle"}` or highlighted
+#'    `[placeholder_total]{.mark}` becomes `placeholder_total`. Only placeholders and fences are changed. With `FALSE`, a styled draft block is cleared to
+#'    its placeholder in the same style.
 #' @param output_file
 #'    Where to write the result, leaving `markdown_file` unchanged. Defaults to `NULL`, which writes over
 #'    `markdown_file`.
@@ -87,12 +90,9 @@ clean_markdown <- function(
 	heading_offset = FALSE,
 	clear_draft = FALSE,
 	on_problem = c("error", "warn"),
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
 	clear_placeholder_styling = TRUE,
 	placeholder_prefix = "placeholder_",
-	output_file = NULL,
-	overwrite = TRUE
+	output_file = NULL
 ) {
 	criticmarkup <- match.arg(criticmarkup)
 	on_problem <- match.arg(on_problem)
@@ -115,10 +115,18 @@ clean_markdown <- function(
 		text <- .split_lines(txt)
 	}
 
+	# Styling is removed before draft blocks are cleared, so formatting on a fence doesn't stay behind. Styling left
+	# around a placeholder would end up around its R output when it's filled, so a chunk could come out in superscript
+	# or inside a Word style span. Only brackets holding nothing but a placeholder or fence are changed. Other styled
+	# text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
+	if (isTRUE(clear_placeholder_styling)) {
+		text <- .strip_placeholder_styling(text, placeholder_prefix)
+	}
+
 	if (isTRUE(clear_draft)) {
 		# Look for broken blocks first. Clearing one could lose R output or the writer's text without a trace, so by
 		# default nothing is written until they're fixed.
-		problems <- .draft_problems(text, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+		problems <- .draft_problems(text, placeholder_prefix)
 		if (length(problems)) {
 			msg <- c("Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:", problems)
 			if (identical(on_problem, "error")) {
@@ -133,37 +141,7 @@ clean_markdown <- function(
 			}
 			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
 		}
-		text <- .clear_draft_stream(text, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)
-	}
-
-	# Styling left around a placeholder would end up around its R output when it's filled, so a chunk could come out
-	# in superscript or inside a Word style span. Only brackets holding nothing but a placeholder are changed. Other
-	# styled text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
-	if (isTRUE(clear_placeholder_styling)) {
-		placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
-		# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
-		# ^placeholder_x^ or **[placeholder_x]{...}**
-		formatting <- "[\\^~*]+"
-		# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be
-		# inside or outside them
-		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", placeholder_pattern, ")\u27E7?\\1(?![\\^~*])")
-		wrapped_span <- paste0(
-			"(?<![\\^~*])(",
-			formatting,
-			")(\\[\\s*",
-			placeholder_pattern,
-			"\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])"
-		)
-		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
-		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
-		# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
-		text <- gsub(paste0("\u27E6\\s*(", placeholder_pattern, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
-		text <- gsub(paste0("(", placeholder_pattern, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
-		# [placeholder_x]{custom-style="..."} and [placeholder_x] become placeholder_x. Brackets followed by ( { or [
-		# are a link or a span with other settings, so they stay.
-		styled <- paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
-		text <- gsub(styled, "\\1", text, perl = TRUE)
-		text <- gsub(paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](?![({\\[])"), "\\1", text, perl = TRUE)
+		text <- .clear_draft_stream(text, placeholder_prefix, styling = isTRUE(clear_placeholder_styling))
 	}
 
 	if (isTRUE(clean_citations)) {
@@ -190,7 +168,7 @@ clean_markdown <- function(
 	}
 
 	destination <- output_file %||% markdown_file
-	check_overwrite(destination, overwrite)
+	.warn_overwrite(output_file, markdown_file)
 	writeLines(text, destination)
 	invisible(text)
 }
@@ -206,43 +184,47 @@ clean_markdown <- function(
 	text
 }
 
-#' Turn each draft block back into its placeholder (internal)
+#' Remove Word styling and formatting from placeholders and draft fences (internal)
 #'
-#' A block runs from its start marker to the first end marker after it, across line breaks, and is replaced by its
-#' first placeholder (the marker), so it can be filled again. A block with no placeholder is removed, content and
-#' all, unless `keep_unmarked = TRUE`. Text around a block, such as punctuation after the end marker, is kept.
+#' Used by [clean_markdown()], and by `.normalise_placeholders()` so every stage is read the same way.
 #'
-#' Used by [clean_markdown()], [diff_drafts()] and, with `keep_unmarked = TRUE`, [replace_placeholders()], so they
-#' all read draft blocks the same way.
-#'
-#' @param lines Character vector of lines.
-#' @param draft_mode_prefix,draft_mode_suffix The start and end markers, as plain text.
+#' @param text Character vector of lines, or the whole text as one string.
 #' @param placeholder_prefix As in [replace_placeholders()].
-#' @param keep_unmarked If `TRUE`, leave a block with no placeholder as it is rather than removing it.
-#' @return Character vector of lines.
+#' @return `text`, changed.
 #' @keywords internal
 #' @noRd
-.clear_draft_stream <- function(
-	lines,
-	draft_mode_prefix,
-	draft_mode_suffix,
-	placeholder_prefix = "placeholder_",
-	keep_unmarked = FALSE
-) {
-	txt <- paste(lines, collapse = "\n")
-	# Lazy, so each block stops at its own end marker rather than the last one in the document
-	block_pattern <- paste0("(?s)", .regex_escape(draft_mode_prefix), ".*?", .regex_escape(draft_mode_suffix))
-	txt <- .replace_matches(txt, block_pattern, function(block) {
-		inner <- substr(block, nchar(draft_mode_prefix) + 1L, nchar(block) - nchar(draft_mode_suffix))
-		# The marker is the first placeholder in a block, because replace_placeholders() writes it first
-		placeholder <- regmatches(inner, regexpr(.placeholder_pattern(placeholder_prefix), inner, perl = TRUE))
-		if (length(placeholder)) {
-			placeholder
-		} else if (keep_unmarked) {
-			block
-		} else {
-			""
-		}
-	})
-	.split_lines(txt)
+.strip_placeholder_styling <- function(text, placeholder_prefix) {
+	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
+	# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
+	# ^placeholder_x^ or **[placeholder_x]{...}**
+	formatting <- "[\\^~*]+"
+	# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be
+	# inside or outside them
+	wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", placeholder_pattern, ")\u27E7?\\1(?![\\^~*])")
+	wrapped_span <- paste0(
+		"(?<![\\^~*])(",
+		formatting,
+		")(\\[\\s*",
+		placeholder_pattern,
+		"\\s*\\](?:\\{[^}\n]*\\})?)\\1(?![\\^~*])"
+	)
+	text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
+	text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
+	# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
+	text <- gsub(paste0("\u27E6\\s*(", placeholder_pattern, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
+	text <- gsub(paste0("(", placeholder_pattern, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
+	text <- gsub(.styled_placeholder_pattern(placeholder_prefix), "\\1", text, perl = TRUE)
+	text
 }
+
+#' Regular expression for a placeholder or fence in brackets, with a Word style or highlighting (internal)
+#'
+#' `[placeholder_x]{custom-style="..."}`, `[placeholder_x]{.mark}` (Word highlighting) and `[placeholder_x]` all
+#' match, with the placeholder as the first group. Brackets followed by `(` or `[` are a link, and attributes with an
+#' `#id` are a bookmark that links may point to, so those don't match.
+#' @keywords internal
+#' @noRd
+.styled_placeholder_pattern <- function(placeholder_prefix) {
+	paste0("\\[\\s*(", .placeholder_pattern(placeholder_prefix), ")\\s*\\](?:\\{(?![^}\n]*#)[^}\n]*\\}|(?![({\\[]))")
+}
+

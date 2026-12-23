@@ -1,6 +1,7 @@
 test_that("slide_break() returns '---' for PowerPoint output, and NULL for anything else", {
 	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx")
-	expect_identical(slide_break(), "---")
+	expect_s3_class(slide_break(), "knit_asis")
+	expect_identical(as.character(slide_break()), "---")
 	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "docx")
 	expect_null(slide_break())
 	local_mocked_bindings(.pandoc_to = function(fmt) FALSE)
@@ -127,9 +128,9 @@ test_that("slide break helpers leave text alone outside PowerPoint", {
 
 test_that("pptx_col_start/break/end return text for PowerPoint", {
 	local_mocked_bindings(.pandoc_to = function(fmt) fmt == "pptx")
-	expect_identical(pptx_col_start(40), ":::: columns\n::: {.column width='40%'}")
-	expect_identical(pptx_col_break(60), ":::\n::: {.column width='60%'}")
-	expect_identical(pptx_col_end(), ":::\n::::")
+	expect_identical(as.character(pptx_col_start(40)), ":::: columns\n::: {.column width='40%'}")
+	expect_identical(as.character(pptx_col_break(60)), ":::\n::: {.column width='60%'}")
+	expect_identical(as.character(pptx_col_end()), ":::\n::::")
 })
 
 test_that("pptx_col_* return NULL outside PowerPoint (no output)", {
@@ -175,19 +176,19 @@ test_that("pptx_section_slide() writes a heading with the named background, or o
 
 	# .asis_output() prints its content when coerced to character
 	expect_identical(
-		as.character(pptx_section_slide(1, "Intro", bg = "blue", bg_dir = dir)),
+		as.character(pptx_section_slide("Intro", bg_dir = dir, bg = "blue")),
 		paste0("# Intro {background-image='", file.path(dir, "blue.png"), "'}")
 	)
 	expect_identical(
-		as.character(pptx_section_slide(1, "Intro", bg_dir = dir)),
+		as.character(pptx_section_slide("Intro", bg_dir = dir)),
 		paste0("# Intro {background-image='", file.path(dir, "level1.png"), "'}")
 	)
 })
 
 test_that("pptx_section_slide() writes a plain heading in other formats, or nothing with include_html = FALSE", {
 	local_mocked_bindings(.pandoc_to = function(fmt) FALSE)
-	expect_identical(as.character(pptx_section_slide(2, "HTML Header", bg_dir = tempdir())), "## HTML Header")
-	expect_null(expect_invisible(pptx_section_slide(1, "Hidden", include_html = FALSE, bg_dir = tempdir())))
+	expect_identical(as.character(pptx_section_slide("HTML Header", bg_dir = tempdir(), level = 2)), "## HTML Header")
+	expect_null(expect_invisible(pptx_section_slide("Hidden", bg_dir = tempdir(), include_html = FALSE)))
 })
 
 test_that("pptx_section_slide() rejects a level that isn't 1 to 6", {

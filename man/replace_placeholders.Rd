@@ -9,59 +9,37 @@ replace_placeholders(
   placeholder_prefix = "placeholder_",
   code_content = list(),
   draft_mode = TRUE,
-  draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END",
   validation_path = NULL,
-  marker_mode = c("hidden", "show", "off"),
-  placeholder_style_hidden = "PlaceholderMarker",
-  placeholder_style_visible = "PlaceholderMarkerVisible",
   log_file = "report.csv",
   html_file = "report.html",
   output_file_ext = "md",
-  output_file = NULL,
-  overwrite = TRUE
+  output_file = NULL
 )
 }
 \arguments{
 \item{markdown_file}{Path to the Markdown file to fill.}
 
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
-the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
-accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
-for it. Defaults to \code{"placeholder_"}.}
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
 
 \item{code_content}{The content for each placeholder, as made by \code{\link[=placeholder_map]{placeholder_map()}}.}
 
-\item{draft_mode}{Logical. If \code{TRUE} (the default), wrap each piece of content in draft markers. Keep this on while the document
-is still going back and forth with Word. If \code{FALSE}, no draft markers are written, so you can make the final
-version straight from a draft.
+\item{draft_mode}{Logical. If \code{TRUE} (the default), put each piece of content between draft fences. Keep this on while the
+document is still going back and forth with Word. If \code{FALSE}, only the content is written, so you can make the
+final version straight from a draft. Nothing is then left to show where the content came from, so it can't be
+refreshed after another round in Word.
 
 Either way, draft blocks left in the file by an earlier run are turned back into their placeholders and filled
 again. Running twice refreshes the content rather than putting one block inside another. A block whose
-placeholder isn't in \code{code_content} is left as a plain placeholder. A block with no marker is left unchanged.}
-
-\item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
-Avoid \verb{--}, which Word turns into a dash.}
+placeholder isn't in \code{code_content} is left as a bare placeholder.}
 
 \item{validation_path}{Folder for a \code{\link[=validation_report]{validation_report()}} that compares the Markdown before and after filling. It lists which
 placeholders were filled, which have no content defined, which content has no placeholder, and whose code has
 changed since the last report. Defaults to \code{NULL}, which writes no report. \code{\link[=run_workflow]{run_workflow()}} makes a fuller
 report in its round folder, covering every step from the writer's file to the rendered document.}
-
-\item{marker_mode}{How the marker naming each placeholder is written:
-\itemize{
-\item \code{"hidden"} (the default) uses the \code{placeholder_style_hidden} style, which can be set to hidden text in Word.
-\item \code{"show"} uses the \code{placeholder_style_visible} style.
-\item \code{"off"} writes no marker. Use this only for the final version, with \code{draft_mode = FALSE}. Nothing is left to
-show where the content came from, so it can't be refreshed after another round in Word. You'll get a warning
-if you use it with \code{draft_mode = TRUE}.
-}
-
-In HTML output, \code{\link[=hide_markers_css]{hide_markers_css()}} hides the markers.}
-
-\item{placeholder_style_hidden, placeholder_style_visible}{Names of the Word character styles used for markers. Defaults to \code{"PlaceholderMarker"} and
-\code{"PlaceholderMarkerVisible"}. The package includes a Word document with both styles set up:
-\code{system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")}.}
 
 \item{log_file, html_file}{File names for the CSV and HTML versions of the report, written inside \code{validation_path}. Set either to \code{NULL}
 to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}, the names \code{\link[=validation_report]{validation_report()}} uses.}
@@ -71,10 +49,8 @@ complains about executable code in a \code{.md} file.}
 
 \item{output_file}{Where to write the result, leaving the input file unchanged. Defaults to \code{NULL}, which writes beside
 \code{markdown_file} with the same name and the extension \code{output_file_ext}. With the default \code{"md"}, that writes
-over \code{markdown_file}.}
-
-\item{overwrite}{Logical. If \code{FALSE}, stop rather than write over an existing file. Defaults to \code{TRUE}. Use \code{\link[=timestamped_path]{timestamped_path()}}
-to keep earlier versions.}
+over \code{markdown_file}. If \code{output_file} already exists, it's written over with a warning. Use
+\code{\link[=timestamped_path]{timestamped_path()}} to keep earlier versions.}
 }
 \value{
 The filled Markdown, invisibly, as a character vector with one element per line.
@@ -84,30 +60,31 @@ Puts the content from \code{code_content} in place of each placeholder in a Mark
 \code{placeholder_prefix} followed by an ID, such as \code{placeholder_plot}. The code isn't run here. It's written into the
 Markdown as inline R or a chunk, and runs when Quarto renders the document.
 
-Each piece of content gets a marker that names its placeholder (see \code{marker_mode}). In draft mode it's also
-wrapped in draft markers. A chunk's draft block looks like this:
+In draft mode each piece of content is put between two fences that name its placeholder. A chunk's draft block
+looks like this:
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{DRAFT_CONTENT_START
-<marker>
+\if{html}{\out{<div class="sourceCode">}}\preformatted{placeholder_start_plot
 <chunk>
-DRAFT_CONTENT_END
+placeholder_end_plot
 }\if{html}{\out{</div>}}
 
-An inline value's block goes on one line, \verb{DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END}, so it doesn't
+An inline value's block goes on one line, \verb{placeholder_start_total <value> placeholder_end_total}, so it doesn't
 break the heading or table cell it sits in. So does asis text whose placeholder shares its line with other text.
 Asis text whose placeholder is alone on its line is laid out like a chunk.
 
-When the document comes back from Word, the markers let \code{\link[=clean_markdown]{clean_markdown()}} turn the content back into its
+When the document comes back from Word, the fences let \code{\link[=clean_markdown]{clean_markdown()}} turn the content back into its
 placeholder, ready to fill again. \code{vignette("knittogether")} explains this round trip.
+
+A writer can type a placeholder as a bare \code{placeholder_plot}, or as an empty pair of fences,
+\verb{placeholder_start_plot placeholder_end_plot}. Both are filled the same way.
 
 A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
 text, for example inside a sentence, heading or table cell, you'll get a warning naming the line. The placeholder
 is still filled, so fix the document and run again.
 
-A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
-into its placeholder, so you'll get a warning naming its line, as \code{\link[=check_markers]{check_markers()}} would. The file is still
-filled. A block with no marker isn't counted, because it's kept unchanged (see \code{draft_mode}). In a round with Word,
-\code{clean_markdown(clear_draft = TRUE)} stops on broken blocks before this point.
+A draft block left by an earlier run that is broken, for example missing its end fence, can't be turned back
+into its placeholder, so you'll get a warning naming its line, as \code{\link[=check_drafts]{check_drafts()}} would. The file is still
+filled. In a round with Word, \code{clean_markdown(clear_draft = TRUE)} stops on broken blocks before this point.
 
 Placeholders are found anywhere in the file, including inside code chunks and inline code.
 }
@@ -134,8 +111,7 @@ replace_placeholders(
   markdown_file = "draft.md",
   placeholder_prefix = "placeholder_",
   code_content = placeholder_map(specs = list(plot)),
-  draft_mode = FALSE,
-  marker_mode = "off"
+  draft_mode = FALSE
 )
 }
 

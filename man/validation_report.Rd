@@ -15,9 +15,7 @@ validation_report(
   output_dir = round_dir,
   csv_file = "report.csv",
   html_file = "report.html",
-  placeholder_prefix = "placeholder_",
-  draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END"
+  placeholder_prefix = "placeholder_"
 )
 }
 \arguments{
@@ -38,12 +36,10 @@ added to it, so it keeps a history. The HTML is a table of the latest run, and n
 \code{htmlwidgets} packages. Set either to \code{NULL} to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}.}
 
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
-the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
-accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
-for it. Defaults to \code{"placeholder_"}.}
-
-\item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
-Avoid \verb{--}, which Word turns into a dash.}
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
 }
 \value{
 The report, invisibly, as a data frame with one row per placeholder occurrence.
@@ -130,7 +126,7 @@ validation_report(content, round_dir = "_rounds/report_20261217_103000")
 \seealso{
 Other checking:
 \code{\link[=accessibility_scan]{accessibility_scan()}},
-\code{\link[=check_markers]{check_markers()}},
+\code{\link[=check_drafts]{check_drafts()}},
 \code{\link[=diff_drafts]{diff_drafts()}}
 }
 \concept{checking}

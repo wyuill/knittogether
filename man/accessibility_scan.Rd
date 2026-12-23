@@ -40,7 +40,7 @@ accessibility_scan(c("![](plot.png)", "", "![A line chart of rising costs](costs
 }
 \seealso{
 Other checking:
-\code{\link[=check_markers]{check_markers()}},
+\code{\link[=check_drafts]{check_drafts()}},
 \code{\link[=diff_drafts]{diff_drafts()}},
 \code{\link[=validation_report]{validation_report()}}
 }

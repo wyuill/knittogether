@@ -28,15 +28,6 @@ test_that("is_pdf() detects latex and beamer output", {
 	expect_false(is_pdf())
 })
 
-test_that("hide_markers_css() targets data-custom-style, hides any number of styles and rejects unsafe names", {
-	expect_identical(hide_markers_css(), 'span[data-custom-style="PlaceholderMarker"] { display: none !important; }')
-	expect_identical(
-		hide_markers_css(c("A", "B")),
-		'span[data-custom-style="A"], span[data-custom-style="B"] { display: none !important; }'
-	)
-	expect_error(hide_markers_css('bad"name'), class = "knittogether_error")
-})
-
 test_that("is_pdf() and output_type() recognise Typst PDF", {
 	local_mocked_bindings(.pandoc_to = function(fmt) any(fmt == "typst"))
 	expect_true(is_pdf())

@@ -1,6 +1,6 @@
 # knittogether <img src="man/figures/logo.png" alt="hex logo for knittogether" align="right" height="120"/>
 
-knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody Has to copy and paste.
+knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody has to copy and paste.
 
 ## Why
 
@@ -8,7 +8,7 @@ Many reports need two kinds of work: someone who knows the subject writes the wo
 
 With knittogether, the writer types a placeholder such as `placeholder_plot` where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF.
 
-The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review. Before you refresh the output, `check_markers()` shows anything that's broken and `diff_drafts()` shows what the writer changed.
+The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review. Before you refresh the output, `check_drafts()` shows anything that's broken and `diff_drafts()` shows what the writer changed.
 
 ## Installation
 
@@ -36,7 +36,7 @@ flowchart LR
 4. You bring their edits back in and refresh the R output. Steps 3 and 4 repeat as often as you need.
 5. When the words are final, you render the finished report.
 
-Either of you can start and you begin from a Quarto document and send it to Word for the first round of writing or vice versa.
+Either of you can start: the writer in Word, adding placeholders, or you in Quarto, sending a rendered draft to Word for the first round of writing.
 
 ## Example
 
@@ -67,15 +67,15 @@ replace_placeholders(
 )
 ```
 
-`draft.md` now has inline R code where `placeholder_total` was and an R chunk where `placeholder_plot` was. Include it in a Quarto document and render it to any format.
+`draft.md` now has inline R code where `placeholder_total` was and an R chunk where `placeholder_plot` was, each between fences such as `placeholder_start_plot` and `placeholder_end_plot`, so it can be found and refreshed after the writer's next round. Include it in a Quarto document and render it to any format.
 
 `vignette("knittogether")` goes through this step by step, including how to bring the writer's edits back in.
 
 ## Related approaches
 
-[redoc](https://github.com/redoc-dev/redoc) enables round-trip editing between R Markdown and Word by embedding the original source and code in the Word document, then recovering edits with `dedoc()`.
+[redoc](https://github.com/tribalxg/redoc) also goes back and forth between R and Word. You write R Markdown and render it to Word, and redoc stores your code inside the `.docx`. After the writer has edited it, `dedoc()` turns it back into R Markdown, with the code where its output was.
 
-**knittogether** also allows workflows to begin with an existing Word or PowerPoint document. Writers can specify where R-generated content belongs using placeholders, while coders maintain the analysis separately. Quarto then supports rendering to Word, PowerPoint, HTML, PDF and other formats. Both packages support reviewing changes.
+knittogether can start from a Word or PowerPoint document the writer already has. They mark where output goes with placeholders, and your code stays in your own scripts. Quarto renders the result to Word, PowerPoint, HTML, PDF or any other format. Both packages let you review what the writer changed.
 
 ## Learn more
 

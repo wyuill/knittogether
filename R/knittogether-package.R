@@ -6,8 +6,8 @@
 #   convert_markdown()      Word or PowerPoint to Markdown, with Pandoc.                      convert.R
 #   clean_markdown()        Turn last round's filled content back into placeholders, and      clean.R
 #                           tidy what Word leaves behind.
-#   replace_placeholders()  Write each placeholder's content as inline R or a chunk, inside   replace.R
-#                           a draft block with a marker, so the next clean_markdown() can
+#   replace_placeholders()  Write each placeholder's content as inline R or a chunk, between  replace.R
+#                           draft fences that name it, so the next clean_markdown() can
 #                           find it again. Nothing is run here.
 #   (render)                Quarto runs the code.
 #   validation_report()     Follow every placeholder through the stages and say where it      validation.R,
@@ -19,13 +19,12 @@
 #
 # Terms used throughout:
 # - placeholder: `placeholder_prefix` followed by an ID, such as placeholder_plot, where the writer wants output.
-# - draft block: DRAFT_CONTENT_START ... DRAFT_CONTENT_END around filled content, so it can be found and cleared.
-# - marker: the placeholder written inside its block as [placeholder_plot]{custom-style="PlaceholderMarker"}, a style
-#   that can be hidden in Word. It says which placeholder a block came from when it returns.
+# - draft block: filled content between fences that name its placeholder, placeholder_start_plot ...
+#   placeholder_end_plot, so it can be found and cleared. A pair with nothing between is a placeholder too.
 # - round: one trip of the document to the writer and back: the file they return, and everything made from it.
 # - stage: one file of a round: returned (the writer's file), converted, cleaned, filled, rendered.
 #
-# Elsewhere: check.R (check_markers(), diff_drafts()), split.R (split_markdown() into a Quarto site),
+# Elsewhere: check.R (check_drafts(), diff_drafts()), split.R (split_markdown() into a Quarto site),
 # pptx-formatting.R (slide breaks and backgrounds), accessibility.R (alt text and captions), and shared helpers in
 # utils.R, files.R and external-tools.R (finding Pandoc and Quarto).
 

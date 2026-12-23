@@ -7,7 +7,8 @@
 #'
 #' @param placeholder_id
 #'    The part of the placeholder after the prefix. With the default prefix `"placeholder_"`, the ID `"plot"` fills
-#'    `placeholder_plot`.
+#'    `placeholder_plot`. Letters, numbers and underscores only, and not starting with `start_` or `end_`, which
+#'    are kept for draft fences such as `placeholder_start_plot`.
 #' @param output_mode
 #'    How the content goes in:
 #'    * `"inline"` is for a value inside a sentence, heading or table cell. It writes inline R code,
@@ -68,6 +69,7 @@ define_content <- function(
 			class = "knittogether_error"
 		)
 	}
+	.check_not_reserved(placeholder_id)
 
 	# enexpr() (rather than substitute()) so `content` can be passed through a function or injected with `!!`,
 	# for example inside lapply().
@@ -149,6 +151,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 			class = "knittogether_error"
 		)
 	}
+	.check_not_reserved(scalar_ids)
 	if (!all(vapply(specs, inherits, logical(1), "content_spec"))) {
 		cli::cli_abort(
 			"Every element of {.arg specs} must be made with {.fn define_content}.",
@@ -187,6 +190,27 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	grepl("^[A-Za-z0-9_]+$", x)
 }
 
+#' Stop if an ID is kept for draft fences (internal)
+#'
+#' A draft block's fences are the prefix, `start_` or `end_`, and the ID, as in `placeholder_start_plot`. An ID
+#' starting `start_` or `end_` would make its placeholder look like a fence for another one.
+#' @keywords internal
+#' @noRd
+.check_not_reserved <- function(ids, call = rlang::caller_env()) {
+	reserved <- ids[grepl("^(start|end)(_|$)", ids)]
+	if (length(reserved)) {
+		cli::cli_abort(
+			c(
+				"Placeholder ID{?s} {.val {reserved}} can't be used.",
+				"i" = "IDs starting {.code start_} or {.code end_} are kept for draft fences, such as {.code placeholder_start_plot}."
+			),
+			class = "knittogether_error",
+			call = call
+		)
+	}
+	invisible(ids)
+}
+
 #' Stop unless `code_content` is a list that names each entry's placeholder (internal)
 #'
 #' An empty list is allowed: there's nothing to fill, but the document is still cleared and checked.
@@ -200,6 +224,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 			call = call
 		)
 	}
+	.check_not_reserved(names(code_content), call = call)
 	invisible(code_content)
 }
 
@@ -271,7 +296,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'
 #' @keywords internal
 #' @noRd
-.write_child_qmd <- function(parent_md_path, id, expr, chunk_options = list(), child_dir = NULL, overwrite = TRUE) {
+.write_child_qmd <- function(parent_md_path, id, expr, chunk_options = list(), child_dir = NULL) {
 	base_dir <- dirname(normalizePath(parent_md_path))
 	dir_out <- if (is.null(child_dir)) base_dir else file.path(base_dir, child_dir)
 	if (!dir.exists(dir_out)) {
@@ -283,42 +308,33 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 	fname <- paste0("child_", gsub("[^A-Za-z0-9_.-]", "_", id), ".qmd")
 	path <- file.path(dir_out, fname)
 
-	check_overwrite(path, overwrite)
 	child_text <- .format_chunk_expr(expr, id, chunk_options)
 
 	writeLines(child_text, path, useBytes = TRUE)
 	if (is.null(child_dir)) basename(path) else file.path(child_dir, basename(path))
 }
 
-#' Put a filled placeholder's marker and draft markers around its content (internal)
+#' Put draft fences around a filled placeholder's content (internal)
 #'
-#' The marker is what lets [clean_markdown()] turn the content back into its placeholder after a round in Word.
+#' The fences name the placeholder, which is what lets [clean_markdown()] turn the content back into it after a round
+#' in Word.
 #'
 #' @param body The content, as written by `.replacement_bodies()`.
-#' @param marker The marker, such as `[placeholder_plot]{custom-style="PlaceholderMarker"}`, or `""` for none.
 #' @param output_mode `"inline"`, `"chunk"` or `"asis"`.
-#' @param draft_markers `c(start, end)` to wrap the content in a draft block, or `NULL` for none.
+#' @param fences `c(start, end)`, such as `c("placeholder_start_plot", "placeholder_end_plot")`, or `NULL` for none.
 #' @param alone Whether the placeholder was alone on its line. Decides how an asis draft block is laid out.
 #' @keywords internal
 #' @noRd
-.wrap_replacement <- function(body, marker, output_mode, draft_markers = NULL, alone = TRUE) {
-	if (is.null(draft_markers)) {
-		if (!nzchar(marker)) {
-			return(body)
-		}
-		# Inline and asis content sits within a line of text, so a line break after it would split the paragraph,
-		# heading or table cell. A chunk's marker needs a line of its own after the closing fence.
-		sep <- if (output_mode %in% c("inline", "asis")) " " else "\n"
-		return(paste(body, marker, sep = sep))
+.wrap_replacement <- function(body, output_mode, fences = NULL, alone = TRUE) {
+	if (is.null(fences)) {
+		return(body)
 	}
-	# In a draft block the marker comes first, because clean_markdown() keeps the first placeholder in a block. Inline
-	# values go on one line, so a placeholder in a heading or table cell doesn't break it. So does asis text whose
-	# placeholder shares its line with other text. Asis text whose placeholder is alone on its line, such as an include
-	# shortcode, gets lines of its own, as a chunk does. Markdown treats a line break in a paragraph as a space, so in a
-	# paragraph both forms look the same in Word.
+	# Inline values go on one line, so a placeholder in a heading or table cell doesn't break it. So does asis text whose
+	# placeholder shares its line with other text. A chunk needs its fences on lines of their own, and so does asis text
+	# whose placeholder is alone on its line, such as an include shortcode. Markdown treats a line break in a paragraph
+	# as a space, so in a paragraph both forms look the same in Word.
 	one_line <- identical(output_mode, "inline") || (identical(output_mode, "asis") && !alone)
-	sep <- if (one_line) " " else "\n"
-	paste(c(draft_markers[1], if (nzchar(marker)) marker, body, draft_markers[2]), collapse = sep)
+	paste(c(fences[1], body, fences[2]), collapse = if (one_line) " " else "\n")
 }
 
 #' Is each match the only thing on its line, apart from white space? (internal)
@@ -349,11 +365,11 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @param content An entry of `code_content`: a `content_spec` or a single plain value.
 #' @param id The placeholder ID.
 #' @param n_matches How many times the placeholder appears.
-#' @param markdown_file,overwrite As in [replace_placeholders()], for child files.
+#' @param markdown_file As in [replace_placeholders()], for child files.
 #' @return A list with `mode` (the output mode) and `bodies` (one string per occurrence).
 #' @keywords internal
 #' @noRd
-.replacement_bodies <- function(content, id, n_matches, markdown_file, overwrite) {
+.replacement_bodies <- function(content, id, n_matches, markdown_file) {
 	if (!inherits(content, "content_spec")) {
 		if (is.atomic(content) && length(content) == 1L) {
 			return(list(mode = "inline", bodies = rep(as.character(content), n_matches)))
@@ -379,7 +395,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		chunk = if (isTRUE(content$chunk_options[["as_child"]])) {
 			# Every copy includes the same child file, so it's written once
 			options <- content$chunk_options
-			child <- .write_child_qmd(markdown_file, id, expr, options, options[["child_dir"]], overwrite)
+			child <- .write_child_qmd(markdown_file, id, expr, options, options[["child_dir"]])
 			rep(paste0("{{< include ", child, " >}}"), n_matches)
 		} else {
 			# knitr stops at a repeated chunk label, so a chunk used more than once is labelled plot, plot_2, plot_3, ...
@@ -398,31 +414,32 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' `placeholder_prefix` followed by an ID, such as `placeholder_plot`. The code isn't run here. It's written into the
 #' Markdown as inline R or a chunk, and runs when Quarto renders the document.
 #'
-#' Each piece of content gets a marker that names its placeholder (see `marker_mode`). In draft mode it's also
-#' wrapped in draft markers. A chunk's draft block looks like this:
+#' In draft mode each piece of content is put between two fences that name its placeholder. A chunk's draft block
+#' looks like this:
 #'
 #' ```
-#' DRAFT_CONTENT_START
-#' <marker>
+#' placeholder_start_plot
 #' <chunk>
-#' DRAFT_CONTENT_END
+#' placeholder_end_plot
 #' ```
 #'
-#' An inline value's block goes on one line, `DRAFT_CONTENT_START <marker> <value> DRAFT_CONTENT_END`, so it doesn't
+#' An inline value's block goes on one line, `placeholder_start_total <value> placeholder_end_total`, so it doesn't
 #' break the heading or table cell it sits in. So does asis text whose placeholder shares its line with other text.
 #' Asis text whose placeholder is alone on its line is laid out like a chunk.
 #'
-#' When the document comes back from Word, the markers let [clean_markdown()] turn the content back into its
+#' When the document comes back from Word, the fences let [clean_markdown()] turn the content back into its
 #' placeholder, ready to fill again. `vignette("knittogether")` explains this round trip.
+#'
+#' A writer can type a placeholder as a bare `placeholder_plot`, or as an empty pair of fences,
+#' `placeholder_start_plot placeholder_end_plot`. Both are filled the same way.
 #'
 #' A chunk only runs if its placeholder is on a line of its own. If a chunk placeholder shares its line with other
 #' text, for example inside a sentence, heading or table cell, you'll get a warning naming the line. The placeholder
 #' is still filled, so fix the document and run again.
 #'
-#' A draft block left by an earlier run that is broken, for example missing its end marker, can't be turned back
-#' into its placeholder, so you'll get a warning naming its line, as [check_markers()] would. The file is still
-#' filled. A block with no marker isn't counted, because it's kept unchanged (see `draft_mode`). In a round with Word,
-#' `clean_markdown(clear_draft = TRUE)` stops on broken blocks before this point.
+#' A draft block left by an earlier run that is broken, for example missing its end fence, can't be turned back
+#' into its placeholder, so you'll get a warning naming its line, as [check_drafts()] would. The file is still
+#' filled. In a round with Word, `clean_markdown(clear_draft = TRUE)` stops on broken blocks before this point.
 #'
 #' Placeholders are found anywhere in the file, including inside code chunks and inline code.
 #'
@@ -430,40 +447,26 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    Path to the Markdown file to fill.
 #' @param placeholder_prefix
 #'    The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
-#'    the default `"placeholder_"` and the ID `plot` give `placeholder_plot`. Pick a prefix that won't turn up by
-#'    accident in normal writing, such as `"knit_"` or `"xyz_"`, and use the same one in every function that asks
-#'    for it. Defaults to `"placeholder_"`.
+#'    the default `"placeholder_"` and the ID `plot` give `placeholder_plot`, and its draft fences are
+#'    `placeholder_start_plot` and `placeholder_end_plot`. Pick a prefix that won't turn up by accident in normal
+#'    writing, such as `"knit_"` or `"xyz_"`, and use the same one in every function that asks for it. Defaults to
+#'    `"placeholder_"`.
 #' @param code_content
 #'    The content for each placeholder, as made by [placeholder_map()].
 #' @param draft_mode
-#'    Logical. If `TRUE` (the default), wrap each piece of content in draft markers. Keep this on while the document
-#'    is still going back and forth with Word. If `FALSE`, no draft markers are written, so you can make the final
-#'    version straight from a draft.
+#'    Logical. If `TRUE` (the default), put each piece of content between draft fences. Keep this on while the
+#'    document is still going back and forth with Word. If `FALSE`, only the content is written, so you can make the
+#'    final version straight from a draft. Nothing is then left to show where the content came from, so it can't be
+#'    refreshed after another round in Word.
 #'
 #'    Either way, draft blocks left in the file by an earlier run are turned back into their placeholders and filled
 #'    again. Running twice refreshes the content rather than putting one block inside another. A block whose
-#'    placeholder isn't in `code_content` is left as a plain placeholder. A block with no marker is left unchanged.
-#' @param draft_mode_prefix,draft_mode_suffix
-#'    The lines that start and end a draft block. Defaults to `"DRAFT_CONTENT_START"` and `"DRAFT_CONTENT_END"`.
-#'    Avoid `--`, which Word turns into a dash.
+#'    placeholder isn't in `code_content` is left as a bare placeholder.
 #' @param validation_path
 #'    Folder for a [validation_report()] that compares the Markdown before and after filling. It lists which
 #'    placeholders were filled, which have no content defined, which content has no placeholder, and whose code has
 #'    changed since the last report. Defaults to `NULL`, which writes no report. [run_workflow()] makes a fuller
 #'    report in its round folder, covering every step from the writer's file to the rendered document.
-#' @param marker_mode
-#'    How the marker naming each placeholder is written:
-#'    * `"hidden"` (the default) uses the `placeholder_style_hidden` style, which can be set to hidden text in Word.
-#'    * `"show"` uses the `placeholder_style_visible` style.
-#'    * `"off"` writes no marker. Use this only for the final version, with `draft_mode = FALSE`. Nothing is left to
-#'      show where the content came from, so it can't be refreshed after another round in Word. You'll get a warning
-#'      if you use it with `draft_mode = TRUE`.
-#'
-#'    In HTML output, [hide_markers_css()] hides the markers.
-#' @param placeholder_style_hidden,placeholder_style_visible
-#'    Names of the Word character styles used for markers. Defaults to `"PlaceholderMarker"` and
-#'    `"PlaceholderMarkerVisible"`. The package includes a Word document with both styles set up:
-#'    `system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")`.
 #' @param log_file,html_file
 #'    File names for the CSV and HTML versions of the report, written inside `validation_path`. Set either to `NULL`
 #'    to skip it. Defaults to `"report.csv"` and `"report.html"`, the names [validation_report()] uses.
@@ -473,10 +476,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @param output_file
 #'    Where to write the result, leaving the input file unchanged. Defaults to `NULL`, which writes beside
 #'    `markdown_file` with the same name and the extension `output_file_ext`. With the default `"md"`, that writes
-#'    over `markdown_file`.
-#' @param overwrite
-#'    Logical. If `FALSE`, stop rather than write over an existing file. Defaults to `TRUE`. Use [timestamped_path()]
-#'    to keep earlier versions.
+#'    over `markdown_file`. If `output_file` already exists, it's written over with a warning. Use
+#'    [timestamped_path()] to keep earlier versions.
 #'
 #' @examples
 #' \dontrun{
@@ -501,8 +502,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'   markdown_file = "draft.md",
 #'   placeholder_prefix = "placeholder_",
 #'   code_content = placeholder_map(specs = list(plot)),
-#'   draft_mode = FALSE,
-#'   marker_mode = "off"
+#'   draft_mode = FALSE
 #' )
 #' }
 #'
@@ -515,85 +515,47 @@ replace_placeholders <- function(
 	placeholder_prefix = "placeholder_",
 	code_content = list(),
 	draft_mode = TRUE,
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
 	validation_path = NULL,
-	marker_mode = c("hidden", "show", "off"),
-	placeholder_style_hidden = "PlaceholderMarker",
-	placeholder_style_visible = "PlaceholderMarkerVisible",
 	log_file = "report.csv",
 	html_file = "report.html",
 	output_file_ext = "md",
-	output_file = NULL,
-	overwrite = TRUE
+	output_file = NULL
 ) {
-	marker_mode <- match.arg(marker_mode)
-
 	.check_file(markdown_file)
-	# A draft block without a marker can't be turned back into its placeholder
-	if (isTRUE(draft_mode) && identical(marker_mode, "off")) {
-		cli::cli_warn(
-			c(
-				"!" = "{.code draft_mode = TRUE} with {.code marker_mode = \"off\"} writes draft blocks with no marker.",
-				"i" = "{.code clean_markdown(clear_draft = TRUE)} can't tell which placeholder such a block came from, so it removes the content.",
-				">" = "Use {.code marker_mode = \"hidden\"} while the document is a draft, and {.code \"off\"} only with {.code draft_mode = FALSE}."
-			),
-			class = "knittogether_marker_off"
-		)
-	}
 	.check_code_content(code_content)
 
-	# Draft blocks already in the file, from an earlier run, are reduced to their placeholders first. Otherwise the
-	# marker inside an old block would be filled again, nesting a new block inside it. This is the clearing that
-	# clean_markdown(clear_draft = TRUE) does, except that a block with no marker is kept: there's no telling which
-	# placeholder it came from.
+	# Draft blocks already in the file, from an earlier run, are reduced to their placeholders first. Otherwise each
+	# would be filled again inside its old fences. This is the clearing that clean_markdown(clear_draft = TRUE) does.
 	lines <- readLines(markdown_file, warn = FALSE)
-	# A broken block can't be cleared, so it's left as it is: the marker inside it isn't filled (see below).
-	# clean_markdown(clear_draft = TRUE) stops on these. Here the rest of the file is still filled, as nothing is
-	# lost, but the user is told where to look.
-	# A block with no marker is kept as it is (see below), so it's not a problem here
-	problems <- .draft_problems(
-		lines,
-		placeholder_prefix,
-		draft_mode_prefix,
-		draft_mode_suffix,
-		ignore = "no-placeholder"
-	)
+	# A broken block can't be cleared, so it's left as it is. clean_markdown(clear_draft = TRUE) stops on these. Here
+	# the rest of the file is still filled, as nothing is lost, but the user is told where to look.
+	problems <- .draft_problems(lines, placeholder_prefix)
 	if (length(problems)) {
 		cli::cli_warn(
 			c(
 				"Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}, which couldn't be cleared before filling:",
 				problems,
-				"i" = "Fix {cli::qty(length(problems))}{?it/them} in the Word document or the Markdown, then fill again. {.fn check_markers} lists the same problems."
+				"i" = "Fix {cli::qty(length(problems))}{?it/them} in the Word document or the Markdown, then fill again. {.fn check_drafts} lists the same problems."
 			),
 			class = "knittogether_broken_block"
 		)
 	}
-	lines <- .clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix, keep_unmarked = TRUE)
+	lines <- .clear_draft_stream(lines, placeholder_prefix)
 	text <- paste(lines, collapse = "\n")
 
-	# Check the output can be written before anything (such as a child file) is written
 	output_path <- .filled_path(markdown_file, output_file, output_file_ext)
-	check_overwrite(output_path, overwrite)
+	.warn_overwrite(output_file, markdown_file)
 
 	# The text before filling, for the validation report
 	unfilled <- text
 
-	# Fill each placeholder in turn. Longest IDs first, and each placeholder is matched as a whole word, so that
-	# `placeholder_plot` is never found inside `placeholder_plot_2`.
+	# Fill each placeholder in turn. Each is matched as a whole word, so `placeholder_plot` is never found inside
+	# `placeholder_plot_2`, nor inside the fence `placeholder_start_plot` of a broken block left in the text.
 	ids <- names(code_content)
-	ids <- ids[order(-nchar(ids))]
-
-	# Draft markers are only written while the document is still going back to the writer
-	draft_markers <- if (isTRUE(draft_mode)) c(draft_mode_prefix, draft_mode_suffix)
-
-	for (id in ids) {
+	for (id in ids[order(-nchar(ids))]) {
 		content <- code_content[[id]]
 		placeholder <- paste0(placeholder_prefix, id)
-		# A marker, [placeholder_x]{custom-style="..."}, is never filled. Markers left in the text belong to broken
-		# draft blocks, and filling one would nest a new block inside the old marker.
-		not_marker <- paste0("(?!(?<=\\[)", .regex_escape(placeholder), "\\]\\{custom-style=)")
-		matches <- gregexpr(paste0(not_marker, .placeholder_pattern(placeholder, exact = TRUE)), text, perl = TRUE)
+		matches <- gregexpr(.placeholder_pattern(placeholder, exact = TRUE), text, perl = TRUE)
 		n_matches <- sum(matches[[1]] > 0)
 		if (!n_matches) {
 			next
@@ -616,16 +578,14 @@ replace_placeholders <- function(
 			}
 		}
 
-		filled <- .replacement_bodies(content, id, n_matches, markdown_file, overwrite)
-		# The marker names the placeholder, so clean_markdown() can put it back after a round in Word. Its Word character
-		# style is what lets it be hidden in Word or shown.
-		style <- if (identical(marker_mode, "show")) placeholder_style_visible else placeholder_style_hidden
-		marker <- if (identical(marker_mode, "off")) "" else sprintf("[%s]{custom-style=\"%s\"}", placeholder, style)
+		filled <- .replacement_bodies(content, id, n_matches, markdown_file)
+		# Draft fences are only written while the document is still going back to the writer
+		fences <- if (isTRUE(draft_mode)) paste0(placeholder_prefix, c("start_", "end_"), id)
 		replacements <- mapply(
 			.wrap_replacement,
 			filled$bodies,
 			alone = .alone_on_line(text, matches[[1]]),
-			MoreArgs = list(marker = marker, output_mode = filled$mode, draft_markers = draft_markers),
+			MoreArgs = list(output_mode = filled$mode, fences = fences),
 			USE.NAMES = FALSE
 		)
 
@@ -648,9 +608,7 @@ replace_placeholders <- function(
 			output_dir = validation_path,
 			csv_file = log_file,
 			html_file = html_file,
-			placeholder_prefix = placeholder_prefix,
-			draft_mode_prefix = draft_mode_prefix,
-			draft_mode_suffix = draft_mode_suffix
+			placeholder_prefix = placeholder_prefix
 		)
 	}
 

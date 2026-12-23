@@ -16,11 +16,6 @@
 #'
 #' If `input_file` is a folder, the newest Word or PowerPoint file in it is used (see [latest_word_file()]).
 #'
-#' With `overwrite = FALSE`, `run_workflow()` checks before it starts that none of the Markdown files it will write
-#' already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
-#' and child files from `as_child` chunks are refreshed. A round folder that already has files isn't refreshed
-#' either (see "Round folders"): the run stops instead.
-#'
 #' @section Round folders:
 #' A round is one trip of the document to the writer and back: the file they return, and everything made from it.
 #' `run_workflow()` keeps a copy of every stage of each round in a folder of its own, so you can see later what the
@@ -55,8 +50,8 @@
 #' @param round_name
 #'    Name for this round's folder. Defaults to `NULL`, which names it after `markdown_file` and the time, for
 #'    example `report_20261217_103000`. A folder with this name that already has files is refreshed, as for a
-#'    round run again, with a warning if it held a different returned file. The report compares a named round with
-#'    the round that started before it, named or not.
+#'    round run again, with a warning if it held a different returned file. The report compares each round with the
+#'    round that started before it, named or timed.
 #' @param render
 #'    Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
 #'    [quarto::quarto_render()] after filling, and the output is copied into the round folder as `05_rendered`. If
@@ -135,36 +130,31 @@ run_workflow <- function(
 	cleaned <- clean_args[["output_file"]] %||% markdown
 	filled <- .filled_path(cleaned, replace_args[["output_file"]], replace_args[["output_file_ext"]] %||% "md")
 
-	# Each step writes a file the next one reads and may write again, so overwrite = FALSE passed to every step
-	# would stop the second step at the file the first one has just made. Instead, check up front that none of the
-	# files the run will write exist yet, then let the steps update them.
-	keep_files <- isFALSE(dots[["overwrite"]])
-	if (keep_files) {
-		lapply(unique(c(markdown, cleaned, filled)), check_overwrite, overwrite = FALSE)
-		convert_args$overwrite <- clean_args$overwrite <- replace_args$overwrite <- TRUE
-	}
-
 	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
 	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
 	round <- if (!is.null(rounds_dir)) {
-		.start_round(rounds_dir, round_name, markdown, convert_args[["input_file"]], overwrite = !keep_files)
+		.start_round(rounds_dir, round_name, markdown, convert_args[["input_file"]])
 	}
 
 	# Step 1: convert writes markdown, which the later steps then read
 	convert_args$markdown_file <- markdown
 	do.call(convert_markdown, convert_args)
+	# A reused round folder is only cleared now, so a conversion that fails leaves its earlier copies as they were
+	if (!is.null(round)) {
+		.clear_round(round)
+	}
 	.save_stage(convert_args[["input_file"]], round, "returned")
 	.save_stage(markdown, round, "converted")
 	.save_media(.arg_or_default(convert_args, "media_base_dir", convert_markdown), round)
 
 	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
 	clean_args$markdown_file <- markdown
-	do.call(clean_markdown, clean_args)
+	.quiet_overwrite(do.call(clean_markdown, clean_args))
 	.save_stage(cleaned, round, "cleaned")
 
 	# Step 3: replace reads the cleaned markdown
 	replace_args$markdown_file <- cleaned
-	output <- do.call(replace_placeholders, replace_args)
+	output <- .quiet_overwrite(do.call(replace_placeholders, replace_args))
 	.save_stage(filled, round, "filled")
 
 	# Step 4 (optional): render the document that includes the filled markdown
@@ -177,18 +167,25 @@ run_workflow <- function(
 		cli::cli_inform(c("v" = "Saved a copy of each stage in {.file {round}}."), class = "knittogether_round")
 	}
 	if (!is.null(round) && !identical(report, "none")) {
-		# The report reads the stage files with the same prefix and markers they were filled with
+		# The report reads the stage files with the same prefix they were filled with
 		replace_arg <- function(name) eval(.arg_or_default(replace_args, name, replace_placeholders))
 		validation_report(
 			code_content = replace_arg("code_content"),
 			round_dir = round,
 			html_file = if (identical(report, "html")) "report.html",
-			placeholder_prefix = replace_arg("placeholder_prefix"),
-			draft_mode_prefix = replace_arg("draft_mode_prefix"),
-			draft_mode_suffix = replace_arg("draft_mode_suffix")
+			placeholder_prefix = replace_arg("placeholder_prefix")
 		)
 	}
 	invisible(output)
+}
+
+#' Run a step without its warning about writing over `output_file` (internal)
+#'
+#' Each round writes the same files again, so the warning would come every time `run_workflow()` is rerun.
+#' @keywords internal
+#' @noRd
+.quiet_overwrite <- function(expr) {
+	withCallingHandlers(expr, knittogether_overwrite = function(w) invokeRestart("muffleWarning"))
 }
 
 #' The arguments in `dots` that `fun` takes (internal)

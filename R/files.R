@@ -77,20 +77,24 @@ timestamped_path <- function(path, time = Sys.time(), format = "%Y%m%d_%H%M%S") 
 	candidate
 }
 
-#' Stop before writing over an existing file when overwriting is turned off (internal)
+#' Warn before writing over an existing file the user named as `output_file` (internal)
 #'
-#' @param path The file about to be written.
-#' @param overwrite Logical. If `TRUE` nothing is checked.
+#' Writing in place, the default, is expected every round and isn't warned about. An `output_file` that already
+#' exists is more likely a name reused by mistake, so it's written over with a warning rather than stopping.
+#'
+#' @param path The `output_file` given, or `NULL`.
+#' @param input The file being read, which may be written over in place without a warning.
 #' @keywords internal
 #' @noRd
-check_overwrite <- function(path, overwrite) {
-	if (!isTRUE(overwrite) && file.exists(path)) {
-		cli::cli_abort(
+.warn_overwrite <- function(path, input) {
+	if (!is.null(path) && file.exists(path) && !identical(normalizePath(path), normalizePath(input))) {
+		cli::cli_warn(
 			c(
-				"{.file {path}} already exists and overwrite = FALSE.",
-				"i" = "Use {.fn timestamped_path} for a new name, or set {.code overwrite = TRUE}."
+				"!" = "{.file {path}} already exists, so it was written over.",
+				"i" = "Use {.fn timestamped_path} for {.arg output_file} to keep earlier versions."
 			),
-			class = "knittogether_error"
+			class = "knittogether_overwrite",
+			call = rlang::caller_env()
 		)
 	}
 	invisible(path)

@@ -8,18 +8,36 @@ test_that(".pandoc_version_at() returns NULL for a missing binary", {
 	expect_null(.pandoc_version_at(file.path(tempdir(), "no-such-pandoc-binary")))
 })
 
-test_that(".resolve_pandoc() uses the default pandoc when it meets the minimum", {
-	local_mocked_bindings(pandoc_version = function(version) numeric_version("3.9"), .package = "pandoc")
-	# A stand-in pandoc on PATH, so the test doesn't depend on what the machine has installed
+test_that(".resolve_pandoc() runs the default pandoc, once its own version is checked", {
+	local_mocked_bindings(
+		pandoc_version = function(version) numeric_version("3.9"),
+		pandoc_bin = function(version) "default-pandoc",
+		.package = "pandoc"
+	)
+	local_mocked_bindings(.pandoc_version_at = function(bin) if (bin == "default-pandoc") numeric_version("3.9"))
+	r <- .resolve_pandoc("default")
+	expect_identical(r$ver, numeric_version("3.9"))
+	expect_identical(r$binary, "default-pandoc")
+})
+
+test_that(".resolve_pandoc() doesn't run an older pandoc on PATH in place of the default one", {
+	local_mocked_bindings(
+		pandoc_version = function(version) numeric_version("3.9"),
+		pandoc_bin = function(version) stop("not found"),
+		.package = "pandoc"
+	)
+	# A stand-in pandoc on PATH, reporting an old version
 	bin_dir <- withr::local_tempdir()
 	fake <- file.path(bin_dir, if (.Platform$OS.type == "windows") "pandoc.exe" else "pandoc")
 	file.create(fake)
 	Sys.chmod(fake, "755")
 	withr::local_path(bin_dir, action = "prefix")
+	local_mocked_bindings(
+		.pandoc_version_at = function(bin) numeric_version("2.19"),
+		.bundled_pandoc_bins = function() character()
+	)
 	r <- .resolve_pandoc("default")
-	expect_identical(r$ver, numeric_version("3.9"))
-	# The executable on PATH is the one that is run, not pandoc::pandoc_run()
-	expect_identical(normalizePath(r$binary), normalizePath(fake))
+	expect_null(r$binary)
 })
 
 test_that(".resolve_pandoc() uses pandoc::pandoc_run() for an explicit version", {

@@ -62,8 +62,6 @@ test_that("run_workflow() passes each argument to every step that takes it, and 
 		pandoc_args = "--wrap=none",
 		heading_offset = TRUE,
 		placeholder_prefix = "knit_",
-		draft_mode_prefix = "<<S>>",
-		draft_mode_suffix = "<<E>>",
 		output_file = path("c.md"),
 		code_content = list(total = 1),
 		draft_mode = FALSE,
@@ -71,8 +69,6 @@ test_that("run_workflow() passes each argument to every step that takes it, and 
 	)
 	shared <- list(
 		placeholder_prefix = "knit_",
-		draft_mode_prefix = "<<S>>",
-		draft_mode_suffix = "<<E>>",
 		output_file = path("c.md")
 	)
 	expect_identical(
@@ -93,22 +89,15 @@ test_that("run_workflow() passes each argument to every step that takes it, and 
 		sorted(c(list(markdown_file = path("c.md"), code_content = list(total = 1), draft_mode = FALSE), shared))
 	)
 
-	# output_file_ext isn't mistaken for output_file, and overwrite = FALSE is checked once up front, so each step
-	# may then update the file the step before it wrote
+	# output_file_ext isn't mistaken for output_file
 	calls <- list()
 	run_workflow(
 		input_file = path("d.docx"),
 		markdown_file = path("w.md"),
 		output_file_ext = "qmd",
-		overwrite = FALSE,
 		rounds_dir = NULL
 	)
-	expect_identical(
-		sorted(calls$replace),
-		sorted(list(markdown_file = path("w.md"), output_file_ext = "qmd", overwrite = TRUE))
-	)
-	expect_identical(calls$convert$overwrite, TRUE)
-	expect_identical(calls$clean$overwrite, TRUE)
+	expect_identical(sorted(calls$replace), sorted(list(markdown_file = path("w.md"), output_file_ext = "qmd")))
 })
 
 # Running the chain ----
@@ -131,8 +120,7 @@ test_that("run_workflow() uses the newest Word file in a folder", {
 		input_file = dir,
 		markdown_file = file.path(dir, "work.md"),
 		code_content = list(total = "42"),
-		draft_mode = FALSE,
-		marker_mode = "off"
+		draft_mode = FALSE
 	))
 	expect_identical(normalizePath(seen), normalizePath(newest))
 })
@@ -156,8 +144,7 @@ test_that("run_workflow() base_name limits which folder file is used", {
 		base_name = "report",
 		markdown_file = file.path(dir, "work.md"),
 		code_content = list(total = "42"),
-		draft_mode = FALSE,
-		marker_mode = "off"
+		draft_mode = FALSE
 	))
 	expect_identical(normalizePath(seen), normalizePath(chosen))
 })
@@ -173,8 +160,7 @@ test_that("run_workflow() fills the file clean_markdown wrote when output_file i
 		markdown_file = raw,
 		output_file = cleaned,
 		code_content = list(total = "42"),
-		draft_mode = FALSE,
-		marker_mode = "off"
+		draft_mode = FALSE
 	))
 	# The replacement works on the cleaned text: the styled marker is gone
 	expect_identical(out, "Total: 42")
@@ -192,8 +178,7 @@ test_that("run_workflow() overwrites the markdown in place when no output_file i
 		input_file = file.path(dir, "draft.docx"),
 		markdown_file = raw,
 		code_content = list(total = "42"),
-		draft_mode = FALSE,
-		marker_mode = "off"
+		draft_mode = FALSE
 	))
 	expect_identical(out, "Total: 42")
 	expect_identical(readLines(raw), "Total: 42")
@@ -203,7 +188,7 @@ test_that("run_workflow() clears the last round's draft blocks unless clear_draf
 	dir <- withr::local_tempdir()
 	local_mocked_bindings(
 		convert_markdown = function(input_file, markdown_file = "markdown_output.md", media_base_dir = ".", ...) {
-			writeLines(c("Total: DRAFT_CONTENT_START placeholder_total 41 DRAFT_CONTENT_END"), markdown_file)
+			writeLines(c("Total: placeholder_start_total 41 placeholder_end_total"), markdown_file)
 			invisible(markdown_file)
 		},
 		.package = "knittogether"
@@ -214,7 +199,6 @@ test_that("run_workflow() clears the last round's draft blocks unless clear_draf
 			markdown_file = file.path(dir, "work.md"),
 			code_content = list(total = "42"),
 			draft_mode = FALSE,
-			marker_mode = "off",
 			rounds_dir = NULL,
 			...
 		)
@@ -225,27 +209,25 @@ test_that("run_workflow() clears the last round's draft blocks unless clear_draf
 	expect_identical(run(clear_draft = FALSE), "Total: 42")
 })
 
-test_that("run_workflow(overwrite = FALSE) runs when its files don't exist yet, and stops when they do", {
+test_that("run_workflow() rerun with an output_file doesn't warn about writing over it", {
 	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	withr::local_dir(tmp)
 	writeLines("Total placeholder_total", "in.md")
 	run_pandoc(c("in.md", "-o", "draft.docx"))
 	map <- placeholder_map(scalars = list(total = 1))
+	run <- function() {
+		suppressMessages(run_workflow(
+			input_file = "draft.docx",
+			markdown_file = "out.md",
+			output_file = "filled.md",
+			code_content = map
+		))
+	}
 
-	out <- suppressMessages(run_workflow(
-		input_file = "draft.docx",
-		markdown_file = "out.md",
-		overwrite = FALSE,
-		code_content = map
-	))
-	expect_match(paste(out, collapse = " "), "DRAFT_CONTENT_START", fixed = TRUE)
-
-	expect_error(
-		run_workflow(input_file = "draft.docx", markdown_file = "out.md", overwrite = FALSE, code_content = map),
-		"already exists",
-		class = "knittogether_error"
-	)
+	expect_no_warning(run())
+	expect_no_warning(out <- run())
+	expect_match(paste(out, collapse = " "), "placeholder_start_total", fixed = TRUE)
 })
 
 # Round folders ----
@@ -280,7 +262,6 @@ run_mocked <- function(
 			markdown_file = file.path(dir, "work.md"),
 			code_content = list(total = "42"),
 			draft_mode = FALSE,
-			marker_mode = "off",
 			...
 		)
 	}
@@ -321,18 +302,10 @@ test_that("run_workflow(output_file_ext = \"qmd\") keeps the filled .qmd and rep
 	res <- run_mocked(dir, output_file_ext = "qmd")
 	expect_identical(readLines(file.path(dir, "work.qmd")), "Total: 42")
 	expect_identical(readLines(file.path(res$round, "04_filled.qmd")), "Total: 42")
-	# run_mocked() fills with no markers, so the report found the filled file and says there's nothing in it to check.
+	# run_mocked() fills with no draft blocks, so the report found the filled file and says there's nothing in it to check.
 	# With no filled file, the stage would be "not_run" with no note.
 	report <- utils::read.csv(file.path(res$round, "report.csv"))
-	expect_match(report$notes[report$stage == "filled"], "filled: no markers to check", fixed = TRUE)
-
-	# overwrite = FALSE checks the .qmd it will write, not a file called "qmd"
-	unlink(file.path(dir, "work.md"))
-	expect_error(
-		run_mocked(dir, output_file_ext = "qmd", overwrite = FALSE, rounds_dir = NULL),
-		"work.qmd",
-		class = "knittogether_error"
-	)
+	expect_match(report$notes[report$stage == "filled"], "filled: no draft blocks to check", fixed = TRUE)
 })
 
 test_that("run_workflow(rounds_dir = NULL) keeps no copies", {
@@ -351,15 +324,8 @@ test_that("run_workflow() uses rounds_dir and round_name when given", {
 	expect_true(file.exists(file.path(elsewhere, "first", "04_filled.md")))
 })
 
-test_that("run_workflow() stops before writing into a named round folder that has files, with overwrite = FALSE", {
+test_that("run_workflow() checks round_name and rounds_dir", {
 	dir <- withr::local_tempdir()
-	run_mocked(dir, round_name = "first")
-	unlink(file.path(dir, "work.md"))
-	expect_error(
-		run_mocked(dir, round_name = "first", overwrite = FALSE),
-		"already has files",
-		class = "knittogether_error"
-	)
 	expect_error(run_mocked(dir, round_name = "a/b"), "without slashes", class = "knittogether_error")
 	expect_error(run_mocked(dir, rounds_dir = c("a", "b")), "single folder path", class = "knittogether_error")
 })
@@ -473,6 +439,28 @@ test_that(".previous_round() finds the latest earlier round for the same documen
 	expect_identical(prev("named"), "other_20261217_120000")
 })
 
+test_that("a conversion that fails leaves the round folder's earlier copies as they were", {
+	dir <- withr::local_tempdir()
+	run_mocked(dir, round_name = "first")
+	round <- file.path(dir, "_rounds", "first")
+	before <- sort(list.files(round))
+	local_mocked_bindings(
+		convert_markdown = function(input_file, markdown_file = "markdown_output.md", media_base_dir = ".", ...) {
+			stop("Pandoc failed")
+		}
+	)
+	expect_error(
+		suppressMessages(run_workflow(
+			input_file = file.path(dir, "draft.docx"),
+			markdown_file = file.path(dir, "work.md"),
+			code_content = list(total = "42"),
+			round_name = "first"
+		)),
+		"Pandoc failed"
+	)
+	expect_identical(sort(list.files(round)), before)
+})
+
 test_that("a named round folder is refreshed, with a warning only if it held a different returned file", {
 	dir <- withr::local_tempdir()
 	run_mocked(dir, round_name = "first")
@@ -500,17 +488,6 @@ test_that("a named round folder is refreshed, with a warning only if it held a d
 	expect_true(file.exists(file.path(mine, "01_returned.docx")))
 })
 
-test_that("with overwrite = FALSE, a round for the same returned file isn't refreshed", {
-	dir <- withr::local_tempdir()
-	run_mocked(dir)
-	unlink(file.path(dir, "work.md"))
-	expect_error(
-		run_mocked(dir, overwrite = FALSE),
-		"already the round for this returned file",
-		class = "knittogether_error"
-	)
-})
-
 test_that(".previous_round() orders named rounds by when their returned file was copied in", {
 	dir <- withr::local_tempdir()
 	round_at <- function(name, when) {
@@ -531,6 +508,8 @@ test_that(".previous_round() orders named rounds by when their returned file was
 	expect_identical(prev("second"), "first")
 	expect_identical(prev("third"), "work_20261217_113000")
 	expect_null(prev("first"))
+	# A timed round follows a named round that started before it, too
+	expect_identical(prev("work_20261217_113000"), "second")
 })
 
 test_that("a run of named rounds compares each with the one before", {

@@ -1,8 +1,7 @@
 # validation_report(): reading the stages of a round, and writing the CSV and HTML. The status rules are tested in
 # test-status.R. Only one test here writes the HTML report, because it takes about a second.
 
-marker <- function(id) sprintf("[placeholder_%s]{custom-style=\"PlaceholderMarker\"}", id)
-block <- function(id, output) paste("DRAFT_CONTENT_START", marker(id), output, "DRAFT_CONTENT_END")
+block <- function(id, output) paste0("placeholder_start_", id, " ", output, " placeholder_end_", id)
 doc <- function(middle) c("# Results", "", paste("The total was", middle, "people this year."))
 
 # A round folder with the converted, cleaned and filled stages, and optionally the rendered Markdown
@@ -18,6 +17,14 @@ make_round <- function(parent, name, returned = doc(block("total", "42")), rende
 	round
 }
 content <- placeholder_map(scalars = list(total = 42))
+
+test_that("the summary counts placeholders, and their uses when one is used more than once", {
+	dir <- withr::local_tempdir()
+	filled <- file.path(dir, "filled.md")
+	writeLines(c(block("total", "1"), "", block("total", "1"), "", block("mean", "2")), filled)
+	code <- placeholder_map(scalars = list(total = 1, mean = 2))
+	expect_message(validation_report(code, filled = filled, output_dir = NULL), "2 placeholders (3 uses) checked", fixed = TRUE)
+})
 
 test_that("the CSV has one row per placeholder and stage, with the expected columns", {
 	dir <- withr::local_tempdir()
@@ -53,20 +60,15 @@ test_that("the CSV has one row per placeholder and stage, with the expected colu
 	expect_identical(report$placeholder, "total")
 })
 
-test_that("the summary counts broken draft blocks apart from placeholders", {
+test_that("a broken draft block is counted under the placeholder its fence names", {
 	dir <- withr::local_tempdir()
-	returned <- c(
-		doc(block("total", "42")),
-		"",
-		"DRAFT_CONTENT_START",
-		"A block whose marker was deleted",
-		"DRAFT_CONTENT_END"
-	)
+	returned <- c(doc(block("total", "42")), "", "A block whose start fence was deleted placeholder_end_other")
 	round <- make_round(dir, "report_20261217_100000", returned = returned)
 	expect_message(
-		validation_report(content, round_dir = round, html_file = NULL),
-		"1 placeholder and 1 broken draft block checked: 1 with problems"
+		report <- validation_report(content, round_dir = round, html_file = NULL),
+		"2 placeholders checked: 1 with problems"
 	)
+	expect_match(report$notes[report$id == "other"], "broken draft block: end-without-start", fixed = TRUE)
 })
 
 test_that("each run is added to the CSV, so it keeps a history", {

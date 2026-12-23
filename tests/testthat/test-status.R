@@ -1,7 +1,6 @@
 # The status rules of the validation report, tested on hand-written stages: no files, no Pandoc.
 
-marker <- function(id) sprintf("[placeholder_%s]{custom-style=\"PlaceholderMarker\"}", id)
-block <- function(id, output) paste("DRAFT_CONTENT_START", marker(id), output, "DRAFT_CONTENT_END")
+block <- function(id, output) paste0("placeholder_start_", id, " ", output, " placeholder_end_", id)
 stage <- function(...) .parse_stage(c(...))
 
 # A document with a sentence either side of one placeholder, as each stage of a round has it
@@ -43,18 +42,32 @@ test_that("a placeholder that went through every stage as expected is ok everywh
 test_that("each scenario gets the status and note it should", {
 	cases <- list(
 		list(
-			name = "marker deleted",
-			args = list(returned = stage(doc("DRAFT_CONTENT_START 42 DRAFT_CONTENT_END"))),
+			name = "both fences deleted",
+			args = list(returned = stage(doc("42"))),
 			stage = "returned",
 			status = "problem",
 			note = "missing: it was between"
 		),
 		list(
-			name = "END deleted",
-			args = list(returned = stage(doc(paste("DRAFT_CONTENT_START", marker("total"), "42")))),
+			name = "end fence deleted",
+			args = list(returned = stage(doc("placeholder_start_total 42"))),
 			stage = "returned",
 			status = "problem",
 			note = "broken draft block: start-without-end"
+		),
+		list(
+			name = "start fence deleted",
+			args = list(returned = stage(doc("42 placeholder_end_total"))),
+			stage = "returned",
+			status = "problem",
+			note = "broken draft block: end-without-start"
+		),
+		list(
+			name = "end fence retyped",
+			args = list(returned = stage(doc("placeholder_start_total 42 placeholder_end_totl"))),
+			stage = "returned",
+			status = "problem",
+			note = "broken draft block: mismatched-end"
 		),
 		list(
 			name = "moved",
@@ -77,13 +90,6 @@ test_that("each scenario gets the status and note it should", {
 			stage = "returned",
 			status = "warn",
 			note = "a tracked change deletes it"
-		),
-		list(
-			name = "marker not first in its block",
-			args = list(returned = stage(doc(paste("DRAFT_CONTENT_START 42", marker("total"), "DRAFT_CONTENT_END")))),
-			stage = "returned",
-			status = "warn",
-			note = "the marker isn't at the start of its block"
 		),
 		list(
 			name = "output replaced in Word",
@@ -115,17 +121,17 @@ test_that("each scenario gets the status and note it should", {
 		),
 		list(
 			name = "broken block after filling",
-			args = list(filled = stage(doc(paste("DRAFT_CONTENT_START", marker("total"), "`r n`")))),
+			args = list(filled = stage(doc("placeholder_start_total `r n`"))),
 			stage = "filled",
 			status = "problem",
 			note = "broken draft block: start-without-end"
 		),
 		list(
-			name = "no marker after filling",
+			name = "not found after filling",
 			args = list(filled = stage(c(doc("nothing"), "", block("other", "1")))),
 			stage = "filled",
 			status = "warn",
-			note = "no marker after filling"
+			note = "not found after filling"
 		),
 		list(
 			name = "empty output",
@@ -163,13 +169,10 @@ test_that("each scenario gets the status and note it should", {
 	}
 })
 
-test_that("a deleted marker also shows its orphan block", {
-	report <- build(returned = stage(doc("DRAFT_CONTENT_START 42 DRAFT_CONTENT_END")))
-	orphan <- report[is.na(report$id), ]
-	expect_identical(nrow(orphan), 1L)
-	expect_match(orphan$placeholder, "draft block with no placeholder", fixed = TRUE)
-	expect_identical(orphan$returned_status, "problem")
-	expect_identical(orphan$value, "42")
+test_that("every row of the report names a placeholder, even for a stray end fence", {
+	report <- build(returned = stage(doc("42 placeholder_end_total")))
+	expect_false(anyNA(report$id))
+	expect_identical(report$id, "total")
 })
 
 test_that("a copied block is reported as an extra copy", {
@@ -276,8 +279,8 @@ test_that("outputs aren't compared with a previous round that has only filled Ma
 	expect_identical(report$rendered_status, "ok")
 })
 
-test_that("a filled stage with no markers at all can't be checked", {
+test_that("a filled stage with no draft blocks at all (draft_mode = FALSE) can't be checked", {
 	report <- build(filled = stage(doc("42")))
 	expect_identical(report$filled_status, "not_run")
-	expect_match(report$notes, "no markers to check", fixed = TRUE)
+	expect_match(report$notes, "no draft blocks to check", fixed = TRUE)
 })

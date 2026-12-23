@@ -88,15 +88,13 @@ test_that(".parse_stage() fingerprints images in blocks, using base_dir", {
 	dir.create(file.path(dir, "media"))
 	file.copy(fixture("plot_a.png"), file.path(dir, "media", "image1.png"))
 	lines <- c(
-		"DRAFT_CONTENT_START",
-		"[placeholder_plot]{custom-style=\"PlaceholderMarker\"}",
+		"placeholder_start_plot",
 		"![A plot](media/image1.png)",
-		"DRAFT_CONTENT_END",
+		"placeholder_end_plot",
 		"",
-		"DRAFT_CONTENT_START",
-		"[placeholder_n]{custom-style=\"PlaceholderMarker\"}",
+		"placeholder_start_n",
 		"32",
-		"DRAFT_CONTENT_END",
+		"placeholder_end_n",
 		"",
 		"A bare placeholder_x."
 	)

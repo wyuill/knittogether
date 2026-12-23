@@ -30,3 +30,18 @@ run_pandoc <- function(args) {
 	}
 	invisible(status)
 }
+
+# Write a Word or PowerPoint file from Markdown, standing in for the writer's document. `md` is Markdown text (a
+# character vector of lines) or the path to a .md file; the format comes from the extension of `target`.
+md_to_office <- function(md, target, args = character()) {
+	if (length(md) != 1L || !file.exists(md)) {
+		file <- tempfile(fileext = ".md")
+		writeLines(md, file)
+		md <- file
+	}
+	run_pandoc(c(shQuote(md), "-f", "markdown", args, "-o", shQuote(target)))
+	invisible(target)
+}
+
+# Pandoc called the way pandoc::pandoc_run() is, for create_base_files()
+pandoc_run_test <- function(args) run_pandoc(shQuote(args))

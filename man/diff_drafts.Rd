@@ -9,8 +9,6 @@ diff_drafts(
   new,
   ignore_draft = TRUE,
   placeholder_prefix = "placeholder_",
-  draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END",
   ...
 )
 }
@@ -20,12 +18,10 @@ diff_drafts(
 \item{ignore_draft}{Logical. If \code{TRUE} (the default), replace each draft block with its placeholder in both files before comparing.}
 
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
-the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
-accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
-for it. Defaults to \code{"placeholder_"}.}
-
-\item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
-Avoid \verb{--}, which Word turns into a dash.}
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
 
 \item{...}{Passed to \code{\link[diffobj:diffChr]{diffobj::diffChr()}}, for example \code{mode = "unified"} or \code{format = "html"}.}
 }
@@ -41,8 +37,8 @@ in both files first, so the R output itself doesn't show up as a change.
 A typical use is to compare the filled Markdown you sent to Word with the converted Markdown of the version that
 came back.
 
-A draft block that is broken, for example missing its end marker, can't be reduced, so you'll get a warning naming
-its line, as \code{\link[=check_markers]{check_markers()}} would.
+A draft block that is broken, for example missing its end fence, can't be reduced, so you'll get a warning naming
+its line, as \code{\link[=check_drafts]{check_drafts()}} would.
 
 Pandoc wraps long lines, so an edit near the start of a paragraph can shift every line after it. Convert with
 \code{convert_markdown(pandoc_args = "--wrap=none")} to keep each paragraph on one line and get a cleaner diff.
@@ -57,7 +53,7 @@ diff_drafts("draft_sent.md", "draft_returned.md")
 \seealso{
 Other checking:
 \code{\link[=accessibility_scan]{accessibility_scan()}},
-\code{\link[=check_markers]{check_markers()}},
+\code{\link[=check_drafts]{check_drafts()}},
 \code{\link[=validation_report]{validation_report()}}
 }
 \concept{checking}

@@ -18,13 +18,13 @@ knitr::opts_chunk$set(
 
 This article follows one report from the first Word draft to the finished output. It explains each step, then shows how to go back and forth with a colleague who edits in Word.
 
-## Four terms
+## Three terms
 
 **Placeholder.** Plain text in the Word document that marks where R output should go, such as `placeholder_plot`. It has two parts: a prefix that every placeholder shares (`placeholder_`) and an ID that says which piece of content goes there (`plot`). The prefix is up to you. Set it with `placeholder_prefix`, and it's used exactly as you give it, so `"xyz_"` gives `xyz_plot`. Pick one that won't turn up by accident in normal writing, and use the same one throughout. The same placeholder can appear more than once if you need the same output in several places.
 
-**Marker.** When knittogether fills a placeholder, it leaves a small styled tag with the placeholder's name next to the output. That's how it finds the output again next time. You control markers with `marker_mode`.
+**Draft block.** While the report is still a draft, each piece of R output sits between two fences that name its placeholder: `placeholder_start_plot` before it and `placeholder_end_plot` after it. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around the fences. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
 
-**Draft block.** While the report is still a draft, each piece of R output is wrapped between `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END`. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around these markers. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
+A writer can also type a placeholder as an empty pair of fences, `placeholder_start_plot placeholder_end_plot`, and it's filled just like `placeholder_plot`. Because of this, IDs can't start with `start_` or `end_`.
 
 **Round.** One trip of the document to the writer and back: the file they return, and everything you make from it. If you run the steps again on the same returned file, for example after fixing your code, that's still the same round.
 
@@ -48,7 +48,7 @@ convert_markdown(
 )
 ```
 
-PowerPoint files works in much the same way. See `vignette("powerpoint")` for the differences.
+PowerPoint files work in much the same way. See `vignette("powerpoint")` for the differences.
 
 ### 2. Clean
 
@@ -107,10 +107,10 @@ total <- define_content(placeholder_id = "total", output_mode = "inline", conten
 
 A **chunk** placeholder must be on a line of its own, with nothing else on that line. knitr only runs a chunk that starts on a line of its own, so a chunk placeholder inside a sentence, heading or table cell would leave raw code in the report. `replace_placeholders()` warns when this happens and names the line. Moving the chunk automatically would split the writer's sentence, or break the heading or table, so fix it in the Word document instead: ask the writer to put chunk placeholders in their own paragraph.
 
-`check_markers()` finds these before you fill anything, if you give it your content:
+`check_drafts()` finds these before you fill anything, if you give it your content:
 
 ```{r}
-check_markers("draft.md", code_content = content)
+check_drafts("draft.md", code_content = content)
 ```
 
 `description` is optional but worth adding. It goes into the validation report (see step 4), which makes it much easier to check the right output has landed in the right place.
@@ -121,7 +121,7 @@ For a plain value, you also have the option to skip `define_content()` and pass 
 content <- placeholder_map(specs = list(plot), scalars = list(total = 32))
 ```
 
-For longer pieces of analysis, put the code in a separate Quarto file and [include it](https://quarto.org/docs/authoring/includes.html), for example `content = "{{{< include child_plot.qmd >}}}"`. A few things help this go smoothly:
+For longer pieces of analysis, put the code in a separate Quarto file and [include it](https://quarto.org/docs/authoring/includes.html) with `output_mode = "asis"`, for example `content = "{{{< include child_plot.qmd >}}}"`. Or let knittogether write the file for you with `chunk_options = list(as_child = TRUE)`. A few things help this go smoothly:
 
 - Keep the main `.qmd`, the child files and the Markdown in the same folder, so relative paths work when you render.
 - Leave the YAML header out of child files, so settings such as `format` don't clash with the main document.
@@ -172,13 +172,13 @@ project:
 
 ## Going back and forth with Word
 
-By default, `replace_placeholders()` runs with `draft_mode = TRUE` and `marker_mode = "hidden"`. This is what makes the round trip work: each piece of output (say a plot) sits in a draft block with a marker naming its placeholder.
+By default, `replace_placeholders()` runs with `draft_mode = TRUE`. This is what makes the round trip work: each piece of output (say a plot) sits in a draft block whose fences name its placeholder.
 
 When your colleague has edited the Word draft and sent it back:
 
 1. **Convert the new version.** If they save new copies into a folder, `latest_word_file("drafts")` finds the most recent one. Tracked changes are accepted by default. To review them first, see [Tracked changes and comments](#tracked-changes-and-comments) below.
 
-2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder (for example removing the plot). Use the same `placeholder_prefix` you filled the draft with. If you don't, the placeholders won't be recognised and the draft content is removed with nothing to refill it. If the writer has broken a block, for example by deleting a `DRAFT_CONTENT_END` line or the hidden marker, `clean_markdown()` stops and names it, and writes nothing. See [If markers go missing](#if-markers-go-missing).
+2. **Clean it with `clear_draft = TRUE`.** This turns each draft block back into its placeholder (for example removing the plot). Use the same `placeholder_prefix` you filled the draft with. If you don't, the fences won't be recognised and the draft content is left in place. If the writer has broken a block, for example by deleting a `placeholder_end_plot` fence, `clean_markdown()` stops and names it, and writes nothing. See [If fences go missing](#if-fences-go-missing).
 
    ```{r}
    clean_markdown(
@@ -192,11 +192,9 @@ When your colleague has edited the Word draft and sent it back:
 
 `run_workflow()` does all three steps, keeps a copy of each, and checks every placeholder at the end. See [Running every step at once](#running-every-step-at-once).
 
-Ask your colleague to leave the `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. `vignette("office-styling")` shows how, and the package includes an example document already set up with this.
+Ask your colleague to leave the fences alone. Everything around and between them is theirs to edit, but what's between them is replaced next round. `vignette("office-styling")` has ways to make the fences stand out, or protect them, in Word.
 
-```{r}
-system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
-```
+Drafts filled by knittogether 0.1, with `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` lines and a marker inside, are converted as they're read, and the next fill writes the new fences. An old block whose marker was deleted can't be converted, so `clean_markdown()` stops and names its line for you to fix by hand.
 
 ### Seeing what the writer changed
 
@@ -229,47 +227,47 @@ clean_markdown("draft.md", criticmarkup = "accept")
 
 Use `track_changes = "reject"` to undo every change instead. This approach, and the Lua filter that writes the CriticMarkup, come from the [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
 
-### If markers go missing
+### If fences go missing
 
-Each draft block needs three things to be refreshed: the `DRAFT_CONTENT_START` line, the `DRAFT_CONTENT_END` line and the placeholder marker inside. Writers can delete these by accident, especially if the marker is hidden. Selecting a sentence and typing over it can take an invisible marker with it.
+Each draft block needs both of its fences to be refreshed: `placeholder_start_plot` and `placeholder_end_plot`. Writers can delete or retype one by accident. Selecting a sentence and typing over it can take a fence with it.
 
-`clean_markdown(clear_draft = TRUE)` checks every block before clearing any. If one is broken it stops, writes nothing, and names each problem and the line it's on. `check_markers()` gives the same list as a data frame, without cleaning:
+`clean_markdown(clear_draft = TRUE)` checks every block before clearing any. If one is broken it stops, writes nothing, and names each problem and the line it's on. `check_drafts()` gives the same list as a data frame, without cleaning:
 
 ```{r}
-check_markers("draft.md")
+check_drafts("draft.md")
 ```
 
 | Problem | What to fix | With `clean_markdown(on_problem = "warn")` |
 |---|---|---|
-| `start-without-end` | Add the missing `DRAFT_CONTENT_END` after the output | Stops at this block and leaves the rest of the file unchanged |
-| `end-without-start` | Delete it, or add the missing `DRAFT_CONTENT_START` | Leaves the stray line in the text |
-| `nested-start` | Add the `DRAFT_CONTENT_END` that belongs to the first block | Treats both blocks as one and keeps only the first placeholder |
-| `no-placeholder` | Replace the block with its placeholder, for example `placeholder_plot` | Removes the block with nothing to fill it again |
-| `chunk-not-alone` (only with `check_markers(code_content =)`) | Put the placeholder in a paragraph of its own | Not checked: the chunk is filled but won't run |
+| `start-without-end` | Add the missing end fence after the output | Leaves this block, and everything after it, unchanged |
+| `end-without-start` | Delete it, or add the missing start fence | Leaves the stray fence in the text |
+| `nested-start` | Add the end fence that belongs to the first block | Leaves the block unchanged |
+| `mismatched-end` | Correct the end fence so it names the same placeholder as the start, for example `placeholder_end_plot` | Leaves the block unchanged |
+| `old-format` | A block from knittogether 0.1 with no placeholder to convert it with: replace its `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` with fences, or delete a stray `DRAFT_CONTENT_END` | Leaves it unchanged |
+| `chunk-not-alone` (only with `check_drafts(code_content =)`) | Put the placeholder in a paragraph of its own | Not checked: the chunk is filled but won't run |
 
 You can make the fix in the Markdown, or in Word before converting again. `on_problem = "warn"` clears what it can anyway, which is only safe once you've seen what will be lost.
 
 `validation_report()` goes further: it compares the writer's file with what you sent, so it also finds placeholders that are missing altogether, moved or copied. See [Checking every placeholder](#checking-every-placeholder).
 
-How much you protect the markers in the first place depends on who you're working with. `vignette("office-styling")` compares the options, from a visible marker style to locking each output in Word.
+How much you protect the fences in the first place depends on who you're working with. `vignette("office-styling")` compares the options, from a style that makes them stand out to locking each output in Word.
 
 ## The final version
 
-When everything is finalised, fill the placeholders one last time with draft mode and markers turned off:
+When everything is finalised, fill the placeholders one last time with draft mode turned off:
 
 ```{r}
 replace_placeholders(
   markdown_file = "draft.md",
   placeholder_prefix = "placeholder_",
   code_content = content,
-  draft_mode = FALSE,
-  marker_mode = "off"
+  draft_mode = FALSE
 )
 ```
 
-You can run this straight on the latest draft: any draft blocks are removed first. The result has no placeholder names or markers left in it.
+You can run this straight on the latest draft: any draft blocks are removed first. The result has no placeholder names or fences left in it.
 
-Only do this at the end. With `marker_mode = "off"` there's nothing left to show where the output came from, so a document rendered this way can't be brought back in and refreshed.
+Only do this at the end. With `draft_mode = FALSE` there's nothing left to show where the output came from, so a document rendered this way can't be brought back in and refreshed.
 
 ## Keeping earlier versions
 
@@ -284,7 +282,7 @@ replace_placeholders(
 )
 ```
 
-Set `overwrite = FALSE` if you'd rather get an error than overwrite an existing file.
+If you name an `output_file` that already exists, it's written over with a warning.
 
 ## Running every step at once
 

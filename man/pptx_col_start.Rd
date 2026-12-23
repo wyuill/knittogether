@@ -17,7 +17,8 @@ pptx_col_end()
 \code{pptx_col_break()} the second. Defaults to 50.}
 }
 \value{
-In PowerPoint output, the Markdown that starts, divides or ends the columns. Otherwise \code{NULL}.
+In PowerPoint output, the Markdown that starts, divides or ends the columns, marked to be written into the
+document as it is, so a chunk can return it without \code{output: asis}. Otherwise \code{NULL}.
 }
 \description{
 Put \code{pptx_col_start()} before the first column's content, \code{pptx_col_break()} between the columns and

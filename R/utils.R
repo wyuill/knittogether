@@ -1,30 +1,3 @@
-#' CSS that hides placeholder markers in HTML
-#'
-#' @description
-#' Returns a CSS rule that hides markers written with the `PlaceholderMarker` style by [replace_placeholders()]
-#' (`marker_mode = "hidden"`). Add it to an HTML document's styles. In Word, give the `PlaceholderMarker` character
-#' style the Hidden font setting instead (see `vignette("office-styling")`).
-#'
-#' @param style The marker style or styles to hide. Defaults to `"PlaceholderMarker"`, the default
-#'   `placeholder_style_hidden` in [replace_placeholders()]. If you set your own style name there, pass it here too.
-#'
-#' @return A CSS rule, as a string.
-#' @examples
-#' hide_markers_css()
-#' hide_markers_css(c("PlaceholderMarker", "MyMarkerStyle"))
-#' @family output format
-#' @export
-hide_markers_css <- function(style = "PlaceholderMarker") {
-	if (!is.character(style) || !length(style) || any(!nzchar(style)) || any(grepl("[\"\\\\]", style))) {
-		cli::cli_abort(
-			"{.arg style} must be one or more style names, without quotes or backslashes.",
-			class = "knittogether_error"
-		)
-	}
-	selectors <- sprintf('span[data-custom-style="%s"]', style)
-	paste0(paste(selectors, collapse = ", "), " { display: none !important; }")
-}
-
 #' @rdname is_html
 #' @export
 is_pptx <- function() {
@@ -136,7 +109,7 @@ output_type <- function() {
 
 #' Character position where each line starts, in the lines joined by `\n` (internal)
 #'
-#' Markers and placeholders are found by searching the whole text, because a draft block can span lines. Pair this
+#' Placeholders and draft fences are found by searching the whole text, because a draft block can span lines. Pair this
 #' with `findInterval(pos, starts)` to turn a match position back into the line number people see in their editor.
 #'
 #' @keywords internal
@@ -147,13 +120,13 @@ output_type <- function() {
 
 #' Make text safe to search for with a regular expression (internal)
 #'
-#' Prefixes and draft markers are the user's own text, so a prefix such as `"ph."` must match a dot, not any
+#' Prefixes are the user's own text, so a prefix such as `"ph."` must match a dot, not any
 #' character.
 #'
 #' @keywords internal
 #' @noRd
 .regex_escape <- function(x) {
-	gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", x)
+	gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", x, perl = TRUE)
 }
 
 #' Regular expression that finds a placeholder as a whole word (internal)

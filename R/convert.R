@@ -33,9 +33,6 @@
 #'   [redoc](https://github.com/tribalxg/redoc) package by Noam Ross.
 #' @param verbose
 #'   Logical. If `TRUE`, print the Pandoc command and where images were saved. Defaults to `FALSE`.
-#' @param overwrite
-#'   Logical. If `FALSE`, stop rather than write over an existing `markdown_file`. Defaults to `TRUE`. Use
-#'   [timestamped_path()] to keep earlier versions.
 #'
 #' @return
 #'   Invisibly, a list with `markdown_file` (the path to the Markdown) and `media_dir` (the path to the `media/`
@@ -59,14 +56,12 @@ convert_markdown <- function(
 	pandoc_args = NULL,
 	pandoc_version = "default",
 	track_changes = c("accept", "reject", "all"),
-	verbose = FALSE,
-	overwrite = TRUE
+	verbose = FALSE
 ) {
 	track_changes <- match.arg(track_changes)
 
 	# Check inputs and dependencies
 	.check_file(input_file)
-	check_overwrite(markdown_file, overwrite)
 
 	ext <- tolower(tools::file_ext(input_file))
 	if (!ext %in% c("docx", "pptx")) {

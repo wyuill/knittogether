@@ -10,8 +10,7 @@ split_markdown(
   split_pattern = "^# ",
   qmd = c("none", "separate", "embed"),
   landing = c("first", "none"),
-  setup = NULL,
-  overwrite = TRUE
+  setup = NULL
 )
 }
 \arguments{
@@ -46,10 +45,6 @@ YAML. For options every page needs, such as \code{bibliography}, use a \verb{_me
 \item{setup}{Optional path to a file that loads packages and data for every page: an \code{.R} script, which each page runs with
 \code{source()} in a hidden chunk, or a \code{.qmd} or \code{.md} file, which each page includes. Needs \code{qmd} to be
 \code{"separate"} or \code{"embed"}.}
-
-\item{overwrite}{Logical. If \code{FALSE}, stop before writing anything if one of the files would write over an existing file.
-Defaults to \code{TRUE}. Either way, the files written for a page that this run no longer makes are removed, as
-described above: they were made by \code{split_markdown()}, and leaving them would keep the old page in the site.}
 }
 \value{
 A character vector of paths to the page files, landing page first. With \code{landing = "none"}, if there was
@@ -87,9 +82,11 @@ When Quarto renders the site, each page runs in its own R session. So filled cod
 on every page. Give \code{setup} a file that does this, and it's added to the top of each page.
 
 When \code{output_dir} is one folder, or \code{NULL} for the working directory, \code{split_markdown()} lists the page folders it
-made in a file called \code{.knittogether-split} inside it. If a later run no longer makes one of them, because a
-heading was renamed or removed, the files \code{split_markdown()} wrote there are deleted. Otherwise the old page would
-stay in the site's navigation. Any other files in that folder are left alone, with a warning.
+made in a file inside it named after the source file, such as \code{.knittogether-split-report.md}. If a later run of
+the same file no longer makes one of them, because a heading was renamed or removed, the files \code{split_markdown()}
+wrote there are deleted. Otherwise the old page would stay in the site's navigation. Any other files in that folder
+are left alone, with a warning. Each source file has its own list, so two reports split into the same folder don't
+remove each other's pages.
 }
 \examples{
 \dontrun{

@@ -11,8 +11,7 @@ convert_markdown(
   pandoc_args = NULL,
   pandoc_version = "default",
   track_changes = c("accept", "reject", "all"),
-  verbose = FALSE,
-  overwrite = TRUE
+  verbose = FALSE
 )
 }
 \arguments{
@@ -46,9 +45,6 @@ This approach, and the Lua filter that writes the CriticMarkup, are adapted from
 \href{https://github.com/tribalxg/redoc}{redoc} package by Noam Ross.}
 
 \item{verbose}{Logical. If \code{TRUE}, print the Pandoc command and where images were saved. Defaults to \code{FALSE}.}
-
-\item{overwrite}{Logical. If \code{FALSE}, stop rather than write over an existing \code{markdown_file}. Defaults to \code{TRUE}. Use
-\code{\link[=timestamped_path]{timestamped_path()}} to keep earlier versions.}
 }
 \value{
 Invisibly, a list with \code{markdown_file} (the path to the Markdown) and \code{media_dir} (the path to the \verb{media/}

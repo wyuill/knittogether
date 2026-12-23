@@ -1,16 +1,70 @@
 # Helpers
-test_that("a cleared draft block keeps its first placeholder, with any prefix", {
-	clear <- function(inner, prefix = "placeholder_") {
-		paste(.clear_draft_stream(paste("START", inner, "END"), "START", "END", prefix), collapse = "\n")
-	}
-	expect_identical(clear("x placeholder_a y placeholder_b"), "placeholder_a")
-	expect_identical(clear("no placeholder here"), "")
-	expect_identical(clear("(placeholder_test)."), "placeholder_test")
-	expect_identical(clear("placeholder_x_y_123_z"), "placeholder_x_y_123_z")
-	expect_identical(clear("knit_plot", "knit_"), "knit_plot")
-	expect_identical(clear("placeholder_plot", "knit_"), "")
+test_that("a cleared draft block becomes the placeholder its fences name, with any prefix", {
+	clear <- function(text, prefix = "placeholder_") paste(.clear_draft_stream(text, prefix), collapse = "\n")
+	expect_identical(clear("placeholder_start_a x placeholder_b y placeholder_end_a"), "placeholder_a")
+	expect_identical(clear("(placeholder_start_test 1 placeholder_end_test)."), "(placeholder_test).")
+	expect_identical(clear("placeholder_start_x_y_123_z 1 placeholder_end_x_y_123_z"), "placeholder_x_y_123_z")
+	# An empty pair is a placeholder the writer typed as fences
+	expect_identical(clear("placeholder_start_n placeholder_end_n"), "placeholder_n")
+	expect_identical(clear("knit_start_plot 1 knit_end_plot", "knit_"), "knit_plot")
+	expect_identical(clear("placeholder_start_plot 1 placeholder_end_plot", "knit_"), "placeholder_start_plot 1 placeholder_end_plot")
 	# Regex characters in the prefix are matched literally
-	expect_identical(clear("a ph.x and phax", "ph."), "ph.x")
+	expect_identical(clear("ph.start_x 1 ph.end_x and phastart_y 2 phaend_y", "ph."), "ph.x and phastart_y 2 phaend_y")
+	# A prefix that itself ends in "start" is read from after the whole prefix
+	expect_identical(clear("my_startstart_a 1 my_startend_a", "my_start"), "my_starta")
+})
+
+test_that("clearing leaves a link whose text is a placeholder alone, and removes a style span", {
+	clear <- function(text) paste(.clear_draft_stream(text, "placeholder_"), collapse = "\n")
+	expect_identical(clear("See [placeholder_x](https://example.org)."), "See [placeholder_x](https://example.org).")
+	expect_identical(clear("See [placeholder_x][ref]."), "See [placeholder_x][ref].")
+	expect_identical(clear("See [placeholder_x]{custom-style=\"Strong\"}."), "See placeholder_x.")
+})
+
+test_that("blocks written by earlier versions, with DRAFT_CONTENT fences and a marker, are cleared", {
+	clear <- function(text) paste(.clear_draft_stream(text, "placeholder_"), collapse = "\n")
+	expect_identical(
+		clear("Total DRAFT_CONTENT_START [placeholder_total]{custom-style=\"PlaceholderMarker\"} 42 DRAFT_CONTENT_END."),
+		"Total placeholder_total."
+	)
+	expect_identical(
+		clear(c("DRAFT_CONTENT_START", "placeholder_plot", "```{r}", "plot(1)", "```", "DRAFT_CONTENT_END")),
+		"placeholder_plot"
+	)
+	# With no marker there's no telling which placeholder it was, so it's left as it is
+	expect_identical(clear("DRAFT_CONTENT_START 42 DRAFT_CONTENT_END"), "DRAFT_CONTENT_START 42 DRAFT_CONTENT_END")
+})
+
+test_that("an earlier version's block with no marker, or a stray end, stops clearing", {
+	md <- withr::local_tempfile(fileext = ".md")
+	original <- c("DRAFT_CONTENT_START", "42", "DRAFT_CONTENT_END", "", "Text DRAFT_CONTENT_END")
+	writeLines(original, md)
+	err <- expect_error(clean_markdown(md, clear_draft = TRUE), class = "knittogether_error")
+	expect_match(conditionMessage(err), "line 1: a DRAFT_CONTENT_START block .* has no placeholder in it")
+	expect_match(conditionMessage(err), "line 5: DRAFT_CONTENT_END .* with no DRAFT_CONTENT_START")
+	expect_identical(readLines(md), original)
+	expect_identical(suppressMessages(check_drafts(md))$issue, c("old-format", "old-format"))
+})
+
+test_that("an earlier version's block that lost its end stops clearing, rather than taking the text after it", {
+	md <- withr::local_tempfile(fileext = ".md")
+	original <- c(
+		"DRAFT_CONTENT_START [placeholder_a]{custom-style=\"PlaceholderMarker\"} 42",
+		"",
+		"The writer's own paragraph.",
+		"",
+		"DRAFT_CONTENT_START [placeholder_b]{custom-style=\"PlaceholderMarker\"} 7 DRAFT_CONTENT_END"
+	)
+	writeLines(original, md)
+	expect_error(clean_markdown(md, clear_draft = TRUE), "line 1: another start fence inside the block for placeholder_a")
+	expect_identical(readLines(md), original)
+	suppressWarnings(clean_markdown(md, clear_draft = TRUE, on_problem = "warn"))
+	expect_true("The writer's own paragraph." %in% readLines(md))
+	# One at the very end of the file is broken too
+	expect_match(
+		.draft_problems("DRAFT_CONTENT_START [placeholder_a]{custom-style=\"PlaceholderMarker\"} 42", "placeholder_"),
+		"has no placeholder_end_a"
+	)
 })
 
 # Headings ----
@@ -63,25 +117,19 @@ test_that("clear_draft turns each draft block back into its placeholder, whereve
 		c(
 			"Top",
 			# Two blocks on lines of their own, one holding a chunk
-			"DRAFT_CONTENT_START",
-			"placeholder_a",
+			"placeholder_start_a",
 			"A1",
-			"DRAFT_CONTENT_END",
+			"placeholder_end_a",
 			"Middle",
-			"DRAFT_CONTENT_START",
-			"placeholder_plot",
+			"placeholder_start_plot",
 			"```{r plot, echo=FALSE}",
 			"plot(1)",
 			"```",
-			"DRAFT_CONTENT_END",
+			"placeholder_end_plot",
 			# Blocks inside a sentence, with punctuation straight after them
-			"Total DRAFT_CONTENT_START",
-			"placeholder_total",
-			"42",
-			"DRAFT_CONTENT_END. And a maximum DRAFT_CONTENT_START",
-			"placeholder_max",
+			"Total placeholder_start_total 42 placeholder_end_total. And a maximum placeholder_start_max",
 			"`r { max(df$c1) }`",
-			"DRAFT_CONTENT_END.",
+			"placeholder_end_max.",
 			# A placeholder that was never filled is left alone
 			"Still placeholder_unfilled"
 		),
@@ -103,33 +151,33 @@ test_that("clear_draft turns each draft block back into its placeholder, whereve
 	expect_identical(readLines(tf)[1:2], c("Top", "placeholder_a"))
 })
 
-test_that("clear_draft works with custom draft markers and placeholder prefix, on their own lines or inline", {
+test_that("clear_draft works with a custom placeholder prefix, on their own lines or inline", {
 	tf <- withr::local_tempfile(fileext = ".md")
 	clear <- function(lines) {
 		writeLines(lines, tf)
-		clean_markdown(
-			tf,
-			clear_draft = TRUE,
-			draft_mode_prefix = "<<<START>>>",
-			draft_mode_suffix = "<<<END>>>",
-			placeholder_prefix = "knit_"
-		)
+		clean_markdown(tf, clear_draft = TRUE, placeholder_prefix = "knit_")
 	}
 
 	expect_identical(
-		clear(c("AAA", "<<<START>>>", "knit_custom", "Extra content", "<<<END>>>", "BBB")),
+		clear(c("AAA", "knit_start_custom", "Extra content", "knit_end_custom", "BBB")),
 		c("AAA", "knit_custom", "BBB")
 	)
-	expect_identical(clear(c("AAA <<<START>>>", "knit_custom", "Extra content", "<<<END>>> BBB")), "AAA knit_custom BBB")
+	expect_identical(clear(c("AAA knit_start_custom", "Extra content", "knit_end_custom BBB")), "AAA knit_custom BBB")
+})
+
+test_that("clear_draft removes Word styling from fences before clearing", {
+	tf <- withr::local_tempfile(fileext = ".md")
+	writeLines("Total **placeholder_start_total** 42 [placeholder_end_total]{custom-style=\"Strong\"}.", tf)
+	expect_identical(clean_markdown(tf, clear_draft = TRUE), "Total placeholder_total.")
 })
 
 test_that("clean_markdown(clear_draft = TRUE) stops on a broken block and writes nothing", {
 	md <- withr::local_tempfile(fileext = ".md")
-	original <- c("Before", "DRAFT_CONTENT_START", "placeholder_a", "no end here")
+	original <- c("Before", "placeholder_start_a", "no end here")
 	writeLines(original, md)
 	expect_error(
 		clean_markdown(md, clear_draft = TRUE),
-		"line 2: the block for placeholder_a has no DRAFT_CONTENT_END",
+		"line 2: the block for placeholder_a has no placeholder_end_a",
 		class = "knittogether_error"
 	)
 	expect_identical(readLines(md), original)
@@ -139,41 +187,30 @@ test_that("clean_markdown(clear_draft = TRUE) names every kind of broken block",
 	md <- withr::local_tempfile(fileext = ".md")
 	writeLines(
 		c(
-			"DRAFT_CONTENT_START",
-			"output with its marker deleted",
-			"DRAFT_CONTENT_END",
-			"Stray DRAFT_CONTENT_END here.",
-			"DRAFT_CONTENT_START",
-			"placeholder_a",
+			"placeholder_start_x",
+			"output whose end fence was retyped",
+			"placeholder_end_y",
+			"Stray placeholder_end_z here.",
+			"placeholder_start_a",
 			"1",
-			"DRAFT_CONTENT_START",
-			"placeholder_b",
+			"placeholder_start_b",
 			"2",
-			"DRAFT_CONTENT_END"
+			"placeholder_end_a"
 		),
 		md
 	)
 	err <- expect_error(clean_markdown(md, clear_draft = TRUE), class = "knittogether_error")
 	msg <- conditionMessage(err)
 	expect_match(msg, "3 broken draft blocks", fixed = TRUE)
-	expect_match(msg, "line 1: a draft block with no placeholder", fixed = TRUE)
-	expect_match(msg, "line 4: DRAFT_CONTENT_END with no DRAFT_CONTENT_START", fixed = TRUE)
-	expect_match(msg, "line 5: a second DRAFT_CONTENT_START inside the block for placeholder_a", fixed = TRUE)
+	expect_match(msg, "line 1: the block for placeholder_x ends with placeholder_end_y instead of placeholder_end_x", fixed = TRUE)
+	expect_match(msg, "line 4: placeholder_end_z with no placeholder_start_z", fixed = TRUE)
+	expect_match(msg, "line 5: another start fence inside the block for placeholder_a", fixed = TRUE)
 })
 
 test_that("clean_markdown(on_problem = \"warn\") warns once and clears what it can", {
 	md <- withr::local_tempfile(fileext = ".md")
 	writeLines(
-		c(
-			"DRAFT_CONTENT_START",
-			"placeholder_a",
-			"1",
-			"DRAFT_CONTENT_END",
-			"Before",
-			"DRAFT_CONTENT_START",
-			"placeholder_b",
-			"no end here"
-		),
+		c("placeholder_start_a", "1", "placeholder_end_a", "Before", "placeholder_start_b", "no end here"),
 		md
 	)
 	warnings <- character()
@@ -183,17 +220,30 @@ test_that("clean_markdown(on_problem = \"warn\") warns once and clears what it c
 	})
 	expect_length(warnings, 1L)
 	expect_match(warnings, "Cleared what could be cleared", fixed = TRUE)
-	expect_identical(readLines(md), c("placeholder_a", "Before", "DRAFT_CONTENT_START", "placeholder_b", "no end here"))
+	expect_identical(readLines(md), c("placeholder_a", "Before", "placeholder_start_b", "no end here"))
 })
 
-test_that("custom draft markers with braces are shown as written in the message", {
+test_that("on_problem = \"warn\" leaves a block with a second start inside it, so the writer's text in it stays", {
 	md <- withr::local_tempfile(fileext = ".md")
-	writeLines(c("{{START}}", "placeholder_a", "1"), md)
-	expect_error(
-		clean_markdown(md, clear_draft = TRUE, draft_mode_prefix = "{{START}}", draft_mode_suffix = "{{END}}"),
-		"has no {{END}}",
-		fixed = TRUE
+	original <- c("placeholder_start_a", "1", "Writer's text placeholder_start_b", "placeholder_end_a")
+	writeLines(original, md)
+	suppressWarnings(clean_markdown(md, clear_draft = TRUE, on_problem = "warn"))
+	expect_identical(readLines(md), original)
+})
+
+test_that("clear_draft keeps a placeholder's styling when clear_placeholder_styling = FALSE", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("A [placeholder_x]{custom-style=\"Mine\"} here.", "**placeholder_start_y** 3 **placeholder_end_y**"), md)
+	expect_identical(
+		clean_markdown(md, clear_draft = TRUE, clear_placeholder_styling = FALSE),
+		c("A [placeholder_x]{custom-style=\"Mine\"} here.", "**placeholder_y**")
 	)
+})
+
+test_that("a prefix with braces is shown as written in the message", {
+	md <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("{k}start_a", "1"), md)
+	expect_error(clean_markdown(md, clear_draft = TRUE, placeholder_prefix = "{k}"), "has no {k}end_a", fixed = TRUE)
 })
 
 # Placeholder styling ----
@@ -207,7 +257,9 @@ test_that("clear_placeholder_styling removes Word styling and formatting from pl
 		"^placeholder_plot^" = "placeholder_plot",
 		"H~placeholder_sub~O" = "Hplaceholder_subO",
 		"**[placeholder_plot]{custom-style=\"PlaceholderMarker\"}**" = "placeholder_plot",
-		"*[placeholder_tab]{custom-style=\"PlaceholderMarker\"}*" = "placeholder_tab"
+		"*[placeholder_tab]{custom-style=\"PlaceholderMarker\"}*" = "placeholder_tab",
+		# Word highlighting
+		"[placeholder_hi]{.mark}" = "placeholder_hi"
 	)
 	writeLines(names(cases), tf)
 	expect_identical(clean_markdown(tf), unname(cases))
@@ -241,6 +293,8 @@ test_that("clear_placeholder_styling leaves everything else alone", {
 		"See [Key point]{custom-style=\"Emphasis\"}.",
 		# A link whose text is a placeholder
 		"[placeholder_a](https://example.com)",
+		# A bookmark that links may point to
+		"[placeholder_b]{#results}",
 		# Formatting that isn't tight round a placeholder
 		"Some ^superscript^ text and **bold** words",
 		"x^2^ then placeholder_a"

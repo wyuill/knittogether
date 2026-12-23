@@ -2,19 +2,21 @@
 #'
 #' @description
 #' Checks a Markdown file for draft blocks that [clean_markdown()] can't turn back into placeholders. This happens
-#' when a writer deletes or moves a draft line, or the hidden placeholder marker, in Word. Run it on the converted
-#' Markdown before `clean_markdown(clear_draft = TRUE)`, and fix any problems it finds in the Word document or the
-#' Markdown.
+#' when a writer deletes, moves or retypes a draft fence, such as `placeholder_end_plot`, in Word. Run it on the
+#' converted Markdown before `clean_markdown(clear_draft = TRUE)`, and fix any problems it finds in the Word document
+#' or the Markdown.
 #'
 #' It reports these problems:
 #'
-#' * `"start-without-end"`: a `draft_mode_prefix` with no `draft_mode_suffix` after it. `clean_markdown()`
-#'   stops clearing at this block and leaves the rest of the file unchanged.
-#' * `"end-without-start"`: a `draft_mode_suffix` with no `draft_mode_prefix` before it. It is left in the text.
-#' * `"nested-start"`: a second `draft_mode_prefix` before the first block has ended. The two blocks are treated as
-#'   one, and only the first placeholder is kept.
-#' * `"no-placeholder"`: a block with no placeholder in it, usually because the marker was deleted. The
-#'   block is removed with nothing to fill it again.
+#' * `"start-without-end"`: a start fence, such as `placeholder_start_plot`, with no end fence after it.
+#'   `clean_markdown()` can't clear this block, or anything after it.
+#' * `"end-without-start"`: an end fence with no start fence before it. It is left in the text.
+#' * `"nested-start"`: a second start fence before the first block has ended. `clean_markdown()` can't clear the block.
+#' * `"mismatched-end"`: a block that ends with the end fence for another placeholder, such as
+#'   `placeholder_start_plot ... placeholder_end_table`. It can't be cleared.
+#' * `"old-format"`: a draft block from knittogether 0.1, `DRAFT_CONTENT_START ... DRAFT_CONTENT_END`, that can't be
+#'   converted to fences because it has no placeholder in it, or a `DRAFT_CONTENT_END` with no start. Old blocks
+#'   that do have a placeholder are converted without a problem.
 #' * `"chunk-not-alone"`, only if you give `code_content`: a placeholder filled with a code chunk that shares its
 #'   line with other text, for example inside a sentence, heading or table cell. knitr only runs a chunk that starts
 #'   on a line of its own, so the chunk wouldn't run.
@@ -29,28 +31,22 @@
 #'
 #' @return A data frame with one row per problem and columns `line`, `issue` and
 #'   `snippet`. A problem with a draft block is reported on the line where the block starts, even when the stray
-#'   marker is further down, since that's the block the writer needs to look at. A block can have more than one
+#'   fence is further down, since that's the block the writer needs to look at. A block can have more than one
 #'   problem. It has no rows if nothing is wrong.
 #' @examples
 #' md <- tempfile(fileext = ".md")
 #' writeLines(c(
-#'   paste(
-#'     "Total: DRAFT_CONTENT_START",
-#'     "[placeholder_total]{custom-style=\"PlaceholderMarker\"} 32 DRAFT_CONTENT_END"
-#'   ),
+#'   "Total: placeholder_start_total 32 placeholder_end_total",
 #'   "",
-#'   "DRAFT_CONTENT_START",
-#'   "A block whose marker was deleted",
-#'   "DRAFT_CONTENT_END"
+#'   "placeholder_start_plot",
+#'   "A block whose end fence was deleted"
 #' ), md)
-#' check_markers(md)
+#' check_drafts(md)
 #' @family checking
 #' @export
-check_markers <- function(
+check_drafts <- function(
 	markdown_file,
 	placeholder_prefix = "placeholder_",
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
 	code_content = NULL
 ) {
 	.check_file(markdown_file)
@@ -58,11 +54,12 @@ check_markers <- function(
 
 	# Blocks are paired by .parse_stage(), the same reader clean_markdown() and the validation report use, so all three
 	# agree on what counts as broken. A block can have more than one problem, and each is its own row.
-	blocks <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+	blocks <- .broken_blocks(lines, placeholder_prefix)
 	block_issues <- strsplit(blocks$problem, "; ", fixed = TRUE)
+	old <- .old_format_lines(lines, placeholder_prefix)
 	issues <- data.frame(
-		line = as.integer(rep(blocks$line, lengths(block_issues))),
-		issue = as.character(unlist(block_issues)),
+		line = as.integer(c(rep(blocks$line, lengths(block_issues)), old$line)),
+		issue = c(as.character(unlist(block_issues)), rep("old-format", nrow(old))),
 		stringsAsFactors = FALSE
 	)
 
@@ -96,8 +93,8 @@ check_markers <- function(
 #' A typical use is to compare the filled Markdown you sent to Word with the converted Markdown of the version that
 #' came back.
 #'
-#' A draft block that is broken, for example missing its end marker, can't be reduced, so you'll get a warning naming
-#' its line, as [check_markers()] would.
+#' A draft block that is broken, for example missing its end fence, can't be reduced, so you'll get a warning naming
+#' its line, as [check_drafts()] would.
 #'
 #' Pandoc wraps long lines, so an edit near the start of a paragraph can shift every line after it. Convert with
 #' `convert_markdown(pandoc_args = "--wrap=none")` to keep each paragraph on one line and get a cleaner diff.
@@ -125,8 +122,6 @@ diff_drafts <- function(
 	new,
 	ignore_draft = TRUE,
 	placeholder_prefix = "placeholder_",
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
 	...
 ) {
 	rlang::check_installed("diffobj", reason = "to compare drafts.")
@@ -139,12 +134,12 @@ diff_drafts <- function(
 		}
 		# A broken block can't be reduced to its placeholder, so its R output may show as a change. Say which blocks,
 		# in the same words as clean_markdown().
-		problems <- .draft_problems(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
+		problems <- .draft_problems(lines, placeholder_prefix)
 		if (length(problems)) {
 			intro <- "Found {length(problems)} broken draft block{?s} in {.file {path}}, so {?its/their} R output may show as changes:"
 			cli::cli_warn(c(intro, problems))
 		}
-		.clear_draft_stream(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix)
+		.clear_draft_stream(lines, placeholder_prefix)
 	}
 
 	diffobj::diffChr(read(old), read(new), tar.banner = basename(old), cur.banner = basename(new), ...)
@@ -153,7 +148,7 @@ diff_drafts <- function(
 #' Find chunk placeholders that share their line with other text (internal)
 #'
 #' knitr only runs a chunk whose fence starts a line, so a chunk placeholder must be on a line of its own. Used by
-#' [replace_placeholders()] to warn and by [check_markers()] to report.
+#' [replace_placeholders()] to warn and by [check_drafts()] to report.
 #'
 #' @param lines Character vector of lines.
 #' @param placeholder The full placeholder, such as `"placeholder_plot"`.

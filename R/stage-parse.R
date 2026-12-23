@@ -1,115 +1,80 @@
-#' Read one stage of a round: every use of a placeholder, and its draft block (internal)
+#' Read one stage of a round: every placeholder, and its draft block (internal)
 #'
-#' Reads the Markdown of one stage (converted, cleaned, filled or rendered) and returns a row for each time a
-#' placeholder appears. Each row has what the validation report needs to compare stages: whether the placeholder is
-#' in an intact draft block, where it is (the headings above it and the text either side), whether a tracked change
-#' deletes it, and a fingerprint of its output.
+#' Reads the Markdown of one stage (converted, cleaned, filled or rendered) and returns a row for each placeholder in
+#' it. Each row has what the validation report needs to compare stages: whether the placeholder is an intact draft
+#' block, where it is (the headings above it and the text either side), whether a tracked change deletes it, and a
+#' fingerprint of its output.
 #'
-#' The text is read as one string, as [clean_markdown()] reads it, so a block can span lines. [check_markers()] and
-#' `clean_markdown()` use this to find broken blocks too, so all three agree on which blocks are broken. A draft
-#' block with no placeholder in it, and an end marker with no start, get rows of their own with `token = NA`.
+#' A placeholder is one of:
+#' * bare, such as `placeholder_plot`: the writer's placeholder, or a cleared block, waiting to be filled,
+#' * a draft block, `placeholder_start_plot ... placeholder_end_plot`: filled content between two fences that name
+#'   its ID. An empty pair is a placeholder the writer typed as fences.
+#'
+#' The text is read as one string, as [clean_markdown()] reads it, so a block can span lines. [check_drafts()] and
+#' `clean_markdown()` use this to find broken blocks too, so all three agree on which blocks are broken. A bare
+#' placeholder inside a complete block is part of its content, not a placeholder of its own.
 #'
 #' The text either side of a placeholder is taken from a copy of the document in which every complete draft block
-#' has been shrunk to its placeholder. That way the text around a placeholder reads the same in every stage, and a
-#' neighbouring block whose output changed doesn't make it look as if the placeholder moved.
+#' has been shrunk to its bare placeholder. That way the text around a placeholder reads the same in every stage,
+#' and a neighbouring block whose output changed doesn't make it look as if the placeholder moved.
 #'
 #' @param lines Character vector, one element per line.
-#' @param placeholder_prefix,draft_mode_prefix,draft_mode_suffix As in [replace_placeholders()].
+#' @param placeholder_prefix As in [replace_placeholders()].
 #' @param base_dir Folder that image links are relative to, used to find image files for fingerprints. `NULL` skips
 #'   image fingerprints.
 #' @param context_chars How many characters of context to keep on each side.
 #'
-#' @return A data frame with a row for each use of a placeholder, each block with no placeholder, and each end marker
-#'   with no start. Its columns:
-#'   * `token`: the placeholder, such as `placeholder_total`. `NA` for a block with no placeholder or an end marker
-#'     with no start.
+#' @return A data frame with a row for each placeholder: each draft block (complete or not), each end fence with no
+#'   start, and each bare placeholder outside a complete block. Its columns:
+#'   * `token`: the bare placeholder, such as `placeholder_total`,
 #'   * `id`: the placeholder without its prefix,
 #'   * `occurrence`: 1 the first time this placeholder appears, 2 the second time, and so on,
-#'   * `line`: the line it is on,
-#'   * `block_line`: the line its draft block starts on (`NA` if it is not in one),
-#'   * `block`: the number of the draft block it is in, or `NA` if it is not in one,
-#'   * `is_marker`: `TRUE` if it is the first placeholder in its block (the one the block is cleared back to),
-#'   * `marker_first`: `TRUE` if nothing but white space comes between the start marker and this marker,
-#'   * `problem`: `""`, or the block's problems: `"start-without-end"`, `"nested-start"`, `"no-placeholder"`,
+#'   * `line`: the line it starts on (its start fence, for a block),
+#'   * `block_line`: the line its draft block starts on (`NA` if it is not a block),
+#'   * `block`: the number of its draft block, or `NA` if it is not a block,
+#'   * `problem`: `""`, or what's wrong with its block: `"start-without-end"`, `"nested-start"`, `"mismatched-end"`,
 #'     `"end-without-start"`, separated by `"; "`,
+#'   * `end_token`: the fence that closed its block, if that fence names another placeholder (`NA` otherwise),
 #'   * `heading`: the headings it sits under, such as `"Results › Fuel economy"` (`""` before the first heading),
 #'   * `context_before`, `context_after`: the text either side, with white space collapsed,
 #'   * `tracked`: `"deleted"` or `"inserted"` if a tracked change (CriticMarkup) covers it, otherwise `""`,
-#'   * `output_text`: the content of its block without the marker, with white space collapsed (`""` if none),
+#'   * `output_text`: the content of its block, with white space collapsed (`""` if none),
 #'   * `image`, `caption`: the first image link in the block and its alt text (`NA` if none),
-#'   * `fingerprint`: see `.fingerprint()` (`NA` if it isn't in a block with content),
+#'   * `fingerprint`: see `.fingerprint()` (`NA` if it isn't a block with content),
 #'   * `note`: why there's no fingerprint, if there should be one.
 #' @keywords internal
 #' @noRd
-.parse_stage <- function(
-	lines,
-	placeholder_prefix = "placeholder_",
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
-	base_dir = NULL,
-	context_chars = 40L
-) {
+.parse_stage <- function(lines, placeholder_prefix = "placeholder_", base_dir = NULL, context_chars = 40L) {
 	# The steps:
-	# 1. Make every placeholder look alike, whether or not it still has its marker span.
-	# 2. Find the placeholders and draft markers, and pair the markers into blocks the way clean_markdown() does.
+	# 1. Make every placeholder look alike: old-style blocks get fences, and Word styling is removed.
+	# 2. Find the fences and bare placeholders, and pair the fences into blocks.
 	# 3. Say what's wrong with each block.
-	# 4. Collapse each block to its placeholder in a copy of the text, and take context from that copy, so it reads
+	# 4. Shrink each block to its bare placeholder in a copy of the text, and take context from that copy, so it reads
 	#    the same in every stage.
-	# 5. Make one row per placeholder, plus rows for blocks with no placeholder and end markers with no start.
+	# 5. Make one row per placeholder.
+	txt <- .normalise_placeholders(paste(lines, collapse = "\n"), placeholder_prefix)
+	parsed <- .pair_fences(txt, placeholder_prefix)
+	blocks <- parsed$blocks
+	words <- parsed$words
 
-	# Step 1. Marker spans written by replace_placeholders(), or left by Word, become bare placeholders:
-	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
-	# [placeholder_x]{custom-style="PlaceholderMarker"} -> placeholder_x
-	txt <- gsub(
-		paste0("\\[\\s*(", placeholder_pattern, ")\\s*\\](\\{[^}\n]*\\})?"),
-		"\\1",
-		paste(lines, collapse = "\n"),
-		perl = TRUE
-	)
-
-	# Step 2. Whole words only, so placeholder_plot isn't found inside placeholder_plot_2
-	token_matches <- gregexpr(placeholder_pattern, txt, perl = TRUE)
-	tokens <- data.frame(
-		pos = .match_positions(token_matches),
-		token = regmatches(txt, token_matches)[[1]],
-		stringsAsFactors = FALSE
-	)
-	tokens$len <- nchar(tokens$token)
-	markers <- .pair_markers(txt, draft_mode_prefix, draft_mode_suffix, tokens$pos)
-	blocks <- markers$blocks
-	token_block <- markers$token_block
-
-	# Step 3. The first placeholder in a block is the one clean_markdown() turns the block back into, so a block
-	# without one can't be refilled
-	blocks$first_token <- vapply(seq_len(nrow(blocks)), function(b) which(token_block == b)[1], integer(1))
-	blocks$marker <- ifelse(is.na(blocks$first_token), "", tokens$token[blocks$first_token])
-	blocks$complete <- !is.na(blocks$end)
-	blocks$problem <- vapply(
-		seq_len(nrow(blocks)),
-		function(b) {
-			paste(
-				c(
-					if (!blocks$complete[b]) "start-without-end",
-					if (blocks$nested[b]) "nested-start",
-					if (is.na(blocks$first_token[b])) "no-placeholder"
-				),
-				collapse = "; "
-			)
-		},
-		character(1)
-	)
-
-	# Step 4. Markers that belong to no complete block are removed on their own: end markers with no start, the start
+	# Step 4. Fences that belong to no complete block are removed on their own: end fences with no start, the start
 	# of a block with no end, and any second start inside such a block. A second start inside a complete block goes
 	# with the rest of the block.
-	loose_starts <- c(blocks$start[!blocks$complete], markers$nested$pos[!blocks$complete[markers$nested$block]])
+	incomplete <- !blocks$complete
+	nested_loose <- parsed$nested[!blocks$complete[parsed$nested$block], , drop = FALSE]
+	loose <- rbind(
+		data.frame(pos = blocks$start[incomplete], len = blocks$start_len[incomplete]),
+		data.frame(pos = nested_loose$pos, len = nested_loose$len),
+		data.frame(pos = parsed$stray$pos, len = parsed$stray$len)
+	)
+	complete <- blocks[blocks$complete, , drop = FALSE]
 	reduced <- .reduce_text(
 		txt,
-		blocks,
-		markers$stray_ends,
-		loose_starts,
-		nchar(draft_mode_prefix),
-		nchar(draft_mode_suffix)
+		from = c(complete$start, loose$pos),
+		to = c(complete$end + complete$end_len - 1L, loose$pos + loose$len - 1L),
+		# paste0() with no IDs would still give the prefix
+		replacement = c(sprintf("%s%s", rep(placeholder_prefix, nrow(complete)), complete$id), rep("", nrow(loose))),
+		block = c(which(blocks$complete), rep(NA_integer_, nrow(loose)))
 	)
 	spans <- reduced$spans
 	# Where something now sits in the shrunk copy. A complete block has become its placeholder, so its text either
@@ -126,32 +91,29 @@
 	line_starts <- .line_starts(.split_lines(txt))
 	line_of <- function(pos) findInterval(pos, line_starts)
 	heading_at <- .heading_paths(.split_lines(txt))
-	no_content <- list(text = "", raw = "", marker_first = NA, image = NA_character_, caption = NA_character_)
-	contents <- lapply(seq_len(nrow(blocks)), function(b) {
-		if (!blocks$complete[b]) no_content else .block_content(txt, blocks[b, ], tokens, nchar(draft_mode_prefix))
-	})
+	no_content <- list(text = "", raw = "", image = NA_character_, caption = NA_character_)
 
-	occurrence_row <- function(token, pos, len, block) {
-		content <- if (is.na(block)) no_content else contents[[block]]
+	occurrence_row <- function(id, pos, block, problem = "") {
+		token <- paste0(placeholder_prefix, id)
+		content <- if (!is.na(block) && blocks$complete[block]) .block_content(txt, blocks[block, ]) else no_content
 		# Nothing to fingerprint in an empty block, and that's not worth a note: the status says it's empty
 		fingerprint <- if (nzchar(content$text) || !is.na(content$image)) {
 			.fingerprint(content$raw, content$image, base_dir)
 		} else {
 			list(hash = NA_character_, note = "")
 		}
-		around <- .text_context(reduced$text, position_in_reduced(pos, block), len, context_chars)
-		in_block <- !is.na(token) && !is.na(block)
+		around <- .text_context(reduced$text, position_in_reduced(pos, block), nchar(token), context_chars)
+		end_id <- if (is.na(block)) NA_character_ else blocks$end_id[block]
 		data.frame(
 			pos = pos,
 			token = token,
-			id = if (is.na(token)) NA_character_ else substring(token, nchar(placeholder_prefix) + 1L),
+			id = id,
 			occurrence = NA_integer_,
 			line = line_of(pos),
 			block_line = if (is.na(block)) NA_integer_ else line_of(blocks$start[block]),
 			block = block,
-			is_marker = in_block && identical(tokens$pos[blocks$first_token[block]], pos),
-			marker_first = if (in_block) content$marker_first else NA,
-			problem = if (is.na(block)) "" else blocks$problem[block],
+			problem = problem,
+			end_token = if (!is.na(end_id) && end_id != id) paste0(placeholder_prefix, end_id) else NA_character_,
 			heading = heading_at[line_of(pos)],
 			context_before = around[["before"]],
 			context_after = around[["after"]],
@@ -165,26 +127,193 @@
 		)
 	}
 
+	# A bare placeholder inside a complete block is part of its content. One after a start with no end is still a
+	# placeholder the writer has: the block it seems to be in is broken, not real.
+	in_complete <- !is.na(words$block) & blocks$complete[words$block]
+	bare <- words[words$type == "token" & !in_complete, , drop = FALSE]
 	rows <- c(
-		lapply(seq_len(nrow(tokens)), function(k) {
-			occurrence_row(tokens$token[k], tokens$pos[k], tokens$len[k], token_block[k])
+		lapply(seq_len(nrow(blocks)), function(b) occurrence_row(blocks$id[b], blocks$start[b], b, blocks$problem[b])),
+		lapply(seq_len(nrow(parsed$stray)), function(k) {
+			occurrence_row(parsed$stray$id[k], parsed$stray$pos[k], NA_integer_, "end-without-start")
 		}),
-		# Blocks with no placeholder, and end markers with no start, get rows of their own so the report can show them
-		lapply(which(is.na(blocks$first_token)), function(b) occurrence_row(NA_character_, blocks$start[b], 0L, b)),
-		lapply(markers$stray_ends, function(pos) {
-			stray <- occurrence_row(NA_character_, pos, 0L, NA_integer_)
-			stray$problem <- "end-without-start"
-			stray
-		})
+		lapply(seq_len(nrow(bare)), function(k) occurrence_row(bare$id[k], bare$pos[k], NA_integer_))
 	)
 
 	out <- do.call(rbind, c(list(cbind(pos = integer(), .empty_stage())), rows))
 	out <- out[order(out$pos), , drop = FALSE]
 	out$tracked <- .tracked_at(txt, out$pos)
-	has_token <- !is.na(out$token)
-	out$occurrence[has_token] <- .running_count(out$token[has_token])
+	out$occurrence <- .running_count(out$token)
 	rownames(out) <- NULL
 	out[, names(.empty_stage())]
+}
+
+#' Bring placeholders to one form before they're read (internal)
+#'
+#' * Draft blocks written before fences named their placeholder, `DRAFT_CONTENT_START <marker> ...
+#'   DRAFT_CONTENT_END`, get fences named after their marker, so a document from an earlier version can still be
+#'   cleared and refilled. One whose `DRAFT_CONTENT_END` is missing, before the next `DRAFT_CONTENT_START` or the end
+#'   of the text, gets only a start fence, so it's reported as broken rather than cleared along with whatever follows
+#'   it. A block of that kind with no marker is left as it is.
+#' * With `styling = TRUE`, Word styling and formatting around a placeholder or fence, as in
+#'   `[placeholder_x]{custom-style="..."}` or `**placeholder_x**`, are removed, as [clean_markdown()] removes them.
+#'   A link, or a bookmark with an `#id`, is left as it is.
+#'
+#' Line breaks are kept, so line numbers in the result are those of the original.
+#'
+#' @param txt The whole text, lines joined by `\n`.
+#' @inheritParams .parse_stage
+#' @param styling Whether to remove styling too.
+#' @return The text.
+#' @keywords internal
+#' @noRd
+.normalise_placeholders <- function(txt, placeholder_prefix, styling = TRUE) {
+	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
+	styled <- .styled_placeholder_pattern(placeholder_prefix)
+	# Each block stops at its own end, or before the next start if its end is missing, so a block that lost its end
+	# never swallows the text after it
+	legacy <- "(?s)DRAFT_CONTENT_START(?:(?!DRAFT_CONTENT_START).)*?(?:DRAFT_CONTENT_END|(?=DRAFT_CONTENT_START)|\\z)"
+	txt <- .replace_matches(txt, legacy, function(block) {
+		has_end <- endsWith(block, "DRAFT_CONTENT_END")
+		end_len <- if (has_end) nchar("DRAFT_CONTENT_END") else 0L
+		inner <- substr(block, nchar("DRAFT_CONTENT_START") + 1L, nchar(block) - end_len)
+		marker <- regexpr(paste0(styled, "|", placeholder_pattern), inner, perl = TRUE)
+		if (marker == -1L) {
+			return(block)
+		}
+		found <- regmatches(inner, marker)
+		id <- substring(gsub(styled, "\\1", found, perl = TRUE), nchar(placeholder_prefix) + 1L)
+		regmatches(inner, marker) <- ""
+		paste0(placeholder_prefix, "start_", id, inner, if (has_end) paste0(placeholder_prefix, "end_", id))
+	})
+	if (!styling) {
+		return(txt)
+	}
+	.strip_placeholder_styling(txt, placeholder_prefix)
+}
+
+#' Find fences and bare placeholders, and pair the fences into blocks (internal)
+#'
+#' A start fence is closed by the next end fence. A second start before then is "nested": it becomes part of the
+#' block already open. An end fence that names another placeholder still closes the block, but the block is broken.
+#' An end fence with no block open is "stray".
+#'
+#' @param txt The normalised text.
+#' @inheritParams .parse_stage
+#' @return A list with:
+#'   * `words`: every fence and bare placeholder: `pos`, `len`, `type` (`"start"`, `"end"` or `"token"`), `id`, and
+#'     `block` (the block it's in or closes, or `NA`),
+#'   * `blocks`: each block's `id`, `start`, `start_len`, `end` (`NA` if it has none), `end_len`, `end_id` (the ID its
+#'     end fence names), `nested`, `complete` and `problem`,
+#'   * `nested`: each second start's `pos`, `len` and the `block` it's in,
+#'   * `stray`: the `pos`, `len` and `id` of end fences with no start.
+#' @keywords internal
+#' @noRd
+.pair_fences <- function(txt, placeholder_prefix) {
+	matches <- gregexpr(.placeholder_pattern(placeholder_prefix), txt, perl = TRUE)
+	found <- regmatches(txt, matches)[[1]]
+	rest <- substring(found, nchar(placeholder_prefix) + 1L)
+	type <- ifelse(grepl("^start_.", rest), "start", ifelse(grepl("^end_.", rest), "end", "token"))
+	words <- data.frame(
+		pos = .match_positions(matches),
+		len = nchar(found),
+		type = type,
+		id = ifelse(type == "start", substring(rest, 7L), ifelse(type == "end", substring(rest, 5L), rest)),
+		block = rep(NA_integer_, length(found)),
+		stringsAsFactors = FALSE
+	)
+
+	n <- sum(words$type == "start")
+	blocks <- data.frame(
+		id = character(n),
+		start = integer(n),
+		start_len = integer(n),
+		end = rep(NA_integer_, n),
+		end_len = rep(NA_integer_, n),
+		end_id = rep(NA_character_, n),
+		nested = logical(n),
+		stringsAsFactors = FALSE
+	)
+	n_blocks <- 0L
+	nested <- integer()
+	stray <- integer()
+	open <- NA_integer_
+	for (i in seq_len(nrow(words))) {
+		type <- words$type[i]
+		if (type == "start" && is.na(open)) {
+			n_blocks <- n_blocks + 1L
+			open <- n_blocks
+			blocks[open, c("id", "start", "start_len")] <- list(words$id[i], words$pos[i], words$len[i])
+		} else if (type == "start") {
+			blocks$nested[open] <- TRUE
+			nested <- c(nested, i)
+		} else if (type == "end" && is.na(open)) {
+			stray <- c(stray, i)
+			next
+		} else if (type == "end") {
+			blocks[open, c("end", "end_len", "end_id")] <- list(words$pos[i], words$len[i], words$id[i])
+			words$block[i] <- open
+			open <- NA_integer_
+			next
+		}
+		words$block[i] <- open
+	}
+	blocks <- blocks[seq_len(n_blocks), , drop = FALSE]
+	blocks$complete <- !is.na(blocks$end)
+	mismatched <- blocks$complete & blocks$end_id != blocks$id
+	blocks$problem <- vapply(
+		seq_len(nrow(blocks)),
+		function(b) {
+			paste(
+				c(
+					if (!blocks$complete[b]) "start-without-end",
+					if (blocks$nested[b]) "nested-start",
+					if (mismatched[b]) "mismatched-end"
+				),
+				collapse = "; "
+			)
+		},
+		character(1)
+	)
+	list(
+		words = words,
+		blocks = blocks,
+		nested = data.frame(pos = words$pos[nested], len = words$len[nested], block = words$block[nested]),
+		stray = data.frame(pos = words$pos[stray], len = words$len[stray], id = words$id[stray], stringsAsFactors = FALSE)
+	)
+}
+
+#' Turn each draft block back into its bare placeholder (internal)
+#'
+#' A complete block, from its start fence to the end fence for the same placeholder, is replaced by the placeholder,
+#' so it can be filled again. Text around a block, such as punctuation after the end fence, is kept. A broken block
+#' (no end, a second start inside it, or an end fence for another placeholder) is left as it is, along with any stray
+#' fence: clearing it could take the writer's text with it.
+#'
+#' Used by [clean_markdown()], [diff_drafts()] and [replace_placeholders()], so they all read draft blocks the same
+#' way, and the same way as `.parse_stage()`.
+#'
+#' @param lines Character vector of lines.
+#' @inheritParams .parse_stage
+#' @param styling Whether to remove styling from placeholders and fences first (see `.normalise_placeholders()`).
+#'   Without it, a styled block becomes its placeholder in the same style.
+#' @return Character vector of lines.
+#' @keywords internal
+#' @noRd
+.clear_draft_stream <- function(lines, placeholder_prefix = "placeholder_", styling = TRUE) {
+	txt <- .normalise_placeholders(paste(lines, collapse = "\n"), placeholder_prefix, styling)
+	blocks <- .pair_fences(txt, placeholder_prefix)$blocks
+	clear <- blocks[blocks$complete & !blocks$nested & blocks$end_id == blocks$id, , drop = FALSE]
+	if (!nrow(clear)) {
+		return(.split_lines(txt))
+	}
+	reduced <- .reduce_text(
+		txt,
+		from = clear$start,
+		to = clear$end + clear$end_len - 1L,
+		replacement = paste0(placeholder_prefix, clear$id),
+		block = seq_len(nrow(clear))
+	)
+	.split_lines(reduced$text)
 }
 
 #' Where each match of `gregexpr()` starts, as an integer vector that's empty when nothing matched (internal)
@@ -203,72 +332,16 @@
 	as.integer(unsplit(lapply(split(x, x), seq_along), x))
 }
 
-#' Pair start and end markers, in order, and say which block each placeholder is in (internal)
+#' A copy of the text with pieces replaced (internal)
 #'
-#' Markers are paired the way clean_markdown() reads them. A second start before an end is "nested": it becomes part
-#' of the block already open. An end with no block open is "stray".
-#'
-#' @param token_pos Where each placeholder starts.
-#' @return A list with:
-#'   * `blocks`: a data frame of each block's `start`, `end` (`NA` if it has none) and `nested` (whether it has a
-#'     second start inside it),
-#'   * `nested`: a data frame of each second start's position (`pos`) and the `block` it's in,
-#'   * `stray_ends`: the positions of end markers with no start,
-#'   * `token_block`: the block each placeholder is in, or `NA`.
+#' @param from,to Where each piece starts and ends in `txt`. Pieces mustn't overlap.
+#' @param replacement What each piece becomes.
+#' @param block The block each piece is, or `NA`, kept so a block can be found in the result.
+#' @return A list with the new `text`, and `spans`: a data frame of the pieces, sorted by `from`, with columns `from`,
+#'   `to`, `replacement`, `block` and `reduced_start` (where the replacement starts in the new text).
 #' @noRd
-.pair_markers <- function(txt, start_marker, end_marker, token_pos) {
-	starts <- .match_positions(gregexpr(start_marker, txt, fixed = TRUE))
-	ends <- .match_positions(gregexpr(end_marker, txt, fixed = TRUE))
-	events <- data.frame(
-		pos = c(starts, ends, token_pos),
-		type = rep(c("start", "end", "token"), c(length(starts), length(ends), length(token_pos))),
-		k = c(seq_along(starts), seq_along(ends), seq_along(token_pos)),
-		stringsAsFactors = FALSE
-	)
-	events <- events[order(events$pos), , drop = FALSE]
-
-	blocks <- data.frame(start = integer(), end = integer(), nested = logical())
-	nested <- data.frame(pos = integer(), block = integer())
-	stray_ends <- integer()
-	token_block <- rep(NA_integer_, length(token_pos))
-	open <- NA_integer_
-	for (i in seq_len(nrow(events))) {
-		pos <- events$pos[i]
-		type <- events$type[i]
-		if (type == "token") {
-			token_block[events$k[i]] <- open
-		} else if (type == "end" && is.na(open)) {
-			stray_ends <- c(stray_ends, pos)
-		} else if (type == "end") {
-			blocks$end[open] <- pos
-			open <- NA_integer_
-		} else if (!is.na(open)) {
-			blocks$nested[open] <- TRUE
-			nested[nrow(nested) + 1L, ] <- list(pos, open)
-		} else {
-			blocks[nrow(blocks) + 1L, ] <- list(pos, NA_integer_, FALSE)
-			open <- nrow(blocks)
-		}
-	}
-	list(blocks = blocks, nested = nested, stray_ends = stray_ends, token_block = token_block)
-}
-
-#' A copy of the text with each complete draft block shrunk to its placeholder, and leftover markers removed (internal)
-#'
-#' @return A list with the shrunk `text`, and `spans`: a data frame of each piece that was replaced. Its columns are
-#'   `from` and `to` (where it was in the original text), `replacement`, `block` (`NA` for a removed marker) and
-#'   `reduced_start` (where the replacement starts in the shrunk text).
-#' @noRd
-.reduce_text <- function(txt, blocks, stray_ends, loose_starts, start_len, end_len) {
-	complete <- blocks$complete
-	n_removed <- length(stray_ends) + length(loose_starts)
-	spans <- data.frame(
-		from = c(blocks$start[complete], stray_ends, loose_starts),
-		to = c(blocks$end[complete] + end_len - 1L, stray_ends + end_len - 1L, loose_starts + start_len - 1L),
-		replacement = c(blocks$marker[complete], rep("", n_removed)),
-		block = c(which(complete), rep(NA_integer_, n_removed)),
-		stringsAsFactors = FALSE
-	)
+.reduce_text <- function(txt, from, to, replacement, block) {
+	spans <- data.frame(from = from, to = to, replacement = replacement, block = block, stringsAsFactors = FALSE)
 	spans <- spans[order(spans$from), , drop = FALSE]
 
 	# The text before each span, and after the last one
@@ -322,36 +395,51 @@
 	out
 }
 
-#' A complete block's content, without its marker (internal)
+#' A complete block's content, between its fences (internal)
 #'
-#' @param block One row of the blocks table.
+#' @param block One row of the blocks table from `.pair_fences()`.
 #' @return A list with:
 #'   * `text`: white space collapsed, for showing and comparing,
 #'   * `raw`: for fingerprinting,
-#'   * `marker_first`: whether only white space comes before the marker, or `NA` if there's no placeholder,
-#'   * `image` and `caption`: the first image's path and alt text, or `NA`. A plot is fingerprinted by its image file,
-#'     and its caption is what the report shows.
+#'   * `image` and `caption`: the first image's path and its caption, or `NA`. The caption is the image's alt text,
+#'     or if that's empty, the other text in the block: Quarto writes a figure's caption, such as "Figure 1: Fuel
+#'     economy", under the image rather than as its alt text. A plot is fingerprinted by its image file, and its
+#'     caption is what the report shows.
 #' @noRd
-.block_content <- function(txt, block, tokens, start_len) {
-	inner_from <- block$start + start_len
-	inner <- substr(txt, inner_from, block$end - 1L)
-	marker_first <- NA
-	k <- block$first_token
-	if (!is.na(k)) {
-		marker_first <- !grepl("\\S", substr(txt, inner_from, tokens$pos[k] - 1L))
-		rel <- tokens$pos[k] - inner_from + 1L
-		inner <- paste0(substr(inner, 1L, rel - 1L), substr(inner, rel + tokens$len[k], nchar(inner)))
-	}
+.block_content <- function(txt, block) {
+	inner <- substr(txt, block$start + block$start_len, block$end - 1L)
 	# Pandoc writes a path with spaces in angle brackets: ![alt](<media/my image.png>)
 	image_pattern <- "!\\[((?:[^\\]\\\\]|\\\\.)*)\\]\\(\\s*(?:<([^>\n]+)>|([^)\\s]+))"
 	image <- regmatches(inner, regexec(image_pattern, inner, perl = TRUE))[[1]]
+	caption <- NA_character_
+	if (length(image)) {
+		caption <- trimws(gsub("\\s+", " ", image[2]))
+		if (!nzchar(caption)) {
+			caption <- .text_beside_image(inner)
+		}
+	}
 	list(
 		text = trimws(gsub("\\s+", " ", inner)),
 		raw = inner,
-		marker_first = marker_first,
 		image = if (length(image)) (if (nzchar(image[3])) image[3] else image[4]) else NA_character_,
-		caption = if (length(image)) trimws(gsub("\\s+", " ", image[2])) else NA_character_
+		caption = caption
 	)
+}
+
+#' A block's text without its images and table borders, such as a figure caption written under the image (internal)
+#'
+#' In a Word document rendered by Quarto, a figure is a one-cell table holding the image and its caption. Pandoc
+#' writes that back as a grid table, and may wrap an image's size attributes over two lines of it.
+#' @param inner The block's content.
+#' @return The text, with white space collapsed and cut to 120 characters, or `""`.
+#' @noRd
+.text_beside_image <- function(inner) {
+	lines <- .split_lines(inner)
+	# Table borders: +----+, +:===:+, and the dashes of simple tables
+	lines <- lines[!grepl("^\\s*(\\+[-=:+]+\\+?|:?-{3,}[-: ]*)\\s*$", lines)]
+	text <- gsub("|", " ", paste(lines, collapse = " "), fixed = TRUE)
+	text <- gsub("!\\[[^]]*\\]\\([^)]*\\)(\\{[^}]*\\})?", " ", text)
+	substr(trimws(gsub("\\s+", " ", text)), 1L, 120L)
 }
 
 #' The columns of `.parse_stage()`, with no rows (internal)
@@ -364,9 +452,8 @@
 		line = integer(),
 		block_line = integer(),
 		block = integer(),
-		is_marker = logical(),
-		marker_first = logical(),
 		problem = character(),
+		end_token = character(),
 		heading = character(),
 		context_before = character(),
 		context_after = character(),
@@ -413,7 +500,7 @@
 #' that a change in line wrapping doesn't count. A table is fingerprinted by its words in sorted order, because Pandoc
 #' can reflow the cells of a grid table differently each time it writes it.
 #'
-#' @param raw The block's content, without its marker.
+#' @param raw The block's content, between its fences.
 #' @param image Path of the block's first image, or `NA`.
 #' @param base_dir Folder image paths are relative to. If the file isn't found there, `media/<file name>` in it is
 #'   tried, for images copied into a round folder.
@@ -450,71 +537,108 @@
 
 #' Broken draft blocks, one row each (internal)
 #'
-#' `.parse_stage()` gives a row per placeholder, so a block with two placeholders in it, as a block with a second
-#' start often has, would be reported twice. End markers with no start belong to no block, so each keeps its own row.
-#'
 #' @param lines Character vector, one element per line.
 #' @inheritParams .parse_stage
-#' @return The `.parse_stage()` rows for broken blocks, with `line` set to where the block starts.
+#' @return The `.parse_stage()` rows for broken blocks and stray end fences, with `line` set to where the block starts.
 #' @noRd
-.broken_blocks <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix) {
-	occurrences <- .parse_stage(
-		lines,
-		placeholder_prefix = placeholder_prefix,
-		draft_mode_prefix = draft_mode_prefix,
-		draft_mode_suffix = draft_mode_suffix
-	)
+.broken_blocks <- function(lines, placeholder_prefix) {
+	occurrences <- .parse_stage(lines, placeholder_prefix = placeholder_prefix)
 	broken <- occurrences[nzchar(occurrences$problem), , drop = FALSE]
-	broken <- broken[is.na(broken$block) | !duplicated(broken$block), , drop = FALSE]
-	# The start marker is what the writer has to find and fix, so point at it rather than at the placeholder
+	# The start fence is what the writer has to find and fix, so point at it
 	broken$line <- ifelse(is.na(broken$block_line), broken$line, broken$block_line)
 	broken
 }
 
-#' Broken draft blocks, as messages for clean_markdown(), diff_drafts() and replace_placeholders() (internal)
+#' Draft lines from an earlier version that couldn't be converted to fences (internal)
+#'
+#' `.normalise_placeholders()` turns each `DRAFT_CONTENT_START ... DRAFT_CONTENT_END` block with a marker into fences.
+#' What's left has no placeholder to name the fences after: a block with no marker, or a `DRAFT_CONTENT_END` with no
+#' start. Each needs fixing by hand, once.
 #'
 #' @param lines Character vector, one element per line.
 #' @inheritParams .parse_stage
-#' @param ignore Problems to leave out, such as `"no-placeholder"` for replace_placeholders(), which keeps those
-#'   blocks as they are. A block with no other problem isn't reported.
+#' @return A data frame with `line` and `message`, one row per block or stray end.
+#' @noRd
+.old_format_lines <- function(lines, placeholder_prefix) {
+	txt <- .normalise_placeholders(paste(lines, collapse = "\n"), placeholder_prefix, styling = FALSE)
+	matches <- gregexpr("DRAFT_CONTENT_(START|END)", txt)
+	words <- regmatches(txt, matches)[[1]]
+	line_of <- findInterval(.match_positions(matches), .line_starts(.split_lines(txt)))
+	out <- data.frame(line = integer(), message = character(), stringsAsFactors = FALSE)
+	open <- FALSE
+	for (k in seq_along(words)) {
+		if (words[k] == "DRAFT_CONTENT_START") {
+			out[nrow(out) + 1L, ] <- list(
+				line_of[k],
+				paste0(
+					"a DRAFT_CONTENT_START block from an earlier version of knittogether has no placeholder in it, so it can't be ",
+					"converted. Replace its fences with ", placeholder_prefix, "start_<id> and ", placeholder_prefix, "end_<id>"
+				)
+			)
+			open <- TRUE
+		} else if (open) {
+			# The end of the block just reported
+			open <- FALSE
+		} else {
+			out[nrow(out) + 1L, ] <- list(
+				line_of[k],
+				"DRAFT_CONTENT_END from an earlier version of knittogether with no DRAFT_CONTENT_START before it. Delete it"
+			)
+		}
+	}
+	out
+}
+
+#' Broken draft blocks, as messages for clean_markdown(), diff_drafts() and replace_placeholders() (internal)
+#'
+#' Lines from an earlier version that couldn't be converted (see `.old_format_lines()`) are included.
+#'
+#' @param lines Character vector, one element per line.
+#' @inheritParams .parse_stage
 #' @return A character vector named `"x"`, one cli bullet per broken block (empty if none).
 #' @noRd
-.draft_problems <- function(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix, ignore = character()) {
-	broken <- .broken_blocks(lines, placeholder_prefix, draft_mode_prefix, draft_mode_suffix)
-	problems_of <- lapply(strsplit(broken$problem, "; ", fixed = TRUE), setdiff, ignore)
-	broken <- broken[lengths(problems_of) > 0, , drop = FALSE]
-	problems_of <- problems_of[lengths(problems_of) > 0]
-	if (!nrow(broken)) {
-		return(character())
-	}
+.draft_problems <- function(lines, placeholder_prefix) {
+	broken <- .broken_blocks(lines, placeholder_prefix)
+	old <- .old_format_lines(lines, placeholder_prefix)
+	fence <- function(side, id) paste0(placeholder_prefix, side, "_", id)
 
 	msgs <- vapply(
 		seq_len(nrow(broken)),
 		function(i) {
 			block <- broken[i, ]
-			problems <- problems_of[[i]]
-			what <- if (is.na(block$token)) "a draft block" else paste0("the block for ", block$token)
+			what <- paste0("the block for ", block$token)
 			# Each message says what clearing would do to the writer's text, which is why it matters
 			parts <- vapply(
-				problems,
+				strsplit(block$problem, "; ", fixed = TRUE)[[1]],
 				function(problem) {
 					switch(
 						problem,
 						"start-without-end" = paste0(
 							what,
 							" has no ",
-							draft_mode_suffix,
+							fence("end", block$id),
 							", so it and everything after it can't be cleared"
 						),
 						"nested-start" = paste0(
-							"a second ",
-							draft_mode_prefix,
-							" inside ",
+							"another start fence inside ",
 							what,
-							", so the two blocks would be cleared as one"
+							", before its ",
+							fence("end", block$id)
 						),
-						"no-placeholder" = "a draft block with no placeholder (its marker was deleted), so its content can't be refilled",
-						"end-without-start" = paste0(draft_mode_suffix, " with no ", draft_mode_prefix, " before it"),
+						"mismatched-end" = paste0(
+							what,
+							" ends with ",
+							sub(placeholder_prefix, paste0(placeholder_prefix, "end_"), block$end_token, fixed = TRUE),
+							" instead of ",
+							fence("end", block$id),
+							", so it can't be cleared"
+						),
+						"end-without-start" = paste0(
+							fence("end", block$id),
+							" with no ",
+							fence("start", block$id),
+							" before it"
+						),
 						problem
 					)
 				},
@@ -525,7 +649,8 @@
 		character(1)
 	)
 
-	# cli reads braces as code, and the markers are the user's own text
+	msgs <- c(msgs, paste0("line ", old$line, ": ", old$message))[order(c(broken$line, old$line))]
+	# cli reads braces as code, and the fences are the user's own text
 	msgs <- gsub("}", "}}", gsub("{", "{{", msgs, fixed = TRUE), fixed = TRUE)
 	names(msgs) <- rep("x", length(msgs))
 	msgs

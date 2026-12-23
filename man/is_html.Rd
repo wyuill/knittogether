@@ -28,7 +28,6 @@ if (is_pptx()) "Only in the slides"
 }
 \seealso{
 Other output format:
-\code{\link[=hide_markers_css]{hide_markers_css()}},
 \code{\link[=output_type]{output_type()}}
 }
 \concept{output format}

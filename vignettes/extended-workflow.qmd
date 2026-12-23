@@ -24,7 +24,7 @@ If you haven't already, read `vignette("knittogether")` first. It explains the t
 
 ## Example files
 
-In practice it may be that a colleague would give you this file but in order for the example can run anywhere, the code below creates a Worddocument, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in `file.path(temp_dir, ...)`. You won't need that in your own work.
+In practice a colleague would give you this file, but so that the example can run anywhere, the code below creates a Word document, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in `file.path(temp_dir, ...)`. You won't need that in your own work.
 
 ::: {.callout-note collapse="true"}
 ## Code to create the example files
@@ -33,152 +33,14 @@ In practice it may be that a colleague would give you this file but in order for
 
 ```{r setup}
 #| code-fold: true
-library(pandoc)
-library(withr)
-# Use a temporary working directory for this vignette
+#| file: ../tests/testthat/helper-example.R
+```
+
+```{r files}
+library(knittogether)
+# Use a temporary folder for this example
 temp_dir <- file.path(tempdir(), "knittogether_vignette_workflow")
-dir.create(temp_dir, showWarnings = FALSE, recursive = TRUE)
-
-# Recreates the starting files, so the example can be run again from scratch
-create_base_files <- function(output = "docx", child_qmd = TRUE, image = TRUE, bib = TRUE, render = TRUE) {
-
-  if (child_qmd) {
-  child_qmd <- paste(
-    "## Content from a child qmd",
-    "",
-    "```{r}",
-    "plot(1, 1)",
-    "```",
-    "",
-    "The addition of 1 and 1 is `r 1+1`.",
-    "",
-    sep = "\n")
-
-  writeLines(child_qmd, file.path(temp_dir, "child_example.qmd"))
-  }
-
-  if (image) {
-  png(file.path(temp_dir, "image.png"), width = 600, height = 400)
-  x <- 1:10
-  plot(x, x^2, type = "b", col = "blue", pch = 19,
-       main = "Example Image Created in R", xlab = "X values", ylab = "Y values (squared)")
-  dev.off()
-  }
-
-  if (bib) {
-  bib <- ("@book{roseRosesStrategyPreventive2008,
-          title = {Rose's {{Strategy}} of {{Preventive Medicine}}},
-          author = {Rose, Geoffrey},
-          year = 2008,
-          month = jan,
-          publisher = {OUP Oxford},
-          abstract = {},
-          isbn = {978-0-19-101559-5}
-          }"
-          )
-
-    writeLines(bib, file.path(temp_dir, "example.bib"))
-  }
-
-  if (output == "docx") {
-  example_qmd <- r"(
----
-title: "Example Word Document"
-subtitle: "This document is used as a knittogether example"
-format: docx
----
-
-# Introduction
-
-Lorem ipsum dolor sit amet.[@roseRosesStrategyPreventive2008]
-
-![Fig 1. A plot](image.png){fig-alt="A image"}
-
-## More info
-
-  -   Lorem ipsum dolor sit amet consectetur adipiscing elit.
-  -   Quisque faucibus ex sapien vitae pellentesque sem placerat.
-  -   Tempus leo eu aenean sed diam urna tempor.
-
-# Main content
-
-Lorem ipsum dolor sit amet consectetur adipiscing elit. placeholder_total.
-
-  1.  Quisque faucibus ex sapien vitae pellentesque sem placerat.
-      1.  In id cursus mi pretium tellus duis convallis.
-  2.  Tempus leo eu aenean sed diam urna tempor.
-
-| Col1 | Col2 | Col3 |
-|------|------|------|
-| A    | 1    | 4    |
-| B    | 2    | 5    |
-| C    | 3    | 6    |
-
-: Table 1. This is a table
-
-Lorem ipsum dolor sit amet consectetur adipiscing elit.
-
-placeholder_childqmd
-
-Lorem ipsum dolor sit amet consectetur adipiscing elit.
-
-placeholder_1x1plot
-
-Lorem ipsum dolor sit amet consectetur adipiscing elit.
-
-The number of rows in the data set is placeholder_mtcarsrows.
-)"
-
-  writeLines(example_qmd, file.path(temp_dir, "example.qmd"))
-
-  if (render) {
-    pandoc::pandoc_run(c(file.path(temp_dir, "example.qmd"), "-f",
-                         "markdown", "-o", file.path(temp_dir, "example.docx")))
-    }
-  } else if (output == "pptx") {
-    example_qmd <- r"(
----
-title: "Example PowerPoint Presentation"
-subtitle: "This presentation is used as a knittogether example"
-format: pptx
----
-
-# Introduction
-
-## Background
-
-Lorem ipsum dolor sit amet.
-
-# Main Content
-
-## Dinner
-
-  -   Lorem ipsum dolor sit amet consectetur adipiscing elit.
-  -   Quisque faucibus ex sapien vitae pellentesque sem placerat.
-  -   Tempus leo eu aenean sed diam urna tempor.
-
-Lorem ipsum dolor sit amet consectetur adipiscing elit. placeholder_total.
-
-  1.  Quisque faucibus ex sapien vitae pellentesque sem placerat.
-      1.  In id cursus mi pretium tellus duis convallis.
-  2.  Tempus leo eu aenean sed diam urna tempor.
-
-## A plot
-
-placeholder_1x1plot
-
-)"
-
-  writeLines(example_qmd, file.path(temp_dir, "example.qmd"))
-
-    if (render) {
-      pandoc::pandoc_run(c(file.path(temp_dir, "example.qmd"), "-f",
-                           "markdown", "-o", file.path(temp_dir, "example.pptx")))
-      }
-  }
-}
-
-create_base_files(output = "docx")
+create_base_files(temp_dir)
 ```
 :::
 
@@ -244,13 +106,13 @@ map <- knittogether::placeholder_map(
 
 `total` is a scalar: a plain value passed straight to `placeholder_map()`. Scalars are quick, but they can only go inline and they don't carry a description, so the validation report tells you less about them. You can also define a scalar with `define_content()` and pass it to `placeholder_map()` in `specs` if you want a description.
 
-`childqmd` uses `"asis"`, which writes its content exactly as given: here an include of `child_example.qmd`, a Quarto file beside `example.md`. Included files run in the same session as the main document, so any data they use must already be loaded before the includes is run.
+`childqmd` uses `"asis"`, which writes its content exactly as given: here an include of `child_example.qmd`, a Quarto file beside `example.md`. Included files run in the same session as the main document, so any data they use must already be loaded before the include runs.
 
 To keep a chunk you define in R out of the main Markdown, give it `chunk_options = list(as_child = TRUE)`. It's then written to a file of its own, `child_<id>.qmd` (in `child_dir` if you set one), and included from there.
 
 ## Fill the placeholders
 
-This example goes straight to the final version, so draft mode and markers are off. For a draft you'll send back to Word, leave both at their defaults. See "Going back and forth with Word" in `vignette("knittogether")`.
+This example goes straight to the final version, so draft mode is off. For a draft you'll send back to Word, leave it at its default. See "Going back and forth with Word" in `vignette("knittogether")`.
 
 ```{r replace}
 #| message: false
@@ -262,8 +124,7 @@ knittogether::replace_placeholders(
   placeholder_prefix = "placeholder_",
   validation_path = file.path(temp_dir, "validation"),
   code_content = map,
-  draft_mode = FALSE,
-  marker_mode = "off"
+  draft_mode = FALSE
 )
 ```
 
@@ -289,7 +150,7 @@ The number of rows in the data set is `r knitr::inline_expr("{ nrow(mtcars) }")`
 
 Because `validation_path` was set, the `validation/` folder now has a `validation_report()`. It's a CSV listing each placeholder, whether it was filled, whether it has content defined, and whether its code changed since the last run. If the reactable and htmlwidgets packages are installed, there's also an HTML table you can search and sort.
 
-Markers are off in this example, so the report can't see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with `run_workflow()`, it checks every stage of the round.
+Draft mode is off in this example, so the report can't see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with `run_workflow()`, it checks every stage of the round.
 
 ## Render
 

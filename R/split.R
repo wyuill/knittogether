@@ -30,9 +30,11 @@
 #' on every page. Give `setup` a file that does this, and it's added to the top of each page.
 #'
 #' When `output_dir` is one folder, or `NULL` for the working directory, `split_markdown()` lists the page folders it
-#' made in a file called `.knittogether-split` inside it. If a later run no longer makes one of them, because a
-#' heading was renamed or removed, the files `split_markdown()` wrote there are deleted. Otherwise the old page would
-#' stay in the site's navigation. Any other files in that folder are left alone, with a warning.
+#' made in a file inside it named after the source file, such as `.knittogether-split-report.md`. If a later run of
+#' the same file no longer makes one of them, because a heading was renamed or removed, the files `split_markdown()`
+#' wrote there are deleted. Otherwise the old page would stay in the site's navigation. Any other files in that folder
+#' are left alone, with a warning. Each source file has its own list, so two reports split into the same folder don't
+#' remove each other's pages.
 #'
 #' @param markdown_file
 #'   Path to the Markdown file to split.
@@ -62,10 +64,6 @@
 #'   Optional path to a file that loads packages and data for every page: an `.R` script, which each page runs with
 #'   `source()` in a hidden chunk, or a `.qmd` or `.md` file, which each page includes. Needs `qmd` to be
 #'   `"separate"` or `"embed"`.
-#' @param overwrite
-#'   Logical. If `FALSE`, stop before writing anything if one of the files would write over an existing file.
-#'   Defaults to `TRUE`. Either way, the files written for a page that this run no longer makes are removed, as
-#'   described above: they were made by `split_markdown()`, and leaving them would keep the old page in the site.
 #'
 #' @return A character vector of paths to the page files, landing page first. With `landing = "none"`, if there was
 #'   content before the first split point, the path to `split_preamble.md` comes first.
@@ -89,8 +87,7 @@ split_markdown <- function(
 	split_pattern = "^# ",
 	qmd = c("none", "separate", "embed"),
 	landing = c("first", "none"),
-	setup = NULL,
-	overwrite = TRUE
+	setup = NULL
 ) {
 	qmd <- match.arg(qmd)
 	landing <- match.arg(landing)
@@ -162,11 +159,6 @@ split_markdown <- function(
 	page_files <- file.path(page_dirs, if (qmd == "embed") "index.qmd" else "output.md")
 	qmd_files <- if (qmd == "separate") file.path(page_dirs, "index.qmd") else character()
 
-	# Check every file before writing any, so a stop doesn't leave half a site
-	for (path in c(preamble_path, page_files, qmd_files)) {
-		check_overwrite(path, overwrite)
-	}
-
 	# Step 4: repair what moving sections into folders breaks.
 	# Pandoc writes every footnote at the end of the document, which would leave them all on the last page.
 	bodies <- .move_footnotes(lapply(pages, `[[`, "body"))
@@ -201,7 +193,7 @@ split_markdown <- function(
 	# folder holding all the pages (NULL is the working directory): with a folder per page given by the user, there's
 	# no one place to look.
 	if (length(output_dir) <= 1) {
-		.update_split_manifest(output_dir %||% ".", slugs)
+		.update_split_manifest(output_dir %||% ".", slugs, markdown_file)
 	}
 
 	c(preamble_path, page_files)
@@ -696,10 +688,14 @@ split_markdown <- function(
 }
 
 #' Record the page folders made, and remove generated files from ones no longer made (internal)
+#'
+#' The list is kept per source file, so splitting another report into the same folder doesn't remove this one's
+#' pages.
+#' @param source The Markdown file that was split.
 #' @keywords internal
 #' @noRd
-.update_split_manifest <- function(output_dir, slugs) {
-	manifest <- file.path(output_dir, ".knittogether-split")
+.update_split_manifest <- function(output_dir, slugs, source) {
+	manifest <- file.path(output_dir, paste0(".knittogether-split-", basename(source)))
 	old <- if (file.exists(manifest)) readLines(manifest, warn = FALSE) else character()
 	for (slug in setdiff(old, slugs)) {
 		dir <- file.path(output_dir, slug)

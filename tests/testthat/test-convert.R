@@ -1,13 +1,5 @@
 # Helpers ----
 
-# Create a DOCX from Markdown using pandoc
-make_docx_from_md <- function(md_text, target_docx) {
-	md_file <- tempfile(fileext = ".md")
-	writeLines(md_text, md_file)
-	run_pandoc(c(shQuote(md_file), "-f", "markdown", "-t", "docx", "-o", shQuote(target_docx)))
-	target_docx
-}
-
 # Create a DOCX containing an embedded image
 make_docx_with_image <- function(target_docx) {
 	img <- tempfile(fileext = ".png")
@@ -16,15 +8,7 @@ make_docx_with_image <- function(target_docx) {
 	dev.off()
 
 	md <- c("# Document with image", "", "Here is an embedded image:", "", sprintf("![](%s)", img))
-	make_docx_from_md(md, target_docx)
-}
-
-# Create a PPTX from Markdown using pandoc
-make_pptx_from_md <- function(md_text, target_pptx) {
-	md_file <- tempfile(fileext = ".md")
-	writeLines(md_text, md_file)
-	run_pandoc(c(shQuote(md_file), "-f", "markdown", "-t", "pptx", "-o", shQuote(target_pptx)))
-	target_pptx
+	md_to_office(md, target_docx)
 }
 
 
@@ -58,7 +42,7 @@ test_that("convert writes the markdown and returns where it put the files", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "shape.docx")
 	output <- file.path(tmp, "shape.md")
-	make_docx_from_md("Hello **world**", input)
+	md_to_office("Hello **world**", input)
 
 	result <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
 
@@ -72,7 +56,7 @@ test_that("convert works when the file names contain spaces", {
 	dir.create(file.path(tmp, "my drafts"))
 	input <- file.path(tmp, "my drafts", "Draft report v2.docx")
 	output <- file.path(tmp, "my drafts", "draft report.md")
-	make_docx_from_md("Hello **world**", input)
+	md_to_office("Hello **world**", input)
 
 	convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
 	expect_identical(readLines(output), "Hello **world**")
@@ -101,7 +85,7 @@ test_that("pandoc_args reach pandoc", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "args.docx")
 	long <- paste(rep("word", 40), collapse = " ")
-	make_docx_from_md(long, input)
+	md_to_office(long, input)
 
 	wrapped <- file.path(tmp, "wrapped.md")
 	convert_markdown(input_file = input, markdown_file = wrapped)
@@ -121,7 +105,7 @@ test_that("convert creates a markdown file from pptx", {
 	tmp <- withr::local_tempdir()
 	input <- file.path(tmp, "simple.pptx")
 	output <- file.path(tmp, "simple_from_pptx.md")
-	make_pptx_from_md("Hello **slides**", input)
+	md_to_office("Hello **slides**", input)
 
 	res <- convert_markdown(input_file = input, markdown_file = output, media_base_dir = NULL)
 

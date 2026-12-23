@@ -30,20 +30,20 @@ NULL
 	grepl("^(/|~|[A-Za-z]:[/\\\\]|\\\\\\\\)", path)
 }
 
-#' Create or refresh the folder for this round (internal)
+#' Choose the folder for this round, creating it if it's new (internal)
 #'
 #' A new round gets a new folder. A run on the same returned file as the latest round for this Markdown file is
-#' the same round, so its folder is refreshed (see `.clear_round()`). A folder named with `round_name` that already
-#' has files is refreshed too, with a warning if it held a different returned file.
+#' the same round, so it reuses that folder. A folder named with `round_name` that already has files is reused too,
+#' with a warning if it held a different returned file. A reused folder isn't cleared here: [run_workflow()] calls
+#' `.clear_round()` once the conversion has worked, so a failed conversion leaves the earlier copies as they were.
 #'
 #' @param rounds_dir Folder that holds the rounds. A relative path is taken from the folder of `markdown_file`.
 #' @param round_name Name of this round's folder. `NULL` gives `<markdown file name>_<date>_<time>`.
 #' @param markdown_file The Markdown file the run writes.
 #' @param returned_file The writer's file this run converts.
-#' @param overwrite If `FALSE`, stop rather than refresh a round folder that already has files in it.
 #' @return The path to the round folder, which now exists.
 #' @noRd
-.start_round <- function(rounds_dir, round_name, markdown_file, returned_file = NULL, overwrite = TRUE) {
+.start_round <- function(rounds_dir, round_name, markdown_file, returned_file = NULL) {
 	if (!is.character(rounds_dir) || length(rounds_dir) != 1L || !nzchar(rounds_dir)) {
 		cli::cli_abort(
 			"{.arg rounds_dir} must be a single folder path, or {.code NULL} to keep no copies.",
@@ -51,25 +51,11 @@ NULL
 		)
 	}
 	parent <- if (.is_absolute_path(rounds_dir)) rounds_dir else file.path(dirname(markdown_file), rounds_dir)
-	refuse <- function(round, why) {
-		cli::cli_abort(
-			c(
-				"{.file {round}} {why}, and overwrite = FALSE, so it wasn't refreshed.",
-				"i" = "Set {.code overwrite = TRUE} to refresh it, or give a new {.arg round_name}."
-			),
-			class = "knittogether_error",
-			call = rlang::caller_env(2)
-		)
-	}
 
 	if (is.null(round_name)) {
 		stem <- tools::file_path_sans_ext(basename(markdown_file))
 		latest <- .latest_round(parent, stem)
 		if (!is.null(latest) && .same_returned(latest, returned_file)) {
-			if (!isTRUE(overwrite)) {
-				refuse(latest, "is already the round for this returned file")
-			}
-			.clear_round(latest)
 			cli::cli_inform(
 				c("i" = "Same returned file as {.file {latest}}, so this run refreshes that round."),
 				class = "knittogether_round_refreshed"
@@ -84,9 +70,6 @@ NULL
 		}
 		round <- file.path(parent, round_name)
 		if (dir.exists(round) && length(list.files(round, all.files = TRUE, no.. = TRUE))) {
-			if (!isTRUE(overwrite)) {
-				refuse(round, "already has files in it")
-			}
 			# Only a folder that holds a returned file holds a round. Other files, such as your own notes, are left alone
 			# by .clear_round(), so there's nothing to warn about.
 			if (length(.kept_returned(round)) && !.same_returned(round, returned_file)) {
@@ -98,7 +81,6 @@ NULL
 					class = "knittogether_round_reused"
 				)
 			}
-			.clear_round(round)
 		}
 	}
 
@@ -282,13 +264,13 @@ NULL
 
 #' Find the round before this one (internal)
 #'
-#' For a timed round, the previous round is the folder beside it, for the same Markdown file, with the latest time
-#' before this one.
+#' The previous round is the folder beside it that started last before this one. A timed round's start is the time in
+#' its name. A round named with `round_name` has no time in its name, so it started when its copy of the writer's
+#' file was made, and a named round with no copy yet counts as the newest.
 #'
-#' A round named with `round_name` has no time in its name, so the time it started is when its copy of the writer's
-#' file was made. Its previous round is the one beside it that started last before that, timed or named, whichever
-#' Markdown file it was for. A named round with no copy of the writer's file yet counts as the newest. Without this,
-#' a run of named rounds would never be compared with each other.
+#' Timed rounds are named after their Markdown file, so a timed round only follows timed rounds of the same file. A
+#' named round could be for any file, so it's considered either way: a named round can follow any round, and a timed
+#' round can follow a named one.
 #'
 #' A folder holding the same returned file as `round` is part of the same round, not the one before, so it's
 #' skipped: comparing with it would compare the writer's file with output they were never sent.
@@ -304,15 +286,13 @@ NULL
 	others <- .parse_round_names(siblings)
 	this <- .parse_round_names(basename(round))
 	if (!is.na(this$key)) {
-		# Timed: only earlier timed rounds of the same document
-		others <- others[!is.na(others$key) & others$stem == this$stem & others$key < this$key, , drop = FALSE]
-		order_by <- order(others$key, decreasing = TRUE)
-	} else {
-		others$start <- .round_start(parent, others)
-		this_start <- .round_start(parent, this)
-		others <- others[!is.na(others$start) & others$start < (if (is.na(this_start)) Inf else this_start), , drop = FALSE]
-		order_by <- order(others$start, decreasing = TRUE)
+		# Timed rounds of another document don't count
+		others <- others[is.na(others$key) | others$stem == this$stem, , drop = FALSE]
 	}
+	others$start <- .round_start(parent, others)
+	this_start <- .round_start(parent, this)
+	others <- others[!is.na(others$start) & others$start < (if (is.na(this_start)) Inf else this_start), , drop = FALSE]
+	order_by <- order(others$start, decreasing = TRUE)
 	returned <- .kept_returned(round)
 	for (name in others$name[order_by]) {
 		candidate <- file.path(dirname(round), name)

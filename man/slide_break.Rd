@@ -7,7 +7,8 @@
 slide_break()
 }
 \value{
-\code{"---"} in PowerPoint output, otherwise \code{NULL}.
+\code{"---"} in PowerPoint output, marked to be written into the document as it is, so a chunk can return it
+without \code{output: asis}. Otherwise \code{NULL}.
 }
 \description{
 Returns \verb{---}, which starts a new slide, when the document is being rendered to PowerPoint. In every other

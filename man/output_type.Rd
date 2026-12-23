@@ -17,7 +17,6 @@ output_type()
 }
 \seealso{
 Other output format:
-\code{\link[=hide_markers_css]{hide_markers_css()}},
 \code{\link[=is_pptx]{is_pptx()}}
 }
 \concept{output format}

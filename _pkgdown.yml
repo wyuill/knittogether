@@ -40,12 +40,11 @@ reference:
   contents:
   - is_html
   - output_type
-  - hide_markers_css
 - title: Checking
   desc: Check each placeholder through a round, find broken draft blocks, see what the writer changed and check accessibility.
   contents:
   - validation_report
-  - check_markers
+  - check_drafts
   - diff_drafts
   - accessibility_scan
 - title: Long documents

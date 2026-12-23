@@ -144,10 +144,19 @@
 	use_default <- identical(pandoc_version, "default")
 
 	if (new_enough(version)) {
-		# For "default", run the executable that was checked. pandoc::pandoc_run(version = "default") can fail to
-		# locate the binary even when pandoc_version() reports it, so use the one on PATH directly.
-		on_path <- unname(Sys.which("pandoc"))
-		return(list(ver = version, binary = if (use_default && nzchar(on_path)) on_path else NULL))
+		if (!use_default) {
+			return(list(ver = version, binary = NULL))
+		}
+		# pandoc::pandoc_run(version = "default") can fail to locate the binary even when pandoc_version() reports it,
+		# so run a program directly. The one pandoc_bin() names comes first, then the one on PATH, which can be a
+		# different, older Pandoc. Each one's own version is checked, so the program run is one that was checked.
+		candidates <- c(tryCatch(pandoc::pandoc_bin("default"), error = function(e) NULL), Sys.which("pandoc"))
+		for (bin in unique(unname(candidates[nzchar(candidates)]))) {
+			found <- .pandoc_version_at(bin)
+			if (new_enough(found)) {
+				return(list(ver = found, binary = bin))
+			}
+		}
 	}
 
 	# Only "default" falls back: someone who asked for a particular version should get that one or an error

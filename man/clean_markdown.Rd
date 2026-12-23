@@ -12,12 +12,9 @@ clean_markdown(
   heading_offset = FALSE,
   clear_draft = FALSE,
   on_problem = c("error", "warn"),
-  draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END",
   clear_placeholder_styling = TRUE,
   placeholder_prefix = "placeholder_",
-  output_file = NULL,
-  overwrite = TRUE
+  output_file = NULL
 )
 }
 \arguments{
@@ -45,35 +42,32 @@ to \code{FALSE}.}
 \item{heading_offset}{Logical. If \code{TRUE}, move every heading down one level, up to level 6, so a Word "Heading 1" doesn't become the
 page title in HTML. Applied after \code{pptx_section_offset}. Defaults to \code{FALSE}.}
 
-\item{clear_draft}{Logical. If \code{TRUE}, replace each draft block with the placeholder it was filled from, ready for
-\code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must be the one the draft was filled with. If it
-isn't, no placeholder is found, and the block is removed with nothing left to fill. Defaults to \code{FALSE}.}
+\item{clear_draft}{Logical. If \code{TRUE}, replace each draft block, \verb{placeholder_start_x ... placeholder_end_x}, with its placeholder
+\code{placeholder_x}, ready for \code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must be the one the
+draft was filled with. Draft blocks written by earlier versions of knittogether, \verb{DRAFT_CONTENT_START ... DRAFT_CONTENT_END} with a marker inside, are cleared too. Defaults to \code{FALSE}.}
 
-\item{on_problem}{What to do when \code{clear_draft = TRUE} finds a broken draft block. A block is broken if it has a start with no
-end, an end with no start, a second start inside it, or no marker. \code{\link[=check_markers]{check_markers()}} finds the same problems.
+\item{on_problem}{What to do when \code{clear_draft = TRUE} finds a broken draft block. A block is broken if it has a start fence with
+no end, an end fence with no start, a second start inside it, or an end fence for another placeholder.
+\code{\link[=check_drafts]{check_drafts()}} finds the same problems.
 \itemize{
 \item \code{"error"} (the default) stops and writes nothing, naming each broken block.
-\item \code{"warn"} warns, then clears the blocks that can be cleared. A block with no end is left as it is, along with
-everything after it. A block with no marker is removed.
+\item \code{"warn"} warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
+along with everything after it.
 }}
 
-\item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
-Avoid \verb{--}, which Word turns into a dash.}
-
 \item{clear_placeholder_styling}{Logical. If \code{TRUE} (the default), remove the Word style and any bold, italic, superscript or subscript from
-placeholders, so \verb{[placeholder_total]\{custom-style="PlaceholderMarker"\}} becomes \code{placeholder_total}. Only
-placeholders are changed.}
+placeholders and draft fences, so \verb{[placeholder_total]\{custom-style="MyStyle"\}} or highlighted
+\verb{[placeholder_total]\{.mark\}} becomes \code{placeholder_total}. Only placeholders and fences are changed. With \code{FALSE}, a styled draft block is cleared to
+its placeholder in the same style.}
 
 \item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
-the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}. Pick a prefix that won't turn up by
-accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks
-for it. Defaults to \code{"placeholder_"}.}
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
 
 \item{output_file}{Where to write the result, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which writes over
 \code{markdown_file}.}
-
-\item{overwrite}{Logical. If \code{FALSE}, stop rather than write over an existing file. Defaults to \code{TRUE}. Use \code{\link[=timestamped_path]{timestamped_path()}}
-to keep earlier versions.}
 }
 \value{
 The cleaned lines, invisibly.
@@ -83,8 +77,8 @@ Fixes what Word and PowerPoint leave behind after \code{\link[=convert_markdown]
 is optional, and they run in this order:
 \enumerate{
 \item Accept or reject tracked changes kept by \code{convert_markdown(track_changes = "all")}.
+\item Remove Word styling and formatting from placeholders and draft fences.
 \item Turn draft blocks written by \code{\link[=replace_placeholders]{replace_placeholders()}} back into their placeholders, ready to fill again.
-\item Remove Word styling and formatting from placeholders.
 \item Remove the escaping Pandoc adds to citations.
 \item Move headings down a level: all of them, or only PowerPoint slides under a section.
 }

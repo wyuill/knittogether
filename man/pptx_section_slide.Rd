@@ -4,18 +4,18 @@
 \alias{pptx_section_slide}
 \title{Write a heading with a background image}
 \usage{
-pptx_section_slide(level = 1, title, bg = NULL, include_html = TRUE, bg_dir)
+pptx_section_slide(title, bg_dir, level = 1, bg = NULL, include_html = TRUE)
 }
 \arguments{
-\item{level}{Heading level: 1 for \verb{#}, 2 for \verb{##} and so on. Defaults to 1.}
-
 \item{title}{The heading text.}
+
+\item{bg_dir}{The folder that holds the background images.}
+
+\item{level}{Heading level: 1 for \verb{#}, 2 for \verb{##} and so on. Defaults to 1.}
 
 \item{bg}{Optional. The image's file name without the extension, for example \code{"blue"} for \code{blue.png}.}
 
 \item{include_html}{Logical. If \code{FALSE}, write nothing when the output isn't PowerPoint. Defaults to \code{TRUE}.}
-
-\item{bg_dir}{The folder that holds the background images.}
 }
 \value{
 The heading, marked to be written into the document as it is, so a chunk can return it without
@@ -31,7 +31,7 @@ image the same size as your slides.
 }
 \examples{
 \dontrun{
-pptx_section_slide(level = 1, title = "Results", bg = "blue", bg_dir = "backgrounds")
+pptx_section_slide("Results", bg_dir = "backgrounds", bg = "blue")
 }
 }
 \seealso{

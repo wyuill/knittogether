@@ -6,7 +6,8 @@
 #' format, including Word and HTML, it returns nothing, so the same document can render to all of them. Use it in
 #' inline code, `` `r slide_break()` ``, or as the `break_fun` of [auto_slide_break()].
 #'
-#' @return `"---"` in PowerPoint output, otherwise `NULL`.
+#' @return `"---"` in PowerPoint output, marked to be written into the document as it is, so a chunk can return it
+#'   without `output: asis`. Otherwise `NULL`.
 #' @examples
 #' # Outside a PowerPoint render this returns NULL
 #' slide_break()
@@ -14,7 +15,7 @@
 #' @export
 slide_break <- function() {
 	if (is_pptx()) {
-		"---"
+		.asis_output("---")
 	}
 }
 
@@ -55,6 +56,7 @@ insert_slide_break <- function(text, limit = 800, break_fun = slide_break, slide
 	if (is.null(slide_break_text)) {
 		return(text)
 	}
+	slide_break_text <- as.character(slide_break_text)
 	# Blank lines either side, so Pandoc reads `---` as a slide break rather than a heading underline
 	break_token <- paste0("\n\n", slide_break_text, "\n\n")
 
@@ -181,7 +183,7 @@ auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_l
 	if (is.null(slide_break_text)) {
 		return(text)
 	}
-	break_token <- paste0("\n\n", slide_break_text, "\n\n")
+	break_token <- paste0("\n\n", as.character(slide_break_text), "\n\n")
 
 	# Every pass that changes the text adds at least one break before a later character, so there can never be more
 	# passes than characters. Exceeding that means no progress is being made.
@@ -220,7 +222,8 @@ auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_l
 #' @param width The column's width, as a percentage of the slide. In `pptx_col_start()` this is the first column; in
 #'   `pptx_col_break()` the second. Defaults to 50.
 #'
-#' @return In PowerPoint output, the Markdown that starts, divides or ends the columns. Otherwise `NULL`.
+#' @return In PowerPoint output, the Markdown that starts, divides or ends the columns, marked to be written into the
+#'   document as it is, so a chunk can return it without `output: asis`. Otherwise `NULL`.
 #' @examples
 #' # Outside a PowerPoint render these return NULL
 #' pptx_col_start(width = 40)
@@ -230,7 +233,7 @@ auto_slide_break <- function(text, limit = 800, break_fun = slide_break, slide_l
 #' @export
 pptx_col_start <- function(width = 50) {
 	if (is_pptx()) {
-		paste0(":::: columns\n::: {.column width='", width, "%'}")
+		.asis_output(paste0(":::: columns\n::: {.column width='", width, "%'}"))
 	}
 }
 
@@ -238,7 +241,7 @@ pptx_col_start <- function(width = 50) {
 #' @export
 pptx_col_break <- function(width = 50) {
 	if (is_pptx()) {
-		paste0(":::\n::: {.column width='", width, "%'}")
+		.asis_output(paste0(":::\n::: {.column width='", width, "%'}"))
 	}
 }
 
@@ -246,7 +249,7 @@ pptx_col_break <- function(width = 50) {
 #' @export
 pptx_col_end <- function() {
 	if (is_pptx()) {
-		paste0(":::\n::::")
+		.asis_output(":::\n::::")
 	}
 }
 
@@ -327,11 +330,11 @@ pptx_col_end <- function() {
 #'   `output: asis`. `NULL` if there's nothing to write.
 #' @examples
 #' \dontrun{
-#' pptx_section_slide(level = 1, title = "Results", bg = "blue", bg_dir = "backgrounds")
+#' pptx_section_slide("Results", bg_dir = "backgrounds", bg = "blue")
 #' }
 #' @family PowerPoint
 #' @export
-pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE, bg_dir) {
+pptx_section_slide <- function(title, bg_dir, level = 1, bg = NULL, include_html = TRUE) {
 	if (!is.numeric(level) || length(level) != 1L || !level %in% 1:6) {
 		cli::cli_abort("{.arg level} must be a whole number from 1 to 6.", class = "knittogether_error")
 	}
@@ -375,11 +378,11 @@ pptx_section_slide <- function(level = 1, title, bg = NULL, include_html = TRUE,
 #' @return `text`, with the background added to those headings.
 #' @examples
 #' \dontrun{
-#' add_pptx_backgrounds_to_headers(text, levels = 1, bg = "blue", bg_dir = "backgrounds")
+#' add_pptx_backgrounds_to_headers(text, bg = "blue", bg_dir = "backgrounds", levels = 1)
 #' }
 #' @family PowerPoint
 #' @export
-add_pptx_backgrounds_to_headers <- function(text, levels = 1, bg, bg_dir, overwrite = TRUE) {
+add_pptx_backgrounds_to_headers <- function(text, bg, bg_dir, levels = 1, overwrite = TRUE) {
 	if (!is.character(text) || length(text) != 1L) {
 		cli::cli_abort("{.arg text} must be a single string.", class = "knittogether_error")
 	}

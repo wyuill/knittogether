@@ -1,38 +1,37 @@
-marker <- function(id) sprintf('[placeholder_%s]{custom-style="PlaceholderMarker"}', id)
+block <- function(id, value) paste0("placeholder_start_", id, " ", value, " placeholder_end_", id)
 
 # Tests for helpers
-test_that("markers are hidden, visible or left out, and .wrap_replacement() puts them in place", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	fill <- function(mode) {
-		writeLines("Total: placeholder_x", tmp)
-		replace_placeholders(tmp, code_content = list(x = 1), draft_mode = FALSE, marker_mode = mode)
-	}
-	expect_identical(fill("hidden"), 'Total: 1 [placeholder_x]{custom-style="PlaceholderMarker"}')
-	expect_identical(fill("show"), 'Total: 1 [placeholder_x]{custom-style="PlaceholderMarkerVisible"}')
-	expect_identical(fill("off"), "Total: 1")
-
-	hidden <- '[placeholder_x]{custom-style="HiddenStyle"}'
-	expect_identical(.wrap_replacement("value", hidden, "inline"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(.wrap_replacement("value", hidden, "asis"), 'value [placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(.wrap_replacement("value", hidden, "chunk"), 'value\n[placeholder_x]{custom-style="HiddenStyle"}')
-	expect_identical(.wrap_replacement("value", "", "inline"), "value")
-
-	draft <- c("START", "END")
-	expect_identical(
-		.wrap_replacement("value", hidden, "inline", draft),
-		'START [placeholder_x]{custom-style="HiddenStyle"} value END'
-	)
+test_that(".wrap_replacement() puts fences around content, or leaves it bare", {
+	fences <- c("placeholder_start_x", "placeholder_end_x")
+	expect_identical(.wrap_replacement("value", "inline"), "value")
+	expect_identical(.wrap_replacement("value", "chunk"), "value")
+	expect_identical(.wrap_replacement("value", "inline", fences), "placeholder_start_x value placeholder_end_x")
+	expect_identical(.wrap_replacement("value", "chunk", fences), "placeholder_start_x\nvalue\nplaceholder_end_x")
 	# Asis text gets lines of its own when its placeholder was alone on its line, and stays on one line when it shares
 	# the line with other text, as in a heading or table cell
+	expect_identical(.wrap_replacement("value", "asis", fences), "placeholder_start_x\nvalue\nplaceholder_end_x")
 	expect_identical(
-		.wrap_replacement("value", hidden, "asis", draft),
-		'START\n[placeholder_x]{custom-style="HiddenStyle"}\nvalue\nEND'
+		.wrap_replacement("value", "asis", fences, alone = FALSE),
+		"placeholder_start_x value placeholder_end_x"
 	)
+})
+
+test_that("draft_mode = FALSE writes only the content", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines("Total: placeholder_x", tmp)
+	expect_identical(replace_placeholders(tmp, code_content = list(x = 1), draft_mode = FALSE), "Total: 1")
+})
+
+test_that("a placeholder typed as an empty pair of fences is filled like a bare one", {
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines(c("Total: placeholder_start_x placeholder_end_x.", "", "placeholder_start_plot", "placeholder_end_plot"), tmp)
+	map <- placeholder_map(specs = list(define_content("plot", "chunk", plot(1))), scalars = list(x = 1))
 	expect_identical(
-		.wrap_replacement("value", hidden, "asis", draft, alone = FALSE),
-		'START [placeholder_x]{custom-style="HiddenStyle"} value END'
+		replace_placeholders(tmp, code_content = map),
+		c("Total: placeholder_start_x 1 placeholder_end_x.", "", "placeholder_start_plot", "```{r plot}", "plot(1)", "```", "placeholder_end_plot")
 	)
-	expect_identical(.wrap_replacement("value", "", "chunk", draft), "START\nvalue\nEND")
+	writeLines("Total: placeholder_start_x placeholder_end_x.", tmp)
+	expect_identical(replace_placeholders(tmp, code_content = map, draft_mode = FALSE), "Total: 1.")
 })
 
 # placeholder_map() ----
@@ -82,7 +81,7 @@ test_that("replace_placeholders() fills scalars and each kind of content", {
 		scalars = list(total = 42)
 	)
 
-	out <- replace_placeholders(tmp, code_content = map, draft_mode = FALSE, marker_mode = "off")
+	out <- replace_placeholders(tmp, code_content = map, draft_mode = FALSE)
 	expect_identical(
 		out,
 		c(
@@ -126,24 +125,22 @@ test_that("in draft mode, each kind of content is laid out so the line it sits o
 	expect_identical(
 		out,
 		c(
-			paste("# Total: DRAFT_CONTENT_START", marker("total"), "42 DRAFT_CONTENT_END"),
+			paste("# Total:", block("total", 42)),
 			"",
 			"| a | b |",
 			"|---|---|",
-			paste("| x | DRAFT_CONTENT_START", marker("bold"), "**bold** DRAFT_CONTENT_END |"),
-			paste("| y | DRAFT_CONTENT_START", marker("total"), "42 DRAFT_CONTENT_END |"),
+			paste("| x |", block("bold", "**bold**"), "|"),
+			paste("| y |", block("total", 42), "|"),
 			"",
-			"DRAFT_CONTENT_START",
-			marker("include"),
+			"placeholder_start_include",
 			"{{< include file.qmd >}}",
-			"DRAFT_CONTENT_END",
+			"placeholder_end_include",
 			"",
-			"DRAFT_CONTENT_START",
-			marker("plot"),
+			"placeholder_start_plot",
 			"```{r plot}",
 			"plot(1)",
 			"```",
-			"DRAFT_CONTENT_END"
+			"placeholder_end_plot"
 		)
 	)
 
@@ -156,15 +153,14 @@ test_that("a placeholder only matches as a whole word, whatever the order of cod
 	input <- c("placeholder_a placeholder_a_b placeholder_a_b_c", "my_placeholder_a and placeholder_a.")
 	fill <- function(content, draft = FALSE) {
 		writeLines(input, tmp)
-		replace_placeholders(tmp, code_content = content, draft_mode = draft, marker_mode = if (draft) "hidden" else "off")
+		replace_placeholders(tmp, code_content = content, draft_mode = draft)
 	}
 
 	expected <- c("1 2 3", "my_placeholder_a and 1.")
 	expect_identical(fill(list(a = "1", a_b = "2", a_b_c = "3")), expected)
 	expect_identical(fill(list(a_b_c = "3", a = "1", a_b = "2")), expected)
 
-	# In draft mode the markers hold the placeholder too, and a shorter one must not match inside them
-	block <- function(id, value) paste("DRAFT_CONTENT_START", marker(id), value, "DRAFT_CONTENT_END")
+	# In draft mode the fences hold the placeholder too, and a shorter one must not match inside them
 	expect_identical(
 		fill(list(a = "1", a_b = "2", a_b_c = "3"), draft = TRUE),
 		c(
@@ -177,7 +173,7 @@ test_that("a placeholder only matches as a whole word, whatever the order of cod
 test_that("replace_placeholders() inserts backslashes in content literally", {
 	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines("placeholder_path", tmp)
-	out <- replace_placeholders(tmp, code_content = list(path = "C:\\data\\1"), draft_mode = FALSE, marker_mode = "off")
+	out <- replace_placeholders(tmp, code_content = list(path = "C:\\data\\1"), draft_mode = FALSE)
 	expect_identical(out, "C:\\data\\1")
 })
 
@@ -186,7 +182,7 @@ test_that("a chunk keeps its plain label, and copies used again get distinct lab
 	spec <- define_content("plot", "chunk", plot(1:3))
 	fill <- function(input) {
 		writeLines(input, tmp)
-		replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE, marker_mode = "off")
+		replace_placeholders(tmp, code_content = list(plot = spec), draft_mode = FALSE)
 	}
 
 	expect_identical(
@@ -196,7 +192,7 @@ test_that("a chunk keeps its plain label, and copies used again get distinct lab
 	expect_identical(fill(c("only", "", "placeholder_plot")), c("only", "", "```{r plot}", "plot(1:3)", "```"))
 })
 
-test_that("as_child writes the chunk to a child file and includes it, and respects overwrite = FALSE", {
+test_that("as_child writes the chunk to a child file and includes it", {
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "doc.md")
 	out <- file.path(tmp, "out.md")
@@ -208,14 +204,12 @@ test_that("as_child writes the chunk to a child file and includes it, and respec
 		plot(1),
 		chunk_options = list(echo = FALSE, as_child = TRUE, child_dir = "kids")
 	)
-	fill <- function(overwrite = TRUE) {
+	fill <- function() {
 		replace_placeholders(
 			md,
 			code_content = placeholder_map(specs = list(spec)),
 			output_file = out,
-			draft_mode = FALSE,
-			marker_mode = "off",
-			overwrite = overwrite
+			draft_mode = FALSE
 		)
 	}
 
@@ -223,17 +217,11 @@ test_that("as_child writes the chunk to a child file and includes it, and respec
 	expect_identical(fill(), c("{{< include kids/child_kid.qmd >}}", "", "{{< include kids/child_kid.qmd >}}"))
 	expect_identical(readLines(child), c("```{r kid, echo=FALSE}", "plot(1)", "```"))
 
-	# An existing child file is an error, and is left alone
+	# A child file left by an earlier run is refreshed
 	unlink(out)
 	writeLines("existing", child)
-	expect_error(fill(overwrite = FALSE), class = "knittogether_error")
-	expect_identical(readLines(child), "existing")
-
-	# An existing output file stops the run before any child file is written
-	unlink(child)
-	writeLines("existing", out)
-	expect_error(fill(overwrite = FALSE), class = "knittogether_error")
-	expect_false(file.exists(child))
+	fill()
+	expect_identical(readLines(child), c("```{r kid, echo=FALSE}", "plot(1)", "```"))
 })
 
 test_that("as_child, child_dir and engine are not written as chunk options", {
@@ -273,6 +261,18 @@ test_that("define_content() rejects placeholder IDs that could never match", {
 })
 
 # Chunk options and inline code ----
+
+test_that("IDs starting start_ or end_ are refused, since they'd look like draft fences", {
+	expect_error(define_content("start_plot", "inline", 1), "kept for draft fences", class = "knittogether_error")
+	expect_error(define_content("end", "inline", 1), "kept for draft fences", class = "knittogether_error")
+	expect_error(placeholder_map(scalars = list(end_total = 1)), "kept for draft fences", class = "knittogether_error")
+	tmp <- withr::local_tempfile(fileext = ".md")
+	writeLines("placeholder_start_x", tmp)
+	expect_error(replace_placeholders(tmp, code_content = list(start_x = 1)), "kept for draft fences")
+	# Words that only begin like a reserved one are fine
+	expect_s3_class(define_content("starts", "inline", 1), "content_spec")
+	expect_s3_class(define_content("ending_value", "inline", 1), "content_spec")
+})
 
 test_that("chunk options with several values or quotes are written as valid R", {
 	options <- list(fig.dim = c(6, 4), fig.cap = 'He said "hi"', echo = FALSE, fig.width = 7)
@@ -359,25 +359,28 @@ test_that("draft_mode = FALSE strips one-line and multi-line draft blocks left b
 	new_spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = hist(2))
 
 	replace_placeholders(tmp, code_content = placeholder_map(specs = list(old_spec), scalars = list(total = 5)))
-	expect_true(any(grepl("DRAFT_CONTENT_START", readLines(tmp), fixed = TRUE)))
+	expect_true(any(grepl("placeholder_start_total", readLines(tmp), fixed = TRUE)))
 
 	out <- replace_placeholders(
 		tmp,
 		code_content = placeholder_map(specs = list(new_spec), scalars = list(total = 6)),
-		draft_mode = FALSE,
-		marker_mode = "off"
+		draft_mode = FALSE
 	)
 	# The old values are gone, not left beside the new ones
 	expect_identical(out, c("Total 6 here.", "", "```{r plot}", "hist(2)", "```"))
 })
 
-test_that("a draft block with no placeholder marker is kept, in either draft mode", {
+test_that("an old-style draft block with no marker is kept, with a warning, in either draft mode", {
 	tmp <- withr::local_tempfile(fileext = ".md")
-	block <- c("DRAFT_CONTENT_START", "hand-written text", "DRAFT_CONTENT_END")
+	old <- c("DRAFT_CONTENT_START", "hand-written text", "DRAFT_CONTENT_END")
 	for (draft in c(FALSE, TRUE)) {
-		writeLines(c(block, "", "placeholder_total"), tmp)
-		out <- replace_placeholders(tmp, code_content = list(total = "7"), draft_mode = draft)
-		expect_identical(out[1:3], block)
+		writeLines(c(old, "", "placeholder_total"), tmp)
+		expect_warning(
+			out <- replace_placeholders(tmp, code_content = list(total = "7"), draft_mode = draft),
+			"has no placeholder in it",
+			class = "knittogether_broken_block"
+		)
+		expect_identical(out[1:3], old)
 	}
 })
 
@@ -433,42 +436,30 @@ test_that("running replace_placeholders() twice in draft mode refreshes the cont
 	expect_identical(
 		second,
 		c(
-			paste("Total DRAFT_CONTENT_START", marker("total"), "6 DRAFT_CONTENT_END here."),
+			paste("Total", block("total", 6), "here."),
 			"",
-			"DRAFT_CONTENT_START",
-			marker("plot"),
+			"placeholder_start_plot",
 			"```{r plot}",
 			"plot(2)",
 			"```",
-			"DRAFT_CONTENT_END",
+			"placeholder_end_plot",
 			"",
 			"End"
 		)
 	)
 })
 
-test_that("draft_mode = TRUE with marker_mode = 'off' warns that the content can't be cleared", {
-	tmp <- withr::local_tempfile(fileext = ".md")
-	writeLines("Total placeholder_total here.", tmp)
-	expect_warning(
-		replace_placeholders(tmp, code_content = list(total = 5), marker_mode = "off"),
-		class = "knittogether_marker_off"
-	)
-	writeLines("Total placeholder_total here.", tmp)
-	expect_no_warning(replace_placeholders(tmp, code_content = list(total = 5), marker_mode = "off", draft_mode = FALSE))
-})
-
 test_that("replace_placeholders() keeps blank lines at the end of the file", {
 	tmp <- withr::local_tempfile(fileext = ".md")
 	writeLines(c("placeholder_total", "", ""), tmp)
-	out <- replace_placeholders(tmp, code_content = list(total = 1), draft_mode = FALSE, marker_mode = "off")
+	out <- replace_placeholders(tmp, code_content = list(total = 1), draft_mode = FALSE)
 	expect_identical(out, c("1", "", ""))
 	expect_identical(readLines(tmp), c("1", "", ""))
 })
 
 test_that("replace_placeholders() accepts an empty code_content, and still clears old draft blocks", {
 	md <- withr::local_tempfile(fileext = ".md")
-	writeLines(paste("Total: DRAFT_CONTENT_START", marker("x"), "32 DRAFT_CONTENT_END."), md)
+	writeLines(paste0("Total: ", block("x", 32), "."), md)
 	expect_no_error(replace_placeholders(md))
 	expect_identical(readLines(md), "Total: placeholder_x.")
 	expect_no_error(replace_placeholders(md, code_content = placeholder_map()))
@@ -476,14 +467,14 @@ test_that("replace_placeholders() accepts an empty code_content, and still clear
 
 test_that("a broken draft block warns, naming its line, and is left alone while the rest is filled", {
 	md <- withr::local_tempfile(fileext = ".md")
-	broken <- c("DRAFT_CONTENT_START", marker("x"), "old")
+	broken <- c("placeholder_start_x", "old")
 	writeLines(c("Total: placeholder_x", "", broken), md)
 	expect_warning(
 		out <- replace_placeholders(md, code_content = list(x = 1)),
-		"line 3.*has no DRAFT_CONTENT_END",
+		"line 3.*has no placeholder_end_x",
 		class = "knittogether_broken_block"
 	)
-	expect_identical(out, c(paste("Total: DRAFT_CONTENT_START", marker("x"), "1 DRAFT_CONTENT_END"), "", broken))
+	expect_identical(out, c(paste("Total:", block("x", 1)), "", broken))
 
 	# An intact file gives no warning
 	writeLines("Total: placeholder_x", md)

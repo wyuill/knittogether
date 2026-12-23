@@ -98,9 +98,7 @@ validation_report <- function(
 	output_dir = round_dir,
 	csv_file = "report.csv",
 	html_file = "report.html",
-	placeholder_prefix = "placeholder_",
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END"
+	placeholder_prefix = "placeholder_"
 ) {
 	.check_code_content(code_content)
 
@@ -145,13 +143,7 @@ validation_report <- function(
 			return(NULL)
 		}
 		.check_file(path)
-		.parse_stage(
-			readLines(path, warn = FALSE),
-			placeholder_prefix = placeholder_prefix,
-			draft_mode_prefix = draft_mode_prefix,
-			draft_mode_suffix = draft_mode_suffix,
-			base_dir = dirname(path)
-		)
+		.parse_stage(readLines(path, warn = FALSE), placeholder_prefix = placeholder_prefix, base_dir = dirname(path))
 	}
 	stages <- lapply(files, read)
 
@@ -184,12 +176,12 @@ validation_report <- function(
 	} else {
 		c("v" = "checked, no problems.")
 	}
-	# Rows with no id are broken draft blocks with no placeholder, and end markers with no start, so they're counted
-	# apart. paste0() drops a NULL, so with no output folder there is nothing to point to.
-	n_placeholders <- sum(!is.na(report$id))
-	n_broken <- sum(is.na(report$id))
-	checked <- paste0("{n_placeholders} placeholder{?s}", if (n_broken) " and {n_broken} broken draft block{?s}", " ")
-	summary[] <- paste0(checked, summary, if (!is.null(output_dir)) " See {.file {output_dir}}.")
+	# Counted by placeholder, with its uses given too when one is used more than once. The counts after "checked" are
+	# rows, so they're uses. paste0() drops a NULL, so with no output folder there is nothing to point to.
+	n_placeholders <- length(unique(report$id))
+	n_uses <- nrow(report)
+	counted <- paste0("{n_placeholders} placeholder{?s}", if (n_uses > n_placeholders) " ({n_uses} uses)", " ")
+	summary[] <- paste0(counted, summary, if (!is.null(output_dir)) " See {.file {output_dir}}.")
 	cli::cli_inform(summary)
 
 	invisible(report)
@@ -406,10 +398,8 @@ validation_report <- function(
 		stage_run = stage_run,
 		previous_kind = previous_kind,
 		rendered_note = rendered_note,
-		# With draft_mode = FALSE and marker_mode = "off" nothing in the filled file names its placeholder, so there's
-		# nothing there to check
-		filled_has_markers = stage_run("filled") && nrow(stages$filled) > 0,
-		# With no draft blocks anywhere, the file was filled with draft_mode = FALSE, so a bare marker is expected
+		# With no draft blocks anywhere, the file was filled with draft_mode = FALSE, so nothing in it names the
+		# placeholders that were filled
 		filled_has_blocks = stage_run("filled") && any(!is.na(stages$filled$block)),
 		ids_in_previous = rows$id[!is.na(paired$match$previous)]
 	)
@@ -442,8 +432,6 @@ validation_report <- function(
 	repeated <- as.integer(n_of[report$id]) > 1L
 	report$placeholder <- ifelse(repeated, paste0(report$id, " #", report$occurrence), report$id)
 
-	# Draft blocks with no placeholder, and stray end markers, in the returned file
-	report <- rbind(report, .orphan_rows(stages$returned, "returned"))
 	rownames(report) <- NULL
 	report
 }
@@ -472,9 +460,8 @@ validation_report <- function(
 		if (is.null(found)) {
 			next
 		}
-		with_token <- which(!is.na(found$token))
-		for (id in unique(found$id[with_token])) {
-			now <- with_token[found$id[with_token] == id]
+		for (id in unique(found$id)) {
+			now <- which(found$id == id)
 			earlier <- which(rows$id == id)
 			context_now <- data.frame(
 				before = found$context_before[now],
@@ -630,10 +617,6 @@ validation_report <- function(
 	if (identical(occ$get("returned", "tracked"), "deleted")) {
 		warns <- c(warns, "a tracked change deletes it")
 	}
-	# clean_markdown() keeps the first placeholder in a block, so a marker that isn't first may not be the one kept
-	if (isFALSE(occ$get("returned", "marker_first"))) {
-		warns <- c(warns, "the marker isn't at the start of its block")
-	}
 	if (occ$has("previous")) {
 		warns <- c(warns, .changes_since_previous(occ, context$previous_kind))
 	} else if (context$stage_run("previous")) {
@@ -706,20 +689,18 @@ validation_report <- function(
 	if (!context$stage_run("filled")) {
 		return(.status("not_run"))
 	}
-	if (!context$filled_has_markers) {
-		return(.status("not_run", "no markers to check (draft_mode = FALSE and marker_mode = \"off\")"))
-	}
 	if (!occ$has("filled")) {
-		return(if (occ$has("cleaned")) .status("warn", "no marker after filling") else .status("not_run"))
+		if (!occ$has("cleaned")) {
+			return(.status("not_run"))
+		}
+		# With draft_mode = FALSE the content takes the placeholder's place with nothing around it, so it can't be found
+		if (!context$filled_has_blocks && defined) {
+			return(.status("not_run", "no draft blocks to check (draft_mode = FALSE)"))
+		}
+		return(.status("warn", "not found after filling"))
 	}
 	if (is.na(occ$get("filled", "block"))) {
-		if (!defined) {
-			return(.status("problem", "not filled: no content defined"))
-		}
-		if (context$filled_has_blocks) {
-			return(.status("problem", "not filled"))
-		}
-		return(.status("ok", "filled (no draft block)"))
+		return(.status("problem", if (defined) "not filled" else "not filled: no content defined"))
 	}
 	block_problem <- occ$get("filled", "problem")
 	if (nzchar(block_problem)) {
@@ -755,48 +736,6 @@ validation_report <- function(
 		return(.status("warn", "output changed since the last round"))
 	}
 	.status("ok")
-}
-
-#' Rows for draft blocks with no placeholder and stray end markers in a stage (internal)
-#' @noRd
-.orphan_rows <- function(df, stage) {
-	if (is.null(df)) {
-		return(.empty_report())
-	}
-	orphans <- df[is.na(df$token), , drop = FALSE]
-	if (!nrow(orphans)) {
-		return(.empty_report())
-	}
-	rows <- lapply(seq_len(nrow(orphans)), function(i) {
-		o <- orphans[i, ]
-		what <- if (identical(o$problem, "end-without-start")) {
-			"end marker with no start"
-		} else {
-			"draft block with no placeholder"
-		}
-		r <- .empty_report()[NA_integer_, ]
-		r$placeholder <- paste0("(", what, ", line ", o$line, ")")
-		r$code_status <- "not_run"
-		r[paste0(.report_stages, "_status")] <- "not_run"
-		r[[paste0(stage, "_status")]] <- "problem"
-		r$overall <- "problem"
-		r$value <- substr(o$output_text, 1L, 120L)
-		r$location <- o$heading
-		r$context_before <- o$context_before
-		r$context_after <- o$context_after
-		r$notes <- paste0(
-			stage,
-			": ",
-			what,
-			if (identical(what, "draft block with no placeholder")) {
-				": its marker was deleted, so it can't be refilled"
-			} else {
-				""
-			}
-		)
-		r
-	})
-	do.call(rbind, rows)
 }
 
 #' The columns of the report, with no rows (internal)

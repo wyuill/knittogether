@@ -455,7 +455,7 @@ test_that("a renamed heading removes the old page's generated files", {
 	expect_message(split_markdown(md, output_dir = out, qmd = "separate"), "no longer a page")
 	expect_false(dir.exists(file.path(out, "old-name")))
 	expect_true(file.exists(file.path(out, "new-name", "index.qmd")))
-	expect_identical(readLines(file.path(out, ".knittogether-split")), c("new-name", "kept"))
+	expect_identical(readLines(file.path(out, ".knittogether-split-doc.md")), c("new-name", "kept"))
 })
 
 test_that("with output_dir = NULL, a renamed heading's old page is removed from the working directory", {
@@ -468,7 +468,18 @@ test_that("with output_dir = NULL, a renamed heading's old page is removed from 
 	writeLines(c("# Summary", "s", "# New name", "x"), "doc.md")
 	expect_message(split_markdown("doc.md", qmd = "separate"), "no longer a page")
 	expect_false(dir.exists("old-name"))
-	expect_identical(readLines(".knittogether-split"), "new-name")
+	expect_identical(readLines(".knittogether-split-doc.md"), "new-name")
+})
+
+test_that("two reports split into the same folder don't remove each other's pages", {
+	tmp <- withr::local_tempdir()
+	withr::local_dir(tmp)
+	writeLines(c("# Summary", "s", "# Alpha", "a"), "one.md")
+	writeLines(c("# Summary", "s", "# Beta", "b"), "two.md")
+	split_markdown("one.md", landing = "none", qmd = "separate")
+	split_markdown("two.md", landing = "none", qmd = "separate")
+	expect_true(file.exists(file.path("alpha", "index.qmd")))
+	expect_true(file.exists(file.path("beta", "index.qmd")))
 })
 
 test_that("an old page folder holding other files is kept, with a warning", {
@@ -482,20 +493,4 @@ test_that("an old page folder holding other files is kept, with a warning", {
 	writeLines(c("# Summary", "s", "# New", "x"), md)
 	expect_warning(split_markdown(md, output_dir = out, qmd = "separate"), "other files")
 	expect_identical(list.files(file.path(out, "old")), "notes.txt")
-})
-
-test_that("overwrite = FALSE stops before writing anything", {
-	tmp <- withr::local_tempdir()
-	md <- file.path(tmp, "doc.md")
-	out <- file.path(tmp, "out")
-	writeLines(c("# A", "a", "# B", "b"), md)
-	dir.create(file.path(out, "b"), recursive = TRUE)
-	writeLines("existing", file.path(out, "b", "index.qmd"))
-	expect_error(
-		split_markdown(md, output_dir = out, qmd = "separate", overwrite = FALSE),
-		"already exists",
-		class = "knittogether_error"
-	)
-	expect_false(file.exists(file.path(out, "index.qmd")))
-	expect_identical(readLines(file.path(out, "b", "index.qmd")), "existing")
 })

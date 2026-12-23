@@ -23,8 +23,8 @@ run_workflow(
 
 \item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
 example \code{report_20261217_103000}. A folder with this name that already has files is refreshed, as for a
-round run again, with a warning if it held a different returned file. The report compares a named round with
-the round that started before it, named or not.}
+round run again, with a warning if it held a different returned file. The report compares each round with the
+round that started before it, named or timed.}
 
 \item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
 \code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}. If
@@ -54,11 +54,6 @@ each one, and stops on a broken block (see \code{on_problem}) rather than fillin
 has no draft blocks changes nothing, so the first round is unaffected.
 
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
-
-With \code{overwrite = FALSE}, \code{run_workflow()} checks before it starts that none of the Markdown files it will write
-already exist, and stops if one does. Files it writes along the way are then updated in place by the later steps,
-and child files from \code{as_child} chunks are refreshed. A round folder that already has files isn't refreshed
-either (see "Round folders"): the run stops instead.
 }
 \section{Round folders}{
 
