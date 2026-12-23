@@ -22,10 +22,11 @@ placeholder_map(specs = list(), scalars = list())
 - scalars:
 
   A named list of plain values, each inserted inline. The name is the
-  placeholder ID, so `list(total = 42)` fills `placeholder_total`.
-  Quicker than
+  placeholder ID, so `list(total = 42)` fills `placeholder_total`. This
+  is quicker than
   [`define_content()`](https://wyuill.github.io/knittogether/reference/define_content.md),
-  but with no description in the validation log.
+  but the value has no description in the
+  [`validation_report()`](https://wyuill.github.io/knittogether/reference/validation_report.md).
 
 ## Value
 
@@ -59,9 +60,6 @@ placeholder_map(specs = list(plot), scalars = list(version = "0.1.0"))
 #> {
 #>     plot(1:10)
 #> }
-#> 
-#> $content_type
-#> NULL
 #> 
 #> $chunk_options
 #> list()

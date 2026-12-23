@@ -1,9 +1,9 @@
 # Add the date and time to a file name
 
-Adds the current time to a file name, for example `report.docx` becomes
-`report_20261127_093015.docx`, so each output is kept and the input is
-never overwritten. If a file with that name already exists (for example
-two outputs made in the same second), a counter is added:
+Adds the current time to a file name, so `report.docx` becomes
+`report_20261127_093015.docx`. Each output is kept, and nothing is
+written over. If a file with that name already exists, for example
+because two outputs were made in the same second, a counter is added:
 `report_20261127_093015_2.docx`.
 
 ## Usage

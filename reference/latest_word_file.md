@@ -19,8 +19,8 @@ latest_word_file(dir = ".", base_name = NULL, ext = c("docx", "pptx"))
 
 - base_name:
 
-  Optional. Only files whose name starts with this text are considered,
-  for example `"report"` matches `report.docx` and `report_1031.docx`.
+  Optional. Only look at files whose names start with this text. For
+  example, `"report"` matches `report.docx` and `report_1031.docx`.
 
 - ext:
 

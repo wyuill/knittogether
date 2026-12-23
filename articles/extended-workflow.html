@@ -17,7 +17,7 @@
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="extended-workflow_files/libs/quarto-html/popper.min.js"></script><script src="extended-workflow_files/libs/quarto-html/tippy.umd.min.js"></script><link href="extended-workflow_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="extended-workflow_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Extended workflow">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -69,12 +70,12 @@
 </nav><div class="container template-quarto">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Extended workflow</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Extended workflow</h1>
 
 
 
 
-
+      <small class="dont-index">Source: <a href="https://github.com/wyuill/knittogether/blob/main/vignettes/extended-workflow.qmd" class="external-link"><code>vignettes/extended-workflow.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -87,63 +88,67 @@
 <p>If you haven’t already, read <code><a href="../articles/knittogether.html">vignette("knittogether")</a></code> first. It explains the terms used here and how to work back and forth with Word.</p>
 <section class="level2"><h2 id="example-files">Example files<a class="anchor" aria-label="anchor" href="#example-files"></a>
 </h2>
-<p>Normally your colleague would give you the Word document. So the example can run anywhere, the code below creates one, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in <code>file.path(temp_dir, ...)</code>. You won’t need that in your own work.</p>
+<p>In practice a colleague would give you this file, but so that the example can run anywhere, the code below creates a Word document, along with an image, a bibliography and a child Quarto file. Everything goes into a temporary folder, which is why the paths below are wrapped in <code>file.path(temp_dir, ...)</code>. You won’t need that in your own work.</p>
 <div>
 <blockquote>
 <p><strong>Code to create the example files</strong></p>
 <p><code>create_base_files()</code> can also make a PowerPoint version with <code>output = "pptx"</code>. That needs Pandoc 3.8.3 or later.</p>
 <div class="cell">
 <details class="code-fold"><summary>Code</summary><div class="sourceCode cell-code" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/cderv/pandoc" class="external-link">pandoc</a></span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://withr.r-lib.org" class="external-link">withr</a></span><span class="op">)</span></span>
-<span><span class="co"># Use a temporary working directory for this vignette</span></span>
-<span><span class="va">temp_dir</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"knittogether_vignette_workflow"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/files2.html" class="external-link">dir.create</a></span><span class="op">(</span><span class="va">temp_dir</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="co"># The example used in vignette("extended-workflow"), which shows this file as it is. The tests run the vignette's</span></span>
+<span><span class="co"># example with it, so the code the vignette shows is the code that's tested.</span></span>
 <span></span>
-<span><span class="co"># Recreates the starting files, so the example can be run again from scratch</span></span>
-<span><span class="va">create_base_files</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">output</span> <span class="op">=</span> <span class="st">"docx"</span>, <span class="va">child_qmd</span> <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">image</span> <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">bib</span> <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">render</span> <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">{</span></span>
+<span><span class="co"># Writes the example files into `dir`: a Word (or PowerPoint) document with four placeholders, an image, a</span></span>
+<span><span class="co"># bibliography and a child Quarto file. `pandoc_run` runs Pandoc with a vector of arguments.</span></span>
+<span><span class="va">create_base_files</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span></span>
+<span>    <span class="va">dir</span>,</span>
+<span>    <span class="va">output</span> <span class="op">=</span> <span class="st">"docx"</span>,</span>
+<span>    <span class="va">child_qmd</span> <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    <span class="va">image</span> <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    <span class="va">bib</span> <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    <span class="va">render</span> <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    <span class="va">pandoc_run</span> <span class="op">=</span> <span class="fu">pandoc</span><span class="fu">::</span><span class="va"><a href="https://cderv.github.io/pandoc/reference/pandoc_run.html" class="external-link">pandoc_run</a></span></span>
+<span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/files2.html" class="external-link">dir.create</a></span><span class="op">(</span><span class="va">dir</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">child_qmd</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">child_qmd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span></span>
-<span>    <span class="st">"## Content from a child qmd"</span>,</span>
-<span>    <span class="st">""</span>,</span>
-<span>    <span class="st">"```{r}"</span>,</span>
-<span>    <span class="st">"plot(1, 1)"</span>,</span>
-<span>    <span class="st">"```"</span>,</span>
-<span>    <span class="st">""</span>,</span>
-<span>    <span class="st">"The addition of 1 and 1 is `r 1+1`."</span>,</span>
-<span>    <span class="st">""</span>,</span>
-<span>    sep <span class="op">=</span> <span class="st">"\n"</span><span class="op">)</span></span>
+<span>    <span class="kw">if</span> <span class="op">(</span><span class="va">child_qmd</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="va">child</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"## Content from a child qmd"</span>, <span class="st">""</span>, <span class="st">"```{r}"</span>, <span class="st">"plot(1, 1)"</span>, <span class="st">"```"</span>, <span class="st">""</span>, <span class="st">"The addition of 1 and 1 is `r 1+1`."</span><span class="op">)</span></span>
+<span>        <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">child</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="st">"child_example.qmd"</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
 <span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">child_qmd</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"child_example.qmd"</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="op">}</span></span>
+<span>    <span class="kw">if</span> <span class="op">(</span><span class="va">image</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="fu">grDevices</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/grDevices/png.html" class="external-link">png</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="st">"image.png"</span><span class="op">)</span>, width <span class="op">=</span> <span class="fl">600</span>, height <span class="op">=</span> <span class="fl">400</span><span class="op">)</span></span>
+<span>        <span class="va">x</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span></span>
+<span>        <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span></span>
+<span>            <span class="va">x</span>,</span>
+<span>            <span class="va">x</span><span class="op">^</span><span class="fl">2</span>,</span>
+<span>            type <span class="op">=</span> <span class="st">"b"</span>,</span>
+<span>            col <span class="op">=</span> <span class="st">"blue"</span>,</span>
+<span>            pch <span class="op">=</span> <span class="fl">19</span>,</span>
+<span>            main <span class="op">=</span> <span class="st">"Example Image Created in R"</span>,</span>
+<span>            xlab <span class="op">=</span> <span class="st">"X values"</span>,</span>
+<span>            ylab <span class="op">=</span> <span class="st">"Y values (squared)"</span></span>
+<span>        <span class="op">)</span></span>
+<span>        <span class="fu">grDevices</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/grDevices/dev.html" class="external-link">dev.off</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
 <span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">image</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/grDevices/png.html" class="external-link">png</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"image.png"</span><span class="op">)</span>, width <span class="op">=</span> <span class="fl">600</span>, height <span class="op">=</span> <span class="fl">400</span><span class="op">)</span></span>
-<span>  <span class="va">x</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">:</span><span class="fl">10</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">x</span><span class="op">^</span><span class="fl">2</span>, type <span class="op">=</span> <span class="st">"b"</span>, col <span class="op">=</span> <span class="st">"blue"</span>, pch <span class="op">=</span> <span class="fl">19</span>,</span>
-<span>       main <span class="op">=</span> <span class="st">"Example Image Created in R"</span>, xlab <span class="op">=</span> <span class="st">"X values"</span>, ylab <span class="op">=</span> <span class="st">"Y values (squared)"</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/grDevices/dev.html" class="external-link">dev.off</a></span><span class="op">(</span><span class="op">)</span></span>
-<span>  <span class="op">}</span></span>
+<span>    <span class="kw">if</span> <span class="op">(</span><span class="va">bib</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span></span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>                <span class="st">"@book{roseRosesStrategyPreventive2008,"</span>,</span>
+<span>                <span class="st">"  title = {Rose's {{Strategy}} of {{Preventive Medicine}}},"</span>,</span>
+<span>                <span class="st">"  author = {Rose, Geoffrey},"</span>,</span>
+<span>                <span class="st">"  year = 2008,"</span>,</span>
+<span>                <span class="st">"  publisher = {OUP Oxford},"</span>,</span>
+<span>                <span class="st">"  isbn = {978-0-19-101559-5}"</span>,</span>
+<span>                <span class="st">"}"</span></span>
+<span>            <span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="st">"example.bib"</span><span class="op">)</span></span>
+<span>        <span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
 <span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">bib</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">bib</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="st">"@book{roseRosesStrategyPreventive2008,</span></span>
-<span><span class="st">          title = {Rose's {{Strategy}} of {{Preventive Medicine}}},</span></span>
-<span><span class="st">          author = {Rose, Geoffrey},</span></span>
-<span><span class="st">          year = 2008,</span></span>
-<span><span class="st">          month = jan,</span></span>
-<span><span class="st">          publisher = {OUP Oxford},</span></span>
-<span><span class="st">          abstract = {},</span></span>
-<span><span class="st">          isbn = {978-0-19-101559-5}</span></span>
-<span><span class="st">          }"</span></span>
-<span>          <span class="op">)</span></span>
-<span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">bib</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.bib"</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="op">}</span></span>
-<span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">output</span> <span class="op">==</span> <span class="st">"docx"</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">example_qmd</span> <span class="op">&lt;-</span> <span class="st">r"(</span></span>
-<span><span class="st">---</span></span>
+<span>    <span class="va">example_qmd</span> <span class="op">&lt;-</span> <span class="kw">if</span> <span class="op">(</span><span class="va">output</span> <span class="op">==</span> <span class="st">"docx"</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="st">r"(---</span></span>
 <span><span class="st">title: "Example Word Document"</span></span>
 <span><span class="st">subtitle: "This document is used as a knittogether example"</span></span>
 <span><span class="st">format: docx</span></span>
@@ -189,16 +194,8 @@
 <span><span class="st"></span></span>
 <span><span class="st">The number of rows in the data set is placeholder_mtcarsrows.</span></span>
 <span><span class="st">)"</span></span>
-<span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">example_qmd</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.qmd"</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">render</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="fu">pandoc</span><span class="fu">::</span><span class="fu"><a href="https://cderv.github.io/pandoc/reference/pandoc_run.html" class="external-link">pandoc_run</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.qmd"</span><span class="op">)</span>, <span class="st">"-f"</span>,</span>
-<span>                         <span class="st">"markdown"</span>, <span class="st">"-o"</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.docx"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span>    <span class="op">}</span></span>
-<span>  <span class="op">}</span> <span class="kw">else</span> <span class="kw">if</span> <span class="op">(</span><span class="va">output</span> <span class="op">==</span> <span class="st">"pptx"</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="va">example_qmd</span> <span class="op">&lt;-</span> <span class="st">r"(</span></span>
-<span><span class="st">---</span></span>
+<span>    <span class="op">}</span> <span class="kw">else</span> <span class="op">{</span></span>
+<span>        <span class="st">r"(---</span></span>
 <span><span class="st">title: "Example PowerPoint Presentation"</span></span>
 <span><span class="st">subtitle: "This presentation is used as a knittogether example"</span></span>
 <span><span class="st">format: pptx</span></span>
@@ -227,20 +224,59 @@
 <span><span class="st">## A plot</span></span>
 <span><span class="st"></span></span>
 <span><span class="st">placeholder_1x1plot</span></span>
-<span><span class="st"></span></span>
 <span><span class="st">)"</span></span>
-<span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">example_qmd</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.qmd"</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
+<span>    <span class="va">qmd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="st">"example.qmd"</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">example_qmd</span>, <span class="va">qmd</span><span class="op">)</span></span>
 <span></span>
 <span>    <span class="kw">if</span> <span class="op">(</span><span class="va">render</span><span class="op">)</span> <span class="op">{</span></span>
-<span>      <span class="fu">pandoc</span><span class="fu">::</span><span class="fu"><a href="https://cderv.github.io/pandoc/reference/pandoc_run.html" class="external-link">pandoc_run</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.qmd"</span><span class="op">)</span>, <span class="st">"-f"</span>,</span>
-<span>                           <span class="st">"markdown"</span>, <span class="st">"-o"</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.pptx"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span>      <span class="op">}</span></span>
-<span>  <span class="op">}</span></span>
+<span>        <span class="co"># Pandoc finds image.png relative to the folder it runs in</span></span>
+<span>        <span class="fu">withr</span><span class="fu">::</span><span class="fu"><a href="https://withr.r-lib.org/reference/with_dir.html" class="external-link">with_dir</a></span><span class="op">(</span><span class="va">dir</span>, <span class="fu">pandoc_run</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"example.qmd"</span>, <span class="st">"-f"</span>, <span class="st">"markdown"</span>, <span class="st">"-o"</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"example."</span>, <span class="va">output</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/invisible.html" class="external-link">invisible</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"example."</span>, <span class="va">output</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span></span>
-<span><span class="fu">create_base_files</span><span class="op">(</span>output <span class="op">=</span> <span class="st">"docx"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="co"># The content for the example's four placeholders, each filled in a different way</span></span>
+<span><span class="va">example_content</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="co"># A Quarto file you already have, included as it is</span></span>
+<span>    <span class="va">child</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span></span>
+<span>        placeholder_id <span class="op">=</span> <span class="st">"childqmd"</span>,</span>
+<span>        output_mode <span class="op">=</span> <span class="st">"asis"</span>,</span>
+<span>        content <span class="op">=</span> <span class="st">"{{&lt; include child_example.qmd &gt;}}"</span>,</span>
+<span>        description <span class="op">=</span> <span class="st">"A plot in a child qmd"</span></span>
+<span>    <span class="op">)</span></span>
+<span></span>
+<span>    <span class="co"># A chunk written here</span></span>
+<span>    <span class="va">plot</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span></span>
+<span>        description <span class="op">=</span> <span class="st">"A plot"</span>,</span>
+<span>        placeholder_id <span class="op">=</span> <span class="st">"1x1plot"</span>,</span>
+<span>        output_mode <span class="op">=</span> <span class="st">"chunk"</span>,</span>
+<span>        content <span class="op">=</span> <span class="op">{</span></span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span>        <span class="op">}</span>,</span>
+<span>        chunk_options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>echo <span class="op">=</span> <span class="cn">FALSE</span>, warning <span class="op">=</span> <span class="cn">FALSE</span>, message <span class="op">=</span> <span class="cn">FALSE</span>, fig.width <span class="op">=</span> <span class="fl">7</span><span class="op">)</span></span>
+<span>    <span class="op">)</span></span>
+<span></span>
+<span>    <span class="co"># An inline value, worked out when the document renders</span></span>
+<span>    <span class="va">inline</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span></span>
+<span>        description <span class="op">=</span> <span class="st">"Number of rows in mtcars"</span>,</span>
+<span>        placeholder_id <span class="op">=</span> <span class="st">"mtcarsrows"</span>,</span>
+<span>        output_mode <span class="op">=</span> <span class="st">"inline"</span>,</span>
+<span>        content <span class="op">=</span> <span class="op">{</span></span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mtcars</span><span class="op">)</span></span>
+<span>        <span class="op">}</span></span>
+<span>    <span class="op">)</span></span>
+<span></span>
+<span>    <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/placeholder_map.html">placeholder_map</a></span><span class="op">(</span>specs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">child</span>, <span class="va">plot</span>, <span class="va">inline</span><span class="op">)</span>, scalars <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>total <span class="op">=</span> <span class="fl">42</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span></code></pre></div>
 </details>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://wyuill.github.io/knittogether/">knittogether</a></span><span class="op">)</span></span>
+<span><span class="co"># Use a temporary folder for this example</span></span>
+<span><span class="va">temp_dir</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"knittogether_vignette_workflow"</span><span class="op">)</span></span>
+<span><span class="fu">create_base_files</span><span class="op">(</span><span class="va">temp_dir</span><span class="op">)</span></span></code></pre></div>
 </div>
 </blockquote>
 </div>
@@ -248,7 +284,7 @@
 </h2>
 <p>Turn the Word document into Markdown. The image goes into a <code>media/</code> folder inside <code>media_base_dir</code>.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/convert_markdown.html">convert_markdown</a></span><span class="op">(</span></span>
 <span>  input_file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.docx"</span><span class="op">)</span>,</span>
 <span>  markdown_file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.md"</span><span class="op">)</span>,</span>
@@ -259,7 +295,7 @@
 </section><section class="level2"><h2 id="clean">Clean<a class="anchor" aria-label="anchor" href="#clean"></a>
 </h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/clean_markdown.html">clean_markdown</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.md"</span><span class="op">)</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
@@ -272,16 +308,13 @@
 </h2>
 <p>There are four placeholders in the document, each filled in a different way:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># A chunk that comes from a separate Quarto file</span></span>
+<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># A Quarto file you already have, included as it is</span></span>
 <span><span class="va">child</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span></span>
-<span>  description <span class="op">=</span> <span class="st">"A plot in a child qmd"</span>,</span>
 <span>  placeholder_id <span class="op">=</span> <span class="st">"childqmd"</span>,</span>
-<span>  output_mode <span class="op">=</span> <span class="st">"chunk"</span>,</span>
+<span>  output_mode <span class="op">=</span> <span class="st">"asis"</span>,</span>
 <span>  content <span class="op">=</span> <span class="st">"{{&lt; include child_example.qmd &gt;}}"</span>,</span>
-<span>  content_type <span class="op">=</span> <span class="st">"plot"</span>,</span>
-<span>  chunk_options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>engine <span class="op">=</span> <span class="st">"r"</span>, as_child <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>                       child_dir <span class="op">=</span> <span class="st">"children"</span>, echo <span class="op">=</span> <span class="cn">FALSE</span>, fig.width <span class="op">=</span> <span class="fl">7</span><span class="op">)</span><span class="op">)</span></span>
+<span>  description <span class="op">=</span> <span class="st">"A plot in a child qmd"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># A chunk written here</span></span>
 <span><span class="va">plot</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span></span>
@@ -289,7 +322,6 @@
 <span>  placeholder_id <span class="op">=</span> <span class="st">"1x1plot"</span>,</span>
 <span>  output_mode <span class="op">=</span> <span class="st">"chunk"</span>,</span>
 <span>  content <span class="op">=</span> <span class="op">{</span> <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span> <span class="op">}</span>,</span>
-<span>  content_type <span class="op">=</span> <span class="st">"plot"</span>,</span>
 <span>  chunk_options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>echo <span class="op">=</span> <span class="cn">FALSE</span>, warning <span class="op">=</span> <span class="cn">FALSE</span>, message <span class="op">=</span> <span class="cn">FALSE</span>, fig.width <span class="op">=</span> <span class="fl">7</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># An inline value, worked out when the document renders</span></span>
@@ -297,68 +329,99 @@
 <span>  description <span class="op">=</span> <span class="st">"Number of rows in mtcars"</span>,</span>
 <span>  placeholder_id <span class="op">=</span> <span class="st">"mtcarsrows"</span>,</span>
 <span>  output_mode <span class="op">=</span> <span class="st">"inline"</span>,</span>
-<span>  content <span class="op">=</span> <span class="op">{</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mtcars</span><span class="op">)</span> <span class="op">}</span>,</span>
-<span>  content_type <span class="op">=</span> <span class="st">"text"</span><span class="op">)</span></span>
+<span>  content <span class="op">=</span> <span class="op">{</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mtcars</span><span class="op">)</span> <span class="op">}</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">map</span> <span class="op">&lt;-</span> <span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/placeholder_map.html">placeholder_map</a></span><span class="op">(</span></span>
 <span>  specs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">child</span>, <span class="va">plot</span>, <span class="va">inline</span><span class="op">)</span>,</span>
 <span>  scalars <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>total <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p><code>total</code> is a scalar: a plain value passed straight to <code><a href="../reference/placeholder_map.html">placeholder_map()</a></code>. Scalars are quick, but they can only go inline and they don’t carry a description, so the validation log tells you less about them.</p>
-<p><code>as_child = TRUE</code> writes the chunk to its own file in <code>children/</code> and includes that file, instead of putting the chunk in the main Markdown. Child files run in the same session as the main document, so any data they use must already be loaded. If several child files need the same data, give each one an include of a shared data script, such as <code>{{&lt; include data_processing.qmd &gt;}}</code>.</p>
+<p><code>total</code> is a scalar: a plain value passed straight to <code><a href="../reference/placeholder_map.html">placeholder_map()</a></code>. Scalars are quick, but they can only go inline and they don’t carry a description, so the validation report tells you less about them. You can also define a scalar with <code><a href="../reference/define_content.html">define_content()</a></code> and pass it to <code><a href="../reference/placeholder_map.html">placeholder_map()</a></code> in <code>specs</code> if you want a description.</p>
+<p><code>childqmd</code> uses <code>"asis"</code>, which writes its content exactly as given: here an include of <code>child_example.qmd</code>, a Quarto file beside <code>example.md</code>. Included files run in the same session as the main document, so any data they use must already be loaded before the include runs.</p>
+<p>To keep a chunk you define in R out of the main Markdown, give it <code>chunk_options = list(as_child = TRUE)</code>. It’s then written to a file of its own, <code>child_&lt;id&gt;.qmd</code> (in <code>child_dir</code> if you set one), and included from there.</p>
 </section><section class="level2"><h2 id="fill-the-placeholders">Fill the placeholders<a class="anchor" aria-label="anchor" href="#fill-the-placeholders"></a>
 </h2>
-<p>This example goes straight to the final version, so draft mode and markers are off. For a draft you’ll send back to Word, leave both at their defaults. See “Going back and forth with Word” in <code><a href="../articles/knittogether.html">vignette("knittogether")</a></code>.</p>
+<p>This example goes straight to the final version, so draft mode is off. For a draft you’ll send back to Word, leave it at its default. See “Going back and forth with Word” in <code><a href="../articles/knittogether.html">vignette("knittogether")</a></code>.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/replace_placeholders.html">replace_placeholders</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.md"</span><span class="op">)</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
 <span>  validation_path <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"validation"</span><span class="op">)</span>,</span>
 <span>  code_content <span class="op">=</span> <span class="va">map</span>,</span>
-<span>  draft_mode <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  marker_mode <span class="op">=</span> <span class="st">"off"</span></span>
+<span>  draft_mode <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>The end of the Markdown now looks like this:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>{{&lt; include children/child_childqmd.qmd &gt;}}</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="in">```{r 1x1plot, echo=FALSE, warning=FALSE, message=FALSE, fig.width=7}</span></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>{</span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    <span class="fu">plot</span>(<span class="dv">1</span>, <span class="dv">1</span>)</span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>}</span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
-<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>The number of rows in the data set is <span class="in">`r { nrow(mtcars) }`</span>.</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>{{&lt; include child_example.qmd &gt;}}</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="in">```{r 1x1plot, echo=FALSE, warning=FALSE, message=FALSE, fig.width=7}</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(<span class="dv">1</span>, <span class="dv">1</span>)</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>Lorem ipsum dolor sit amet consectetur adipiscing elit.</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>The number of rows in the data set is <span class="in">`r { nrow(mtcars) }`</span>.</span></code></pre></div>
 </section><section class="level2"><h2 id="check-the-output">Check the output<a class="anchor" aria-label="anchor" href="#check-the-output"></a>
 </h2>
-<p>Because <code>validation_path</code> was set, the <code>validation/</code> folder now has a CSV log listing each placeholder, whether it was found, what it was filled with, and whether that changed since the last run. If the <code>quarto</code> and <code>reactable</code> packages are installed there’s also an HTML version you can search and sort.</p>
+<p>Because <code>validation_path</code> was set, the <code>validation/</code> folder now has a <code><a href="../reference/validation_report.html">validation_report()</a></code>. It’s a CSV listing each placeholder, whether it was filled, whether it has content defined, and whether its code changed since the last run. If the reactable and htmlwidgets packages are installed, there’s also an HTML table you can search and sort.</p>
+<p>Draft mode is off in this example, so the report can’t see which placeholder each output came from, and it marks the filled stage as not checked. With the defaults, or with <code><a href="../reference/run_workflow.html">run_workflow()</a></code>, it checks every stage of the round.</p>
 </section><section class="level2"><h2 id="render">Render<a class="anchor" aria-label="anchor" href="#render"></a>
 </h2>
 <p>Include the Markdown in a Quarto document and render it to whatever format you need:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span><span class="co"> docx</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="an">bibliography:</span><span class="co"> example.bib</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>{{&lt; include example.md &gt;}}</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span><span class="co"> docx</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="an">bibliography:</span><span class="co"> example.bib</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>{{&lt; include example.md &gt;}}</span></code></pre></div>
 <p>The Quarto document must be in the same folder as <code>example.md</code>, so the include and the child file paths work.</p>
 </section><section class="level2"><h2 id="long-documents">Long documents<a class="anchor" aria-label="anchor" href="#long-documents"></a>
 </h2>
-<p>A long report can work better as several web pages. <code><a href="../reference/split_markdown.html">split_markdown()</a></code> splits the Markdown at each top-level heading and writes each section to its own folder, ready for <a href="https://quarto.org/docs/websites/website-navigation.html#side-navigation" class="external-link">Quarto side navigation</a>:</p>
+<p>A long report can work better as several web pages, with a landing page and one page per chapter in the side navigation. The writer still works in one Word document. You fill it as usual, then split the filled Markdown with <code><a href="../reference/split_markdown.html">split_markdown()</a></code>:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/split_markdown.html">split_markdown</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.md"</span><span class="op">)</span>, qmd <span class="op">=</span> <span class="st">"separate"</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">knittogether</span><span class="fu">::</span><span class="fu"><a href="../reference/split_markdown.html">split_markdown</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"example.md"</span><span class="op">)</span>,</span>
+<span>  output_dir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">temp_dir</span>, <span class="st">"report"</span><span class="op">)</span>,</span>
+<span>  split_pattern <span class="op">=</span> <span class="st">"^## "</span>,</span>
+<span>  qmd <span class="op">=</span> <span class="st">"separate"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 </div>
+<p><code>split_pattern</code> is <code>"^## "</code> here because <code>heading_offset = TRUE</code> moved the Word “Heading 1” sections down to level 2 earlier. Without <code>heading_offset</code>, the default <code>"^# "</code> splits at the Word “Heading 1” sections.</p>
+<p>The first section (“Introduction” here) becomes the landing page, <code>report/index.qmd</code>. Each later top-level heading gets a folder named after it, such as <code>report/main-content/index.qmd</code>. Each page’s heading becomes its <code>title</code>, and an <code>order</code> keeps the pages in sequence. Use <code>landing = "none"</code> to give every section its own folder.</p>
+<p>Putting sections in separate folders breaks anything that points from one section to another, or to a file beside the document. So <code><a href="../reference/split_markdown.html">split_markdown()</a></code> also:</p>
+<ul>
+<li>moves each footnote to the page that refers to it, since Pandoc puts them all at the end,</li>
+<li>rewrites relative paths to images, linked files and includes, so they work from each page’s folder,</li>
+<li>points links to headings and bookmarks on other pages, such as Word cross-references, at those pages.</li>
+</ul>
+<section class="level3"><h3 id="loading-data-on-every-page">Loading data on every page<a class="anchor" aria-label="anchor" href="#loading-data-on-every-page"></a>
+</h3>
+<p>Quarto renders each page in its own R session, so a filled chunk on the third page can’t see objects made on the first. Put the code that loads packages and data in a script and pass it as <code>setup</code>. Each page then runs it in a hidden chunk before its content:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/split_markdown.html">split_markdown</a></span><span class="op">(</span></span>
+<span>  <span class="st">"report.md"</span>,</span>
+<span>  output_dir <span class="op">=</span> <span class="st">"reports/my-report"</span>,</span>
+<span>  qmd <span class="op">=</span> <span class="st">"separate"</span>,</span>
+<span>  setup <span class="op">=</span> <span class="st">"R/setup.R"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+</section><section class="level3"><h3 id="adding-the-pages-to-a-quarto-website">Adding the pages to a Quarto website<a class="anchor" aria-label="anchor" href="#adding-the-pages-to-a-quarto-website"></a>
+</h3>
+<p><code><a href="../reference/split_markdown.html">split_markdown()</a></code> doesn’t change your site’s <code>_quarto.yml</code>. Add a sidebar that lists the report’s folder, and Quarto lists the pages in their <code>order</code>:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">website</span><span class="kw">:</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sidebar</span><span class="kw">:</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">title</span><span class="kw">:</span><span class="at"> </span><span class="st">"My report"</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> reports/my-report</span></span></code></pre></div>
+<p>For options every page needs, such as the bibliography, put a <code>_metadata.yml</code> file in the report’s folder:</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">bibliography</span><span class="kw">:</span><span class="at"> ../../references.bib</span></span></code></pre></div>
+<p>Each round, split the newly filled Markdown again. If a chapter has been renamed or removed, the files <code><a href="../reference/split_markdown.html">split_markdown()</a></code> wrote for its old page are deleted, so it doesn’t stay in the navigation.</p>
 <p>If you’d rather keep one Markdown file, the <a href="https://github.com/mcanouil/quarto-external" class="external-link">quarto-external</a> extension can pull a single section into a page with <code>{{&lt; external example.md#section &gt;}}</code>.</p>
-</section><script id="quarto-html-after-body" type="application/javascript">
+</section></section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
       var mailtoRegex = new RegExp(/^mailto:/);
@@ -510,7 +573,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">

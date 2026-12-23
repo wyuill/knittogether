@@ -15,9 +15,9 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><script src="extra.js"></script><meta property="og:title" content="Reproducible Collaboration Between Quarto and Office">
-<meta name="description" content="An R package designed to enable reproducible collaboration between data professionals and non-data colleagues, producing high-quality Quarto-based outputs without the usual friction.">
-<meta property="og:description" content="An R package designed to enable reproducible collaboration between data professionals and non-data colleagues, producing high-quality Quarto-based outputs without the usual friction.">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta name="description" content="Lets people who write in Microsoft Word or PowerPoint and people who analyse data in R work on the same report without copying and pasting. Writers type placeholders where R output should go. Word and PowerPoint files are converted to Markdown with Pandoc, each placeholder is filled with inline R code or a code chunk, and the result is rendered with Quarto to Word, PowerPoint, HTML or PDF. Filled drafts can go back to the writer and be brought in again as often as needed: the R output is turned back into its placeholders and refreshed, while the writer's text, citations, footnotes, tracked changes and slide breaks are kept.">
+<meta property="og:description" content="Lets people who write in Microsoft Word or PowerPoint and people who analyse data in R work on the same report without copying and pasting. Writers type placeholders where R output should go. Word and PowerPoint files are converted to Markdown with Pandoc, each placeholder is filled with inline R code or a code chunk, and the result is rendered with Quarto to Word, PowerPoint, HTML or PDF. Filled drafts can go back to the writer and be brought in again as often as needed: the R output is turned back into its placeholders and refreshed, while the writer's text, citations, footnotes, tracked changes and slide breaks are kept.">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -70,15 +71,16 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header">
-<img src="logo.png" class="logo" alt=""><h1 id="knittogether-">knittogether <a class="anchor" aria-label="anchor" href="#knittogether-"></a>
+<img src="logo.svg" class="logo" alt=""><h1 id="knittogether-">knittogether <a class="anchor" aria-label="anchor" href="#knittogether-"></a>
 </h1>
 </div>
-<p>knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody copies and pastes.</p>
+<p>knittogether lets you write a report with colleagues who work in Word or PowerPoint, while you keep the numbers, charts and tables in R. They keep writing in Office. You keep your analysis reproducible. Nobody has to copy and paste.</p>
 <div class="section level2">
 <h2 id="why">Why<a class="anchor" aria-label="anchor" href="#why"></a>
 </h2>
-<p>Most reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.</p>
-<p>With knittogether, the writer types a placeholder such as <code>placeholder_plot</code> where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF. The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip.</p>
+<p>Many reports need two kinds of work: someone who knows the subject writes the words, and someone else produces the analysis. A lot of time goes on the hand-over. Charts get pasted into Word and reformatted, slide breaks get fixed, citations get redone. Then the data changes, or someone rewrites a paragraph, and it all starts again.</p>
+<p>With knittogether, the writer types a placeholder such as <code>placeholder_plot</code> where a chart should go. You convert the Word file to Markdown, fill each placeholder from R, and render the result with Quarto to Word, PowerPoint, HTML or PDF.</p>
+<p>The writer can keep editing in Word, and you can bring their changes back in without losing the R output. Text, images, tables, citations, footnotes and slide breaks all survive the trip. Tracked changes and comments can come back for you to review. Before you refresh the output, <code><a href="reference/check_drafts.html">check_drafts()</a></code> shows anything that’s broken and <code><a href="reference/diff_drafts.html">diff_drafts()</a></code> shows what the writer changed.</p>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
@@ -86,7 +88,7 @@
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"wyuill/knittogether"</span><span class="op">)</span></span></code></pre></div>
-<p>Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one, and knittogether will find it. For citations you also need <a href="https://www.zotero.org/download" class="external-link">Zotero</a> with the <a href="https://retorque.re/zotero-better-bibtex/" class="external-link">Better BibTeX</a> add-on. <code><a href="articles/citations.html">vignette("citations")</a></code> explains how to set this up.</p>
+<p>Reading PowerPoint files needs Pandoc 3.8.3 or later. Recent versions of RStudio, Positron and Quarto include one. For citations you also need <a href="https://www.zotero.org/download/" class="external-link">Zotero</a> with the <a href="https://retorque.re/zotero-better-bibtex/" class="external-link">Better BibTeX</a> add-on. <code><a href="articles/citations.html">vignette("citations")</a></code> explains how to set this up.</p>
 </div>
 <div class="section level2">
 <h2 id="how-it-works">How it works<a class="anchor" aria-label="anchor" href="#how-it-works"></a>
@@ -104,7 +106,7 @@
 <li>You bring their edits back in and refresh the R output. Steps 3 and 4 repeat as often as you need.</li>
 <li>When the words are final, you render the finished report.</li>
 </ol>
-<p>Either of you can start. You can also begin from a Quarto document and send it to Word for the first round of writing.</p>
+<p>Either of you can start: the writer in Word, adding placeholders, or you in Quarto, sending a rendered draft to Word for the first round of writing.</p>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
@@ -133,8 +135,14 @@
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
 <span>  code_content <span class="op">=</span> <span class="fu"><a href="reference/placeholder_map.html">placeholder_map</a></span><span class="op">(</span>specs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">total</span>, <span class="va">plot</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p><code>draft.md</code> now has inline R code where <code>placeholder_total</code> was and an R chunk where <code>placeholder_plot</code> was. Include it in a Quarto document and render it to any format.</p>
+<p><code>draft.md</code> now has inline R code where <code>placeholder_total</code> was and an R chunk where <code>placeholder_plot</code> was, each between fences such as <code>placeholder_start_plot</code> and <code>placeholder_end_plot</code>, so it can be found and refreshed after the writer’s next round. Include it in a Quarto document and render it to any format.</p>
 <p><code><a href="articles/knittogether.html">vignette("knittogether")</a></code> goes through this step by step, including how to bring the writer’s edits back in.</p>
+</div>
+<div class="section level2">
+<h2 id="related-approaches">Related approaches<a class="anchor" aria-label="anchor" href="#related-approaches"></a>
+</h2>
+<p><a href="https://github.com/tribalxg/redoc" class="external-link">redoc</a> also goes back and forth between R and Word. You write R Markdown and render it to Word, and redoc stores your code inside the <code>.docx</code>. After the writer has edited it, <code>dedoc()</code> turns it back into R Markdown, with the code where its output was.</p>
+<p>knittogether can start from a Word or PowerPoint document the writer already has. They mark where output goes with placeholders, and your code stays in your own scripts. Quarto renders the result to Word, PowerPoint, HTML, PDF or any other format. Both packages let you review what the writer changed.</p>
 </div>
 <div class="section level2">
 <h2 id="learn-more">Learn more<a class="anchor" aria-label="anchor" href="#learn-more"></a>
@@ -155,10 +163,18 @@
 <div class="section level2">
 <h2 id="getting-help">Getting help<a class="anchor" aria-label="anchor" href="#getting-help"></a>
 </h2>
-<p>Every function has a help page, for example <code><a href="reference/clean_markdown.html">?clean_markdown</a></code>. If something doesn’t work, <a href="https://github.com/LBCamden/knittogether/issues" class="external-link">open an issue</a> or <a href="https://jsna.camden.gov.uk/about/#get-in-touch" class="external-link">get in touch</a>.</p>
+<p>Every function has a help page, for example <code><a href="reference/clean_markdown.html">?clean_markdown</a></code>. If something doesn’t work, <a href="https://github.com/wyuill/knittogether/issues" class="external-link">open an issue</a> or <a href="https://jsna.camden.gov.uk/about/#get-in-touch" class="external-link">get in touch</a>.</p>
 </div>
 </div>
-  </main><aside class="col-md-3"><div class="license">
+  </main><aside class="col-md-3"><div class="links">
+<h2 data-toc-skip>Links</h2>
+<ul class="list-unstyled">
+<li><a href="https://github.com/wyuill/knittogether/" class="external-link">Browse source code</a></li>
+<li><a href="https://github.com/wyuill/knittogether/issues" class="external-link">Report a bug</a></li>
+</ul>
+</div>
+
+<div class="license">
 <h2 data-toc-skip>License</h2>
 <ul class="list-unstyled">
 <li><a href="LICENSE.html">Full license</a></li>
@@ -189,7 +205,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">

@@ -1,9 +1,9 @@
 # Start a new slide
 
-Returns `---`, which starts a new slide, when the document isn't being
-rendered to HTML. In HTML it returns nothing, so the same document can
-render to both. Use it in inline code, `` `r slide_break()` ``, or as
-the `break_fun` of
+Returns `---`, which starts a new slide, when the document is being
+rendered to PowerPoint. In every other format, including Word and HTML,
+it returns nothing, so the same document can render to all of them. Use
+it in inline code, `` `r slide_break()` ``, or as the `break_fun` of
 [`auto_slide_break()`](https://wyuill.github.io/knittogether/reference/auto_slide_break.md).
 
 ## Usage
@@ -14,7 +14,9 @@ slide_break()
 
 ## Value
 
-`"---"`, or `NULL` in HTML output.
+`"---"` in PowerPoint output, marked to be written into the document as
+it is, so a chunk can return it without `output: asis`. Otherwise
+`NULL`.
 
 ## See also
 
@@ -28,6 +30,6 @@ Other PowerPoint:
 ## Examples
 
 ``` r
+# Outside a PowerPoint render this returns NULL
 slide_break()
-#> [1] "---"
 ```

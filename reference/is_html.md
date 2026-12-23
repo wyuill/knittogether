@@ -2,7 +2,8 @@
 
 Use these in a Quarto or R Markdown document to do something only for
 one output format, for example to add slide breaks only in PowerPoint.
-Outside a render, they all return `FALSE`.
+Outside a render, they all return `FALSE`. `is_pdf()` is `TRUE` for PDF
+made with LaTeX or with Typst.
 
 ## Usage
 
@@ -24,7 +25,6 @@ is_html()
 ## See also
 
 Other output format:
-[`hide_markers_css()`](https://wyuill.github.io/knittogether/reference/hide_markers_css.md),
 [`output_type()`](https://wyuill.github.io/knittogether/reference/output_type.md)
 
 ## Examples

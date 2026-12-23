@@ -15,8 +15,8 @@ convert_markdown(
   media_base_dir = ".",
   pandoc_args = NULL,
   pandoc_version = "default",
-  verbose = FALSE,
-  overwrite = TRUE
+  track_changes = c("accept", "reject", "all"),
+  verbose = FALSE
 )
 ```
 
@@ -38,10 +38,12 @@ convert_markdown(
 
 - pandoc_args:
 
-  Extra Pandoc arguments, as a string or character vector, for example
-  `"--wrap=none"`, or `"-t gfm"` for tables with long text. Some
-  Markdown flavours add escaping to citations, which
-  `clean_markdown(clean_citations = TRUE)` removes. Defaults to `NULL`.
+  Extra Pandoc arguments, as a string or character vector. For example,
+  `"--wrap=none"` keeps each paragraph on one line, and `"-t gfm"` suits
+  tables with long text. They're passed to Pandoc as written, so quote
+  any path in them yourself. Some Markdown flavours escape citations,
+  which `clean_markdown(clean_citations = TRUE)` undoes. Defaults to
+  `NULL`.
 
 - pandoc_version:
 
@@ -49,19 +51,33 @@ convert_markdown(
   [`pandoc::pandoc_run()`](https://cderv.github.io/pandoc/reference/pandoc_run.html).
   Defaults to `"default"`. If that Pandoc is missing or older than 3.8.3
   (needed for PowerPoint), the one bundled with RStudio, Positron or
-  Quarto is used instead.
+  Quarto is used instead. It's found where those are usually installed,
+  so this works from a plain R session or `Rscript` too.
+
+- track_changes:
+
+  What to do with tracked changes and comments in a Word document:
+
+  - `"accept"` (the default) applies every tracked change, as Word's
+    "Accept All" would. Comments are dropped.
+
+  - `"reject"` undoes every tracked change. Comments are dropped.
+
+  - `"all"` keeps the changes and comments for you to review, written as
+    [CriticMarkup](https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html):
+    `{++added++}`, `{--deleted--}`, and
+    `{==commented text==}{>>Author: comment<<}`. Resolve them before
+    rendering with `clean_markdown(criticmarkup = "accept")` or
+    `"reject"`, or by editing the Markdown.
+
+  This approach, and the Lua filter that writes the CriticMarkup, are
+  adapted from the [redoc](https://github.com/tribalxg/redoc) package by
+  Noam Ross.
 
 - verbose:
 
   Logical. If `TRUE`, print the Pandoc command and where images were
   saved. Defaults to `FALSE`.
-
-- overwrite:
-
-  Logical. If `FALSE`, stop rather than write over an existing
-  `markdown_file`. Defaults to `TRUE`. Use
-  [`timestamped_path()`](https://wyuill.github.io/knittogether/reference/timestamped_path.md)
-  to keep earlier versions.
 
 ## Value
 
@@ -82,5 +98,8 @@ Other workflow:
 if (FALSE) { # \dontrun{
 convert_markdown("draft.docx", markdown_file = "draft.md")
 convert_markdown("slides.pptx", markdown_file = "slides.md", media_base_dir = "slides")
+
+# Keep the writer's tracked changes and comments for review
+convert_markdown("draft.docx", markdown_file = "draft.md", track_changes = "all")
 } # }
 ```

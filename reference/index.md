@@ -62,12 +62,24 @@ Do something only for one output format, or hide markers in HTML.
   : Check the format being rendered
 - [`output_type()`](https://wyuill.github.io/knittogether/reference/output_type.md)
   : Name the format being rendered
-- [`hide_markers_css()`](https://wyuill.github.io/knittogether/reference/hide_markers_css.md)
-  : CSS that hides placeholder markers in HTML
 
-## Checking and long documents
+## Checking
 
+Check each placeholder through a round, find broken draft blocks, see
+what the writer changed and check accessibility.
+
+- [`validation_report()`](https://wyuill.github.io/knittogether/reference/validation_report.md)
+  : Check every placeholder through each stage of a round
+- [`check_drafts()`](https://wyuill.github.io/knittogether/reference/check_drafts.md)
+  : Find broken draft blocks before clearing them
+- [`diff_drafts()`](https://wyuill.github.io/knittogether/reference/diff_drafts.md)
+  : Show what the writer changed between two drafts
 - [`accessibility_scan()`](https://wyuill.github.io/knittogether/reference/accessibility_scan.md)
   : Check images and tables have alt text or captions
+
+## Long documents
+
+Split a long report into pages.
+
 - [`split_markdown()`](https://wyuill.github.io/knittogether/reference/split_markdown.md)
-  : Split a long Markdown file into one file per section
+  : Split a long Markdown file into pages

@@ -1,67 +1,67 @@
 # Describe the content for one placeholder
 
-Says what should replace a placeholder and how it goes in. The code in
-`content` isn't run now: it's written into the Markdown by
+Says what should go in place of a placeholder, and how. The code in
+`content` isn't run yet.
 [`replace_placeholders()`](https://wyuill.github.io/knittogether/reference/replace_placeholders.md)
-and runs when Quarto renders the document. Collect the results with
+writes it into the Markdown, and it runs when Quarto renders the
+document. Collect everything you define with
 [`placeholder_map()`](https://wyuill.github.io/knittogether/reference/placeholder_map.md).
 
 ## Usage
 
 ``` r
 define_content(
-  description = NULL,
   placeholder_id,
   output_mode = c("inline", "chunk", "asis"),
   content,
-  content_type = NULL,
-  chunk_options = list()
+  chunk_options = list(),
+  description = NULL
 )
 ```
 
 ## Arguments
 
-- description:
-
-  Optional. A short description of the content, shown in the validation
-  log to help you check the right output is in the right place.
-
 - placeholder_id:
 
   The part of the placeholder after the prefix. With the default prefix
-  `"placeholder_"`, the ID `"plot"` fills `placeholder_plot`.
+  `"placeholder_"`, the ID `"plot"` fills `placeholder_plot`. Letters,
+  numbers and underscores only, and not `start`, `end`, or starting with
+  `start_` or `end_`, which are kept for draft fences such as
+  `placeholder_start_plot`.
 
 - output_mode:
 
   How the content goes in:
 
-  - `"inline"` writes inline R code, `` `r <content>` ``, for a value
-    inside a sentence.
+  - `"inline"` is for a value inside a sentence, heading or table cell.
+    It writes inline R code, `` `r <content>` ``. Inline code has to fit
+    on one line, so a [`{ }`](https://rdrr.io/r/base/Paren.html) block
+    is written as `{ a; b }`. If your code can't be written on one line,
+    or contains a backtick, you'll get an error. Work out the value
+    first and pass that as `content` instead.
 
-  - `"chunk"` writes a code chunk on its own line, for plots, tables or
-    anything longer. The chunk is R unless you set
-    `chunk_options$engine`.
+  - `"chunk"` is for plots, tables or anything longer. It writes a code
+    chunk. The chunk is R unless you set `chunk_options$engine`. A chunk
+    only runs if its placeholder is on a line of its own, not inside a
+    sentence, heading or table cell.
+    [`replace_placeholders()`](https://wyuill.github.io/knittogether/reference/replace_placeholders.md)
+    warns you if it isn't.
 
-  - `"asis"` writes text exactly as given. If `content` is a string it's
-    inserted as it is; otherwise the code itself is inserted as text,
-    not its result.
+  - `"asis"` writes text exactly as you give it. If `content` is a
+    string, that string goes in. If it's code, the code itself goes in
+    as text. It isn't run.
 
 - content:
 
   The code to insert, for example `{ plot(mtcars$wt, mtcars$mpg) }` or
-  `nrow(mtcars)`. It can also be passed in from a function or with `!!`,
+  `nrow(mtcars)`. You can also pass it in from a function, or with `!!`,
   for example inside [`lapply()`](https://rdrr.io/r/base/lapply.html).
-
-- content_type:
-
-  Optional. A label such as `"plot"`, `"table"` or `"qmd"`, shown in the
-  validation log.
 
 - chunk_options:
 
   A named list of chunk options, used when `output_mode = "chunk"`. Any
   knitr option works, such as `echo = FALSE` or `fig.width = 7`. Three
-  more control how the chunk is written:
+  more options control how the chunk is written:
 
   - `engine`: the chunk language. Defaults to `"r"`.
 
@@ -70,6 +70,13 @@ define_content(
 
   - `child_dir`: the folder for child files, relative to the Markdown
     file.
+
+- description:
+
+  Optional. A short description of the content. It's shown in the
+  [`validation_report()`](https://wyuill.github.io/knittogether/reference/validation_report.md),
+  which helps you check that the right output ended up in the right
+  place.
 
 ## Value
 

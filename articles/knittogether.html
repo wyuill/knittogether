@@ -17,7 +17,7 @@
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="knittogether_files/libs/quarto-html/popper.min.js"></script><script src="knittogether_files/libs/quarto-html/tippy.umd.min.js"></script><link href="knittogether_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="knittogether_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Getting started with knittogether">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -69,12 +70,12 @@
 </nav><div class="container template-quarto">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Getting started with knittogether</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Getting started with knittogether</h1>
 
 
 
 
-
+      <small class="dont-index">Source: <a href="https://github.com/wyuill/knittogether/blob/main/vignettes/knittogether.qmd" class="external-link"><code>vignettes/knittogether.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -87,8 +88,9 @@
 <section class="level2"><h2 id="three-terms">Three terms<a class="anchor" aria-label="anchor" href="#three-terms"></a>
 </h2>
 <p><strong>Placeholder.</strong> Plain text in the Word document that marks where R output should go, such as <code>placeholder_plot</code>. It has two parts: a prefix that every placeholder shares (<code>placeholder_</code>) and an ID that says which piece of content goes there (<code>plot</code>). The prefix is up to you. Set it with <code>placeholder_prefix</code>, and it’s used exactly as you give it, so <code>"xyz_"</code> gives <code>xyz_plot</code>. Pick one that won’t turn up by accident in normal writing, and use the same one throughout. The same placeholder can appear more than once if you need the same output in several places.</p>
-<p><strong>Marker.</strong> When knittogether fills a placeholder, it leaves a small styled tag with the placeholder’s name next to the output. That’s how it finds the output again next time. You control markers with <code>marker_mode</code>.</p>
-<p><strong>Draft block.</strong> While the report is still a draft, each piece of R output is wrapped between <code>DRAFT_CONTENT_START</code> and <code>DRAFT_CONTENT_END</code>. The writer edits around these lines. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.</p>
+<p><strong>Draft block.</strong> While the report is still a draft, each piece of R output sits between two fences that name its placeholder: <code>placeholder_start_plot</code> before it and <code>placeholder_end_plot</code> after it. A value inside a sentence, heading or table cell gets a block on one line, so it doesn’t break what it sits in. A chunk gets a block over several lines. The writer edits around the fences. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output. The fences are highlighted in Word so they are easy to see; <code>replace_placeholders(fence_style = )</code> changes that (see <code><a href="../articles/office-styling.html">vignette("office-styling")</a></code>).</p>
+<p>A writer can also type a placeholder as an empty pair of fences, <code>placeholder_start_plot placeholder_end_plot</code>, and it’s filled just like <code>placeholder_plot</code>. Because of this, IDs can’t be <code>start</code> or <code>end</code>, or start with <code>start_</code> or <code>end_</code>.</p>
+<p><strong>Round.</strong> One trip of the document to the writer and back: the file they return, and everything you make from it. If you run the steps again on the same returned file, for example after fixing your code, that’s still the same round.</p>
 </section><section class="level2"><h2 id="the-first-pass">The first pass<a class="anchor" aria-label="anchor" href="#the-first-pass"></a>
 </h2>
 <p>Suppose a colleague sends you <code>draft.docx</code>. They’ve typed <code>placeholder_plot</code> where a chart should go and <code>placeholder_total</code> where a count of rows should go.</p>
@@ -107,7 +109,7 @@
 <span>  media_base_dir <span class="op">=</span> <span class="st">"."</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>PowerPoint files work the same way. See <code><a href="../articles/powerpoint.html">vignette("powerpoint")</a></code> for the differences.</p>
+<p>PowerPoint files work in much the same way. See <code><a href="../articles/powerpoint.html">vignette("powerpoint")</a></code> for the differences.</p>
 </section><section class="level3"><h3 id="clean">2. Clean<a class="anchor" aria-label="anchor" href="#clean"></a>
 </h3>
 <p><code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> fixes things that Word leaves behind and Quarto doesn’t like.</p>
@@ -146,28 +148,52 @@
 <p><code>output_mode</code> decides how the content goes in:</p>
 <ul>
 <li>
-<code>"inline"</code> puts a value inside a sentence, as inline R code.</li>
+<code>"inline"</code> puts a value inside a sentence, heading or table cell, as inline R code.</li>
 <li>
 <code>"chunk"</code> puts a code chunk on its own line, for plots, tables or anything longer.</li>
 <li>
 <code>"asis"</code> pastes in text exactly as you give it.</li>
 </ul>
 <p>The code in <code>content</code> isn’t run yet. It’s written into the Markdown and runs when Quarto renders the document.</p>
-<p><code>description</code> is optional but worth adding. It goes into the validation log (see step 4), which makes it much easier to check the right output has landed in the right place.</p>
-<p>For a plain value that doesn’t need a description, you can skip <code><a href="../reference/define_content.html">define_content()</a></code> and pass it straight to the map:</p>
+<section class="level4"><h4 id="where-each-kind-of-placeholder-can-go">Where each kind of placeholder can go<a class="anchor" aria-label="anchor" href="#where-each-kind-of-placeholder-can-go"></a>
+</h4>
+<p>An <strong>inline</strong> placeholder can go anywhere text can: in a sentence, a heading or a table cell. Its code is written on one line, so a <code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{ }</a></code> block becomes <code>{ a; b }</code>. If the code can’t be written on one line, or contains a backtick (as in <code>df$`my column`</code>), <code><a href="../reference/define_content.html">define_content()</a></code> stops with an error. Keep inline content short: work out the value beforehand, for example in a setup chunk, and pass just the name:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">n_cars</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mtcars</span><span class="op">)</span></span>
+<span><span class="va">total</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/define_content.html">define_content</a></span><span class="op">(</span>placeholder_id <span class="op">=</span> <span class="st">"total"</span>, output_mode <span class="op">=</span> <span class="st">"inline"</span>, content <span class="op">=</span> <span class="va">n_cars</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>Take care with placeholders in tables. Pandoc writes a Word table as a pipe table (<code>| a | b |</code>) when it can. Otherwise it writes a simple, multiline or grid table, whose columns line up by spacing. Filling a placeholder makes its cell longer, by the code and, in draft mode, both fences. In a pipe table that doesn’t matter. In the other kinds the cell can run past its column and break the table. If a table holds placeholders, ask Pandoc for pipe tables when you convert:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/convert_markdown.html">convert_markdown</a></span><span class="op">(</span></span>
+<span>  <span class="st">"draft.docx"</span>,</span>
+<span>  markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>,</span>
+<span>  pandoc_args <span class="op">=</span> <span class="st">"--to=markdown-simple_tables-multiline_tables-grid_tables"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>A table that can’t be a pipe table, for example one with lists or several paragraphs in a cell, then comes out as HTML. Markdown inside an HTML table isn’t read, so highlighted fences would show as <code>[placeholder_start_x]{.mark}</code>. Keep placeholders out of those tables, or simplify their cells in Word.</p>
+<p>A <strong>chunk</strong> placeholder must be on a line of its own, with nothing else on that line. knitr only runs a chunk that starts on a line of its own, so a chunk placeholder inside a sentence, heading or table cell would leave raw code in the report. <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> warns when this happens and names the line. Moving the chunk automatically would split the writer’s sentence, or break the heading or table, so fix it in the Word document instead: ask the writer to put chunk placeholders in their own paragraph.</p>
+<p><code><a href="../reference/check_drafts.html">check_drafts()</a></code> finds these before you fill anything, if you give it your content:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/check_drafts.html">check_drafts</a></span><span class="op">(</span><span class="st">"draft.md"</span>, code_content <span class="op">=</span> <span class="va">content</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p><code>description</code> is optional but worth adding. It goes into the validation report (see step 4), which makes it much easier to check the right output has landed in the right place.</p>
+<p>For a plain value, you also have the option to skip <code><a href="../reference/define_content.html">define_content()</a></code> and pass it straight to the map:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">content</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/placeholder_map.html">placeholder_map</a></span><span class="op">(</span>specs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">plot</span><span class="op">)</span>, scalars <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>total <span class="op">=</span> <span class="fl">32</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>For longer pieces of analysis, put the code in a separate Quarto file and <a href="https://quarto.org/docs/authoring/includes.html" class="external-link">include it</a>, for example <code>content = "{{&lt; include child_plot.qmd &gt;}}"</code>. A few things help this go smoothly:</p>
+<p>For longer pieces of analysis, put the code in a separate Quarto file and <a href="https://quarto.org/docs/authoring/includes.html" class="external-link">include it</a> with <code>output_mode = "asis"</code>, for example <code>content = "{{&lt; include child_plot.qmd &gt;}}"</code>. Or let knittogether write the file for you with <code>chunk_options = list(as_child = TRUE)</code>. A few things help this go smoothly:</p>
 <ul>
 <li>Keep the main <code>.qmd</code>, the child files and the Markdown in the same folder, so relative paths work when you render.</li>
 <li>Leave the YAML header out of child files, so settings such as <code>format</code> don’t clash with the main document.</li>
 <li>Make sure any data the child file uses has been loaded before it runs.</li>
-</ul></section><section class="level3"><h3 id="fill-the-placeholders">4. Fill the placeholders<a class="anchor" aria-label="anchor" href="#fill-the-placeholders"></a>
+</ul></section></section><section class="level3"><h3 id="fill-the-placeholders">4. Fill the placeholders<a class="anchor" aria-label="anchor" href="#fill-the-placeholders"></a>
 </h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/replace_placeholders.html">replace_placeholders</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
@@ -175,36 +201,36 @@
 <span>  validation_path <span class="op">=</span> <span class="st">"validation"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>Each placeholder is swapped for its content. With <code>validation_path</code> set, knittogether also writes a log of which placeholders it found and filled, and what changed since the last run. If the <code>quarto</code> and <code>reactable</code> packages are installed you also get an HTML page that’s easier to browse. Smaller, more specific placeholders give you a more useful log.</p>
+<p>Each placeholder is swapped for its content. With <code>validation_path</code> set, knittogether also writes a report of which placeholders it found and filled, and whose code changed since the last run. If the reactable and htmlwidgets packages are installed, you also get an HTML version that’s easier to browse. Smaller, more specific placeholders give you a more useful report.</p>
 <p>To check that every image and table has alt text or a caption, pass the Markdown to <code><a href="../reference/accessibility_scan.html">accessibility_scan()</a></code>:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/accessibility_scan.html">accessibility_scan</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/readLines.html" class="external-link">readLines</a></span><span class="op">(</span><span class="st">"draft.md"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level3"><h3 id="render">5. Render<a class="anchor" aria-label="anchor" href="#render"></a>
 </h3>
 <p>Include the Markdown in a Quarto document and render it:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "My report"</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span><span class="co"> docx</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>{{&lt; include draft.md &gt;}}</span></code></pre></div>
-<p>Rendering to Word gives your colleague a draft with the R output in place. You can render the same file to HTML, PDF or PowerPoint by changing <code>format</code>.</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "My report"</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span><span class="co"> docx</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>{{&lt; include draft.md &gt;}}</span></code></pre></div>
+<p>Rendering to Word gives your colleague a draft with the R output in place. You can render the same file to HTML, PDF, PowerPoint or any other Quarto format by changing <code>format</code>.</p>
 <p><code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> also returns the Markdown invisibly, so you can insert it into a Quarto document directly instead of using an include.</p>
 <p>Quarto can’t include a file that doesn’t exist yet, so the Markdown has to be built before each render. In a Quarto project you can make this happen automatically. Put the steps above in a script, say <code>build.R</code>, and add this to <code>_quarto.yml</code>:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">project</span><span class="kw">:</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pre-render</span><span class="kw">:</span><span class="at"> Rscript build.R</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">project</span><span class="kw">:</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pre-render</span><span class="kw">:</span><span class="at"> Rscript build.R</span></span></code></pre></div>
 </section></section><section class="level2"><h2 id="going-back-and-forth-with-word">Going back and forth with Word<a class="anchor" aria-label="anchor" href="#going-back-and-forth-with-word"></a>
 </h2>
-<p>By default, <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> runs with <code>draft_mode = TRUE</code> and <code>marker_mode = "hidden"</code>. That’s what makes the round trip work: each piece of output sits in a draft block with a marker naming its placeholder.</p>
+<p>By default, <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> runs with <code>draft_mode = TRUE</code>. This is what makes the round trip work: each piece of output (say a plot) sits in a draft block whose fences name its placeholder.</p>
 <p>When your colleague has edited the Word draft and sent it back:</p>
 <ol type="1">
-<li><p><strong>Convert the new version.</strong> If they save new copies into a folder, <code>latest_word_file("drafts")</code> finds the most recent one.</p></li>
+<li><p><strong>Convert the new version.</strong> If they save new copies into a folder, <code>latest_word_file("drafts")</code> finds the most recent one. Tracked changes are accepted by default. To review them first, see <a href="#tracked-changes-and-comments">Tracked changes and comments</a> below.</p></li>
 <li>
-<p><strong>Clean it with <code>clear_draft = TRUE</code>.</strong> This turns each draft block back into its placeholder. Use the same <code>placeholder_prefix</code> you filled the draft with. If you don’t, the placeholders won’t be recognised and the draft content is removed with nothing to refill it.</p>
+<p><strong>Clean it with <code>clear_draft = TRUE</code>.</strong> This turns each draft block back into its placeholder (for example removing the plot). Use the same <code>placeholder_prefix</code> you filled the draft with. If you don’t, the fences won’t be recognised and the draft content is left in place. If the writer has broken a block, for example by deleting a <code>placeholder_end_plot</code> fence, <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> stops and names it, and writes nothing. See <a href="#if-fences-go-missing">If fences go missing</a>.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/clean_markdown.html">clean_markdown</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
@@ -214,53 +240,235 @@
 </li>
 <li><p><strong>Fill the placeholders again</strong> with <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code>. Your output is refreshed, not duplicated, so you can update the analysis at the same time.</p></li>
 </ol>
-<p>Ask your colleague to leave the <code>DRAFT_CONTENT_START</code> and <code>DRAFT_CONTENT_END</code> lines alone. Everything around them is theirs to edit. If those lines get in the way, you can set up a Word style that hides them until you press ¶. <code><a href="../articles/office-styling.html">vignette("office-styling")</a></code> shows how, and the package includes an example document already set up this way:</p>
+<p><code><a href="../reference/run_workflow.html">run_workflow()</a></code> does all three steps, keeps a copy of each, and checks every placeholder at the end. See <a href="#running-every-step-at-once">Running every step at once</a>.</p>
+<p>Ask your colleague to leave the fences alone. Everything around and between them is theirs to edit, but what’s between them is replaced next round. <code><a href="../articles/office-styling.html">vignette("office-styling")</a></code> has ways to make the fences stand out, or protect them, in Word.</p>
+<p>Drafts filled by knittogether 0.1, with <code>DRAFT_CONTENT_START</code> and <code>DRAFT_CONTENT_END</code> lines and a marker inside, are converted as they’re read, and the next fill writes the new fences. An old block whose marker was deleted can’t be converted, so <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> stops and names its line for you to fix by hand.</p>
+<section class="level3"><h3 id="seeing-what-the-writer-changed">Seeing what the writer changed<a class="anchor" aria-label="anchor" href="#seeing-what-the-writer-changed"></a>
+</h3>
+<p><code><a href="../reference/diff_drafts.html">diff_drafts()</a></code> compares two versions of the Markdown and shows the differences side by side. Draft blocks are reduced to their placeholders in both, so only the writer’s changes show, not your R output:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"PlaceholderMarker_example.docx"</span>, package <span class="op">=</span> <span class="st">"knittogether"</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/diff_drafts.html">diff_drafts</a></span><span class="op">(</span><span class="st">"draft_sent.md"</span>, <span class="st">"draft.md"</span><span class="op">)</span></span></code></pre></div>
 </div>
-</section><section class="level2"><h2 id="the-final-version">The final version<a class="anchor" aria-label="anchor" href="#the-final-version"></a>
-</h2>
-<p>When the words are final, fill the placeholders one last time with draft mode and markers turned off:</p>
+<p>Pandoc wraps long lines, which can make a small edit look like a big one. Converting with <code>pandoc_args = "--wrap=none"</code> keeps each paragraph on one line and gives a cleaner comparison.</p>
+</section><section class="level3"><h3 id="tracked-changes-and-comments">Tracked changes and comments<a class="anchor" aria-label="anchor" href="#tracked-changes-and-comments"></a>
+</h3>
+<p>By default <code><a href="../reference/convert_markdown.html">convert_markdown()</a></code> accepts every tracked change and drops comments, as if the writer had pressed “Accept All”. To review them instead, use <code>track_changes = "all"</code>. Changes and comments are kept in the Markdown as <a href="https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html" class="external-link">CriticMarkup</a>:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/convert_markdown.html">convert_markdown</a></span><span class="op">(</span><span class="st">"draft.docx"</span>, markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>, track_changes <span class="op">=</span> <span class="st">"all"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>The rate was {--high--}{++very high++} this year.</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>Another {<span class="al">==sentence==</span>}{&gt;&gt;Bob: Check this source&lt;&lt;} here.</span></code></pre></div>
+<p>Quarto doesn’t natively support CriticMarkup, so resolve it before rendering: edit the Markdown by hand, use an extension such as <a href="https://github.com/mloubout/critic-markup" class="external-link">Critic-markup</a> or accept or reject everything that’s left with <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code>:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/clean_markdown.html">clean_markdown</a></span><span class="op">(</span><span class="st">"draft.md"</span>, criticmarkup <span class="op">=</span> <span class="st">"accept"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>Use <code>track_changes = "reject"</code> to undo every change instead. This approach, and the Lua filter that writes the CriticMarkup, come from the <a href="https://github.com/tribalxg/redoc" class="external-link">redoc</a> package by Noam Ross.</p>
+</section><section class="level3"><h3 id="if-fences-go-missing">If fences go missing<a class="anchor" aria-label="anchor" href="#if-fences-go-missing"></a>
+</h3>
+<p>Each draft block needs both of its fences to be refreshed: <code>placeholder_start_plot</code> and <code>placeholder_end_plot</code>. Writers can delete or retype one by accident. Selecting a sentence and typing over it can take a fence with it.</p>
+<p><code>clean_markdown(clear_draft = TRUE)</code> checks every block before clearing any. If one is broken it stops, writes nothing, and names each problem and the line it’s on. <code><a href="../reference/check_drafts.html">check_drafts()</a></code> gives the same list as a data frame, without cleaning:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/check_drafts.html">check_drafts</a></span><span class="op">(</span><span class="st">"draft.md"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead><tr class="header">
+<th>Problem</th>
+<th>What to fix</th>
+<th>With <code>clean_markdown(on_problem = "warn")</code>
+</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>start-without-end</code></td>
+<td>Add the missing end fence after the output</td>
+<td>Leaves this block, and everything after it, unchanged</td>
+</tr>
+<tr class="even">
+<td><code>end-without-start</code></td>
+<td>Delete it, or add the missing start fence</td>
+<td>Leaves the stray fence in the text</td>
+</tr>
+<tr class="odd">
+<td><code>nested-start</code></td>
+<td>Add the end fence that belongs to the first block</td>
+<td>Leaves the block unchanged</td>
+</tr>
+<tr class="even">
+<td><code>mismatched-end</code></td>
+<td>Correct the end fence so it names the same placeholder as the start, for example <code>placeholder_end_plot</code>
+</td>
+<td>Leaves the block unchanged</td>
+</tr>
+<tr class="odd">
+<td><code>old-format</code></td>
+<td>A block from knittogether 0.1 with no placeholder to convert it with: replace its <code>DRAFT_CONTENT_START</code> and <code>DRAFT_CONTENT_END</code> with fences, or delete a stray <code>DRAFT_CONTENT_END</code>
+</td>
+<td>Leaves it unchanged</td>
+</tr>
+<tr class="even">
+<td>
+<code>chunk-not-alone</code> (only with <code>check_drafts(code_content =)</code>)</td>
+<td>Put the placeholder in a paragraph of its own</td>
+<td>Not checked: the chunk is filled but won’t run</td>
+</tr>
+</tbody>
+</table>
+<p>You can make the fix in the Markdown, or in Word before converting again. <code>on_problem = "warn"</code> clears what it can anyway, which is only safe once you’ve seen what will be lost.</p>
+<p><code><a href="../reference/validation_report.html">validation_report()</a></code> goes further: it compares the writer’s file with what you sent, so it also finds placeholders that are missing altogether, moved or copied. See <a href="#checking-every-placeholder">Checking every placeholder</a>.</p>
+<p>How much you protect the fences in the first place depends on who you’re working with. <code><a href="../articles/office-styling.html">vignette("office-styling")</a></code> compares the options, from a style that makes them stand out to locking each output in Word.</p>
+</section></section><section class="level2"><h2 id="the-final-version">The final version<a class="anchor" aria-label="anchor" href="#the-final-version"></a>
+</h2>
+<p>When everything is finalised, fill the placeholders one last time with draft mode turned off:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/replace_placeholders.html">replace_placeholders</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
 <span>  code_content <span class="op">=</span> <span class="va">content</span>,</span>
-<span>  draft_mode <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  marker_mode <span class="op">=</span> <span class="st">"off"</span></span>
+<span>  draft_mode <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>You can run this straight on the latest draft: any draft blocks are removed first. The result has no placeholder names or markers left in it.</p>
-<p>Only do this at the end. With <code>marker_mode = "off"</code> there’s nothing left to show where the output came from, so a document rendered this way can’t be brought back in and refreshed.</p>
+<p>You can run this straight on the latest draft: any draft blocks are removed first. The result has no placeholder names or fences left in it.</p>
+<p>Only do this at the end. With <code>draft_mode = FALSE</code> there’s nothing left to show where the output came from, so a document rendered this way can’t be brought back in and refreshed.</p>
 </section><section class="level2"><h2 id="keeping-earlier-versions">Keeping earlier versions<a class="anchor" aria-label="anchor" href="#keeping-earlier-versions"></a>
 </h2>
-<p>By default each step overwrites its file. To keep a history instead, give <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> or <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> an <code>output_file</code>, and use <code><a href="../reference/timestamped_path.html">timestamped_path()</a></code> to add the date and time to the name:</p>
+<p>By default each step overwrites its file. To keep a history instead, give <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> or <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> a <code>markdown_output</code>, and use <code><a href="../reference/timestamped_path.html">timestamped_path()</a></code> to add the date and time to the name:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/replace_placeholders.html">replace_placeholders</a></span><span class="op">(</span></span>
 <span>  markdown_file <span class="op">=</span> <span class="st">"draft.md"</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
 <span>  code_content <span class="op">=</span> <span class="va">content</span>,</span>
-<span>  output_file <span class="op">=</span> <span class="fu"><a href="../reference/timestamped_path.html">timestamped_path</a></span><span class="op">(</span><span class="st">"drafts/draft.md"</span><span class="op">)</span></span>
+<span>  markdown_output <span class="op">=</span> <span class="fu"><a href="../reference/timestamped_path.html">timestamped_path</a></span><span class="op">(</span><span class="st">"drafts/draft.md"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>Set <code>overwrite = FALSE</code> if you’d rather get an error than overwrite an existing file.</p>
+<p>If you name a <code>markdown_output</code> that already exists, it’s written over with a warning.</p>
 </section><section class="level2"><h2 id="running-every-step-at-once">Running every step at once<a class="anchor" aria-label="anchor" href="#running-every-step-at-once"></a>
 </h2>
 <p><code><a href="../reference/run_workflow.html">run_workflow()</a></code> runs convert, clean and replace in one call. Give it any argument the three functions take. Each step uses the previous step’s output. If you give a folder as <code>input_file</code>, it uses the newest Word or PowerPoint file in it, and <code>base_name</code> narrows the choice to files whose names start with that text.</p>
+<p>Unlike <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code>, it clears the last round’s draft blocks by default (<code>clear_draft = TRUE</code>). A document with no draft blocks is left as it is.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/run_workflow.html">run_workflow</a></span><span class="op">(</span></span>
 <span>  input_file <span class="op">=</span> <span class="st">"drafts"</span>,</span>
 <span>  base_name <span class="op">=</span> <span class="st">"report"</span>,</span>
 <span>  markdown_file <span class="op">=</span> <span class="st">"report.md"</span>,</span>
 <span>  placeholder_prefix <span class="op">=</span> <span class="st">"placeholder_"</span>,</span>
 <span>  heading_offset <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  code_content <span class="op">=</span> <span class="va">content</span></span>
+<span>  code_content <span class="op">=</span> <span class="va">content</span>,</span>
+<span>  render <span class="op">=</span> <span class="st">"report.qmd"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
+<p>It also keeps a copy of every stage of the round in a folder of its own, <code>_rounds/report_&lt;date&gt;_&lt;time&gt;/</code> next to <code>report.md</code>. Run it again on the same returned file, for example after fixing your code, and it refreshes that folder rather than starting a new round, so the next round’s report still compares with what the writer was sent. The folder holds:</p>
+<table class="table caption-top">
+<thead><tr class="header">
+<th>File</th>
+<th>What it is</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>01_returned.docx</code></td>
+<td>The writer’s file</td>
+</tr>
+<tr class="even">
+<td><code>02_converted.md</code></td>
+<td>After <code><a href="../reference/convert_markdown.html">convert_markdown()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>media/</code></td>
+<td>The images it saved</td>
+</tr>
+<tr class="even">
+<td><code>03_cleaned.md</code></td>
+<td>After <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>04_filled.md</code></td>
+<td>After <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code>
+</td>
+</tr>
+<tr class="even">
+<td><code>05_rendered.docx</code></td>
+<td>The rendered document, if you give <code>render</code> the Quarto document that includes <code>report.md</code>. Rendering can be slow, so it’s optional: you can also render yourself and copy the result into the folder.</td>
+</tr>
+<tr class="odd">
+<td>
+<code>report.csv</code>, <code>report.html</code>
+</td>
+<td>The <a href="#checking-every-placeholder">validation report</a> for the round</td>
+</tr>
+</tbody>
+</table>
+<p>The files outside the round folder are the same as without it, so your Quarto document’s <code>{{&lt; include report.md &gt;}}</code> keeps working. Quarto ignores folders whose names start with <code>_</code>, so the copies aren’t rendered as pages of a Quarto project. They include the writer’s drafts and your output, so if your project uses git you’ll probably want <code>_rounds/</code> in your <code>.gitignore</code>. Use <code>rounds_dir = NULL</code> to keep no copies.</p>
+</section><section class="level2"><h2 id="checking-every-placeholder">Checking every placeholder<a class="anchor" aria-label="anchor" href="#checking-every-placeholder"></a>
+</h2>
+<p>At the end of each round, <code><a href="../reference/run_workflow.html">run_workflow()</a></code> makes a report with one row for each placeholder and a column for each stage:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Stage</th>
+<th>✓ means</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Code</td>
+<td>The content is defined in <code>code_content</code> (⚠ if its code changed since the last report)</td>
+</tr>
+<tr class="even">
+<td>Returned</td>
+<td>In the writer’s file, in an intact draft block, where it was in the last round</td>
+</tr>
+<tr class="odd">
+<td>Cleaned</td>
+<td>Turned back into a bare placeholder</td>
+</tr>
+<tr class="even">
+<td>Filled</td>
+<td>Filled, in a draft block</td>
+</tr>
+<tr class="odd">
+<td>Rendered</td>
+<td>The rendered document has output for it, with no R error</td>
+</tr>
+</tbody>
+</table>
+<p>Each cell is ✓, ⚠ (worth a look), ✗ (a problem) or – (no file for that stage), with a note saying why. The report compares the writer’s file with the document you sent in the last round, so it finds:</p>
+<ul>
+<li>placeholders the writer deleted, with the text they used to sit between,</li>
+<li>placeholders that moved, were copied, or whose output was swapped with another’s,</li>
+<li>output the writer replaced in Word, such as a pasted-over chart,</li>
+<li>placeholders with no content defined, which would show as plain text, and content with no placeholder,</li>
+<li>broken draft blocks, and deletions still pending in tracked changes.</li>
+</ul>
+<p>The table also shows each placeholder’s rendered value, its heading and the text around it, so you can see at a glance that the right number is in the right sentence.</p>
+<p>Whether an output changed is told from a fingerprint: the image file for a plot, the text for anything else. Image files can change when the plot looks the same, for example on another computer or when Word compresses pictures, so a changed output is only ever a ⚠.</p>
+<p>A placeholder can be used more than once, for example a total quoted in the summary and again in the results. The report matches each use with the same use in the last round by the words right next to it, not by its position in the document. If the writer deletes the second of three, the second is reported missing, with the text it used to sit between, and the other two are ✓.</p>
+<p>A placeholder only counts as moved when the words right next to it changed on both sides. An edit elsewhere in the sentence just shows up in the text around it.</p>
+<p>Two uses with the same words around them, such as the same phrase in two table cells, can’t be told apart, so they’re matched in order. The number reported missing is right, but the row may point at the wrong one.</p>
+<p>You can also run the report yourself on any round folder:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/validation_report.html">validation_report</a></span><span class="op">(</span><span class="va">content</span>, round_dir <span class="op">=</span> <span class="st">"_rounds/report_20261217_103000"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p><code>report.csv</code> has one row per placeholder and stage, and each run is added to it. <code>report.html</code> is a table of the latest run, coloured by status. It needs the reactable and htmlwidgets packages.</p>
+</section><section class="level2"><h2 id="related-approaches">Related approaches<a class="anchor" aria-label="anchor" href="#related-approaches"></a>
+</h2>
+<p>knittogether works whichever of you starts the document. The writer can start in Word and add placeholders, or you can start in Quarto and send a rendered draft to Word. It supports Word and PowerPoint, and it keeps your code in your R scripts rather than in the document.</p>
+<p><a href="https://github.com/tribalxg/redoc" class="external-link">redoc</a> takes a different approach. The coder writes an R Markdown file and renders it to Word with <code>redoc::redoc()</code>, which stores the original source and code inside the <code>.docx</code>. After the writer has edited it, <code>redoc::dedoc()</code> turns the Word file back into R Markdown, putting the code back where its output was. redoc works with R Markdown and Word only. Its tracked-changes handling and <code>redoc_diff()</code> inspired the matching features in knittogether. At the time of writing, redoc’s last change was in September 2025.</p>
 </section><section class="level2"><h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
 </h2>
 <ul>
@@ -424,7 +632,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">

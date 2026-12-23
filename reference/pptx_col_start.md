@@ -3,8 +3,9 @@
 Put `pptx_col_start()` before the first column's content,
 `pptx_col_break()` between the columns and `pptx_col_end()` after the
 second column. Each returns the Markdown for that point, so use them in
-inline code. In HTML output they return nothing, and the content runs
-down the page as normal.
+inline code. They only do anything in PowerPoint output. In every other
+format, including Word and HTML, they return nothing, and the content
+runs down the page as normal.
 
 ## Usage
 
@@ -26,8 +27,9 @@ pptx_col_end()
 
 ## Value
 
-The Markdown that starts, divides or ends the columns, or `NULL` in HTML
-output.
+In PowerPoint output, the Markdown that starts, divides or ends the
+columns, marked to be written into the document as it is, so a chunk can
+return it without `output: asis`. Otherwise `NULL`.
 
 ## See also
 
@@ -41,10 +43,8 @@ Other PowerPoint:
 ## Examples
 
 ``` r
+# Outside a PowerPoint render these return NULL
 pptx_col_start(width = 40)
-#> [1] ":::: columns\n::: {.column width='40%'}"
 pptx_col_break(width = 60)
-#> [1] ":::\n::: {.column width='60%'}"
 pptx_col_end()
-#> [1] ":::\n::::"
 ```

@@ -6,10 +6,10 @@ placeholders in the same way (see
 This article covers the differences, and the helpers knittogether
 provides for slides.
 
-Most of these helpers check the output format, so the same Quarto
-document can still render to HTML. They’re easiest to use in a document
-you write in Quarto, but you can also add them to Markdown converted
-from Office.
+The slide break and column helpers only do anything in PowerPoint
+output, so the same Quarto document can still render to Word or HTML.
+They’re easiest to use in a document you write in Quarto, but you can
+also add them to Markdown converted from Office.
 
 ## Converting slides
 
@@ -82,8 +82,8 @@ head(mtcars)
 `r knittogether::pptx_col_end()`
 ````
 
-In HTML output the columns are left out and the content runs down the
-page as normal.
+In Word and HTML output the columns are left out and the content runs
+down the page as normal.
 
 ## Slide breaks
 
@@ -101,8 +101,8 @@ sections need breaking up.
   `limit` characters (800 by default). It breaks at a sub-heading, the
   end of a sentence or a paragraph where it can.
 
-Both do nothing in HTML output. Expect some trial and error before
-everything fits.
+Both do nothing in Word or HTML output. Expect some trial and error
+before everything fits.
 
 ## Citations
 

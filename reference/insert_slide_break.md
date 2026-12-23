@@ -1,12 +1,23 @@
 # Break text into a new slide once, before a character limit
 
 If `text` is longer than `limit` characters, adds one slide break at the
-best place before the limit. It looks, in order, for a heading that
-doesn't start a slide by itself (level 3 to 6 by default), the end of a
-sentence, a paragraph break or a space, and cuts at `limit` only if it
-finds none. A heading at the very start of `text` is ignored.
+best place before the limit. It looks for these, in order, and breaks at
+the last one of the first kind it finds:
+
+1.  A heading that starts a slide (level 1 or 2 by default).
+
+2.  Any other heading.
+
+3.  The end of a sentence.
+
+4.  A paragraph break.
+
+5.  A space.
+
+If there's none of these, it cuts at `limit`. A heading at the very
+start of `text` is ignored, and a break never goes inside a code block.
 [`auto_slide_break()`](https://wyuill.github.io/knittogether/reference/auto_slide_break.md)
-repeats this until the whole text fits.
+repeats this until all the text fits.
 
 ## Usage
 
@@ -40,7 +51,10 @@ insert_slide_break(
 
 ## Value
 
-`text`, with a slide break added if it was longer than `limit`.
+`text`, with a slide break added if it was longer than `limit`. If
+`break_fun()` returns `NULL`, as
+[`slide_break()`](https://wyuill.github.io/knittogether/reference/slide_break.md)
+does outside PowerPoint, `text` is returned unchanged.
 
 ## See also
 
@@ -56,5 +70,5 @@ Other PowerPoint:
 ``` r
 text <- paste(rep("A sentence of text.", 60), collapse = " ")
 insert_slide_break(text, limit = 200, break_fun = function() "---")
-#> [1] "A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. \n\n---\n\nA sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text."
+#> [1] "A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text.\n\n---\n\nA sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text. A sentence of text."
 ```

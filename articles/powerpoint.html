@@ -17,7 +17,7 @@
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="powerpoint_files/libs/quarto-html/popper.min.js"></script><script src="powerpoint_files/libs/quarto-html/tippy.umd.min.js"></script><link href="powerpoint_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="powerpoint_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Working with PowerPoint">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -69,12 +70,12 @@
 </nav><div class="container template-quarto">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Working with PowerPoint</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Working with PowerPoint</h1>
 
 
 
 
-
+      <small class="dont-index">Source: <a href="https://github.com/wyuill/knittogether/blob/main/vignettes/powerpoint.qmd" class="external-link"><code>vignettes/powerpoint.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -84,7 +85,7 @@
 
 
     <p>PowerPoint works much like Word. You convert, clean and fill placeholders in the same way (see <code><a href="../articles/knittogether.html">vignette("knittogether")</a></code>). This article covers the differences, and the helpers knittogether provides for slides.</p>
-<p>Most of these helpers check the output format, so the same Quarto document can still render to HTML. They’re easiest to use in a document you write in Quarto, but you can also add them to Markdown converted from Office.</p>
+<p>The slide break and column helpers only do anything in PowerPoint output, so the same Quarto document can still render to Word or HTML. They’re easiest to use in a document you write in Quarto, but you can also add them to Markdown converted from Office.</p>
 <section class="level2"><h2 id="converting-slides">Converting slides<a class="anchor" aria-label="anchor" href="#converting-slides"></a>
 </h2>
 <p>Reading <code>.pptx</code> files needs Pandoc 3.8.3 or later. If you use Section Header slides, clean the Markdown with <code>pptx_section_offset = TRUE</code>:</p>
@@ -123,7 +124,7 @@
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="in">`r knittogether::pptx_col_end()`</span></span></code></pre></div>
-<p>In HTML output the columns are left out and the content runs down the page as normal.</p>
+<p>In Word and HTML output the columns are left out and the content runs down the page as normal.</p>
 </section><section class="level2"><h2 id="slide-breaks">Slide breaks<a class="anchor" aria-label="anchor" href="#slide-breaks"></a>
 </h2>
 <p>Every level 1 (<code>#</code>) and level 2 (<code>##</code>) heading starts a new slide, and everything up to the next heading goes on that slide. Unlike HTML slides, PowerPoint won’t shrink text to fit. The only way to make text smaller is to change the template, which affects every slide. Long sections need breaking up.</p>
@@ -133,7 +134,7 @@
 <li>
 <code><a href="../reference/auto_slide_break.html">auto_slide_break()</a></code> takes a block of text and breaks it into slides of no more than <code>limit</code> characters (800 by default). It breaks at a sub-heading, the end of a sentence or a paragraph where it can.</li>
 </ul>
-<p>Both do nothing in HTML output. Expect some trial and error before everything fits.</p>
+<p>Both do nothing in Word or HTML output. Expect some trial and error before everything fits.</p>
 </section><section class="level2"><h2 id="citations">Citations<a class="anchor" aria-label="anchor" href="#citations"></a>
 </h2>
 <p>Zotero’s Word plugin doesn’t work in PowerPoint, so citations there have to be typed by hand. Add the references to a Zotero collection, copy each one’s citation key, and type it into the slide as <code>[@citekey]</code>. If the keys match your <code>.bib</code> file, they come through to Markdown and the rendered output as ordinary citations. Often it’s simpler to add citations in R instead. See <code><a href="../articles/citations.html">vignette("citations")</a></code> for the bibliography set-up.</p>
@@ -289,7 +290,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">

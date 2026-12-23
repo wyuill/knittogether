@@ -4,26 +4,30 @@ In PowerPoint output, returns a heading with a background image, for
 section or title slides. In other formats it returns a plain heading, or
 nothing if `include_html = FALSE`.
 
-The image is looked up in `bg_dir` by file name without its extension.
-It can be named after the heading level (`level1.png` or `1.png`) or
-after `bg`. Exactly one file must match. Make the image the same size as
-your slides.
+The image is looked up in `bg_dir` by file name without its extension:
+the file named `bg` if you give it, otherwise one named after the
+heading level (`level1.png` or `1.png`). Exactly one file must match.
+Make the image the same size as your slides.
 
 ## Usage
 
 ``` r
-pptx_section_slide(level = 1, title, bg = NULL, include_html = TRUE, bg_dir)
+pptx_section_slide(title, bg_dir, level = 1, bg = NULL, include_html = TRUE)
 ```
 
 ## Arguments
 
-- level:
-
-  Heading level: 1 for `#`, 2 for `##` and so on. Defaults to 1.
-
 - title:
 
   The heading text.
+
+- bg_dir:
+
+  The folder that holds the background images.
+
+- level:
+
+  Heading level: 1 for `#`, 2 for `##` and so on. Defaults to 1.
 
 - bg:
 
@@ -35,13 +39,11 @@ pptx_section_slide(level = 1, title, bg = NULL, include_html = TRUE, bg_dir)
   Logical. If `FALSE`, write nothing when the output isn't PowerPoint.
   Defaults to `TRUE`.
 
-- bg_dir:
-
-  The folder that holds the background images.
-
 ## Value
 
-The heading, ready to print in a chunk with `output: asis`, or `NULL`.
+The heading, marked to be written into the document as it is, so a chunk
+can return it without `output: asis`. `NULL` if there's nothing to
+write.
 
 ## See also
 
@@ -56,6 +58,6 @@ Other PowerPoint:
 
 ``` r
 if (FALSE) { # \dontrun{
-pptx_section_slide(level = 1, title = "Results", bg = "blue", bg_dir = "backgrounds")
+pptx_section_slide("Results", bg_dir = "backgrounds", bg = "blue")
 } # }
 ```

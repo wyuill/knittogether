@@ -17,7 +17,7 @@
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="office-styling_files/libs/quarto-html/popper.min.js"></script><script src="office-styling_files/libs/quarto-html/tippy.umd.min.js"></script><link href="office-styling_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="office-styling_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Office styling and layout">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -69,12 +70,12 @@
 </nav><div class="container template-quarto">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Office styling and layout</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Office styling and layout</h1>
 
 
 
 
-
+      <small class="dont-index">Source: <a href="https://github.com/wyuill/knittogether/blob/main/vignettes/office-styling.qmd" class="external-link"><code>vignettes/office-styling.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -83,7 +84,7 @@
 
 
 
-    <p>knittogether reads Word documents through Pandoc, and Pandoc only understands a document’s structure. It can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see <code><a href="../articles/powerpoint.html">vignette("powerpoint")</a></code>.</p>
+    <p>knittogether reads Word documents through Pandoc. Pandoc can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see <code><a href="../articles/powerpoint.html">vignette("powerpoint")</a></code>.</p>
 <section class="level2"><h2 id="use-words-built-in-styles">Use Word’s built-in styles<a class="anchor" aria-label="anchor" href="#use-words-built-in-styles"></a>
 </h2>
 <p>Use Word’s own styles for everything: Title, Heading 1 to 6, Normal, List Paragraph and Caption. Pandoc turns them into Markdown like this:</p>
@@ -133,7 +134,7 @@
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">reference-doc</span><span class="kw">:</span><span class="at"> reference.docx</span></span></code></pre></div>
 <p>To make one:</p>
 <ol type="1">
-<li>Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it uses are already there.</li>
+<li>Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it supports are already there.</li>
 <li>Change the styles you care about. Don’t add any body text.</li>
 <li>Save it as <code>reference.docx</code> in your project or a shared template folder.</li>
 </ol>
@@ -145,17 +146,58 @@
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu"># Warning!</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>This is a callout warning.</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>:::</span></code></pre></div>
-<p>It isn’t pretty to read in Word, so use it sparingly.</p>
-</section><section class="level2"><h2 id="hiding-placeholders-and-markers">Hiding placeholders and markers<a class="anchor" aria-label="anchor" href="#hiding-placeholders-and-markers"></a>
+<p>It isn’t pretty to read in Word, so use it sparingly, and make callouts from R where you can.</p>
+</section><section class="level2"><h2 id="styling-placeholders-and-fences">Styling placeholders and fences<a class="anchor" aria-label="anchor" href="#styling-placeholders-and-fences"></a>
 </h2>
-<p>Placeholders and draft markers are easier to live with if Word can hide them. Give them a character style with the Hidden font setting, and they disappear until someone clicks ¶ on the Home tab (or presses Ctrl + Shift + 8).</p>
-<p>To create the style: Home → Styles → New Style, set the style type to Character, then Format → Font and tick Hidden.</p>
-<p>The package includes a Word document that already has these styles:</p>
+<p>knittogether highlights the draft fences it writes, so they stand out in Word. Use <code>fence_style</code> in <code><a href="../reference/replace_placeholders.html">replace_placeholders()</a></code> to change this to <code>"bold"</code> or <code>"italic"</code>, or <code>"none"</code> for plain text. Placeholders themselves are plain text, so they show like any other words. Writers can style placeholders and fences however they like to make them easier to spot, for example in bold, highlighted, in a character style of their own, or between ⟦ ⟧ brackets. <code><a href="../reference/clean_markdown.html">clean_markdown()</a></code> removes the style, formatting and brackets from placeholders and fences when the document comes back, so none of it ends up around your R output.</p>
+<p>The package includes a Word document whose placeholders are styled this way:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"PlaceholderMarker_example.docx"</span>, package <span class="op">=</span> <span class="st">"knittogether"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"placeholder_styling_example.docx"</span>, package <span class="op">=</span> <span class="st">"knittogether"</span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>Think about whether hiding helps the people editing the document. Text you can’t see is easy to delete by accident, and a deleted marker means that output can’t be refreshed. For HTML output, <code><a href="../reference/hide_markers_css.html">hide_markers_css()</a></code> hides the markers in the same way.</p>
+<p>A character style with Word’s Hidden font setting would hide a fence until someone clicks ¶ on the Home tab. Think twice before doing that: text you can’t see is easy to delete by accident, and a block that loses a fence can’t be refreshed until it’s put back.</p>
+</section><section class="level2"><h2 id="protecting-fences-from-deletion">Protecting fences from deletion<a class="anchor" aria-label="anchor" href="#protecting-fences-from-deletion"></a>
+</h2>
+<p>knittogether doesn’t stop anyone deleting a fence but does try to spot if something has gone wrong: <code>clean_markdown(clear_draft = TRUE)</code> stops on a broken draft block, and <code><a href="../reference/validation_report.html">validation_report()</a></code> lists placeholders that are missing, moved or copied. How much to protect the fences in the first place depends on who you’re working with, and each step up costs the writer some convenience. None of these options is built in, but each works with the package as it is.</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead><tr class="header">
+<th>Level</th>
+<th>What</th>
+<th>Works in</th>
+<th>Cost</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>Visible fences, and ask writers not to touch them</td>
+<td>Word, PowerPoint</td>
+<td>Clutter on the page; relies on people remembering</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>Word’s Restrict Editing: protect the document and mark the prose as areas anyone can edit, leaving the outputs locked</td>
+<td>Word</td>
+<td>Fiddly for writers, and the editable areas get lost when a section is rewritten</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>A content control round each output, locked against deletion</td>
+<td>Word</td>
+<td>Needs the rendered <code>.docx</code> edited after rendering; Word only</td>
+</tr>
+</tbody>
+</table>
+<p>PowerPoint has no way to lock text, so there the report is the only safeguard.</p>
+<p><strong>Level 1</strong> is set up in Word: Review → Restrict Editing, tick “Allow only this type of editing”, choose “No changes (Read only)”, then select the paragraphs writers may edit and tick “Everyone” under Exceptions. Start Enforcing Protection. Selecting all the prose and none of the outputs is the slow part, so this suits a document that goes back and forth many times with few structural changes.</p>
+<p><strong>Level 2</strong> wraps each output in a content control (Developer → Rich Text Content Control in Word) with “Content control cannot be deleted” ticked. The fences stay inside the control, and Pandoc keeps the text of a content control when it converts the document back, so knittogether reads the block as usual.</p>
+<p>Doing this by hand for every output is slow. Instead, edit the rendered <code>.docx</code> after Quarto has written it, for example with the xml2 package: find each paragraph holding a draft block and wrap it in a <code>w:sdt</code> element with <code>&lt;w:lock w:val="sdtLocked"/&gt;</code>. Test it on your own documents first. Writers can still edit the output inside the control, and the report flags that as output changed in Word.</p>
+<p>If your writers rarely touch the outputs, level 0 with the report is usually enough. Use level 1 or 2 when the document passes through many hands, or when a lost output would be costly to spot.</p>
 </section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
@@ -308,7 +350,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">

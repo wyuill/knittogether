@@ -7,7 +7,7 @@ code blocks are left alone.
 ## Usage
 
 ``` r
-add_pptx_backgrounds_to_headers(text, levels = 1, bg, bg_dir, overwrite = TRUE)
+add_pptx_backgrounds_to_headers(text, bg, bg_dir, levels = 1, overwrite = TRUE)
 ```
 
 ## Arguments
@@ -15,10 +15,6 @@ add_pptx_backgrounds_to_headers(text, levels = 1, bg, bg_dir, overwrite = TRUE)
 - text:
 
   A single string of Markdown.
-
-- levels:
-
-  The heading levels to change. Defaults to 1.
 
 - bg:
 
@@ -28,6 +24,10 @@ add_pptx_backgrounds_to_headers(text, levels = 1, bg, bg_dir, overwrite = TRUE)
 - bg_dir:
 
   The folder that holds the background images.
+
+- levels:
+
+  The heading levels to change. Defaults to 1.
 
 - overwrite:
 
@@ -51,6 +51,6 @@ Other PowerPoint:
 
 ``` r
 if (FALSE) { # \dontrun{
-add_pptx_backgrounds_to_headers(text, levels = 1, bg = "blue", bg_dir = "backgrounds")
+add_pptx_backgrounds_to_headers(text, bg = "blue", bg_dir = "backgrounds", levels = 1)
 } # }
 ```

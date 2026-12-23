@@ -17,7 +17,7 @@
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="citations_files/libs/quarto-html/popper.min.js"></script><script src="citations_files/libs/quarto-html/tippy.umd.min.js"></script><link href="citations_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="citations_files/libs/quarto-html/light-border.css" rel="stylesheet">
 <!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Using references">
-<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.png">
+<meta property="og:image" content="https://wyuill.github.io/knittogether/logo.svg">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">knittogether</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/wyuill/knittogether/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -69,12 +70,12 @@
 </nav><div class="container template-quarto">
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Using references</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Using references</h1>
 
 
 
 
-
+      <small class="dont-index">Source: <a href="https://github.com/wyuill/knittogether/blob/main/vignettes/citations.qmd" class="external-link"><code>vignettes/citations.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -83,16 +84,16 @@
 
 
 
-    <p>Your colleagues will probably add citations in Word with Zotero, and they’ll want to see them in a normal style such as APA or Vancouver, not as Pandoc citation keys. This article shows how to bring Zotero citations from Word into Markdown, and how to send a document back to Word with the citations still live, so they can carry on editing them in Zotero.</p>
-<p>You need <a href="https://www.zotero.org/download" class="external-link">Zotero</a> and its <a href="https://retorque.re/zotero-better-bibtex/installation/" class="external-link">Better BibTeX</a> add-on.</p>
+    <p>Your colleagues may want to add citations in Word, and they’ll want to see them in a normal style such as APA or Vancouver, not as Pandoc citation keys. This article shows how to bring Zotero citations from Word into Markdown, and how to send a document back to Word with the citations still live, so they can carry on editing them in Zotero.</p>
+<p>You need <a href="https://www.zotero.org/download/" class="external-link">Zotero</a> and its <a href="https://retorque.re/zotero-better-bibtex/installation/" class="external-link">Better BibTeX</a> add-on. You will also need the Better BibTeX <a href="https://retorque.re/zotero-better-bibtex/citing/migrating/index.html" class="external-link">Citation Style Language (CSL)</a> enabled in Zotero.</p>
 <section class="level2"><h2 id="from-word-to-markdown">From Word to Markdown<a class="anchor" aria-label="anchor" href="#from-word-to-markdown"></a>
 </h2>
 <p>Before converting the document, swap its citations for citation keys and export a bibliography:</p>
 <ol type="1">
-<li>Open the document in Word. Save a copy first if you want to keep the linked citations, although knittogether can give you working citations back later.</li>
+<li>Open the document in Word. Save a copy first if you want to keep the linked citations; although knittogether can give you working citations back later (see below), having a backup prevents painful relinking of citations if something goes wrong.</li>
 <li>On the Zotero tab, click Document Preferences, choose the citation style “Better BibTeX Citekeys” and click OK.</li>
 <li>Still on the Zotero tab, click Unlink Citations and accept the warning. Each citation is now plain text such as <code>[@roseRosesStrategyPreventive2008]</code>, which Pandoc understands.</li>
-<li>In Zotero, right-click the collection that holds the references, choose Export Collection, pick Better BibTeX as the format and save the <code>.bib</code> file in your project.</li>
+<li>In Zotero, right-click the collection that holds the references, choose Export, pick Better BibTeX as the format and save the <code>.bib</code> file in the same folder as the quarto document.</li>
 </ol>
 <p>It’s easiest if each project has its own Zotero collection, so the bibliography holds only the references you use.</p>
 <p>Then convert and clean as usual, with <code>clean_citations = TRUE</code> (see <code><a href="../articles/knittogether.html">vignette("knittogether")</a></code>), and list the <code>.bib</code> file under <code>bibliography</code> in your Quarto document.</p>
@@ -276,7 +277,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing).</p>
+  <p>Developed by London Borough of Camden Public Health Intelligence (Health &amp; Wellbeing), Noam Ross.</p>
 </div>
 
 <div class="pkgdown-footer-right">
