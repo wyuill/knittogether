@@ -1,8 +1,6 @@
-# Changelog
+# knittogether 0.2.0
 
-## knittogether 0.2.0
-
-### Breaking changes
+## Breaking changes
 
 * **Fenced draft blocks:** Draft blocks now use named fences (`placeholder_start_plot ... placeholder_end_plot`) instead of `DRAFT_CONTENT_START`/`END` and styled `[placeholder_plot]` markers. Legacy blocks convert automatically on read if intact; broken or markerless old blocks will stop `clean_markdown(clear_draft = TRUE)`.
 * **Removed styling & marker arguments:** Removed `marker_mode`, `placeholder_style_hidden`, `placeholder_style_visible`, `draft_mode_prefix`, `draft_mode_suffix`, `hide_markers_css()`, and `clear_placeholder_styling` (styling is now always stripped automatically). `PlaceholderMarker_example.docx` is replaced by `placeholder_styling_example.docx`.
@@ -13,7 +11,7 @@
 * **PowerPoint & split behavior:** `slide_break()` and column helpers now only emit output for PowerPoint. `split_markdown()` now makes the first section a top-level landing page by default (`landing = "first"`) and always rewrites relative include paths.
 * **Validation & error formats:** Validation outputs now default to `report.csv` and `report.html` using a stage-per-row schema. Errors now use `cli::cli_abort()` with class `knittogether_error`.
 
-### New features
+## New features
 
 * **Round tracking (`run_workflow()`):** Saves every stage of a review cycle (input, converted, cleaned, filled, images, and rendered output) into `_rounds/<name>_<date>_<time>/`. Re-running on the same returned file refreshes that round's folder.
 * **End-to-end validation (`validation_report()`):** Tracks placeholders across stages, compares against the previous round to detect moved, swapped, missing, or overwritten outputs, and generates a fast `reactable`/`htmlwidgets` HTML report without requiring Quarto.
@@ -23,51 +21,45 @@
 * **Visual & accessibility improvements:** Draft fences are now highlighted in Word by default (`fence_style = "highlight"`). `accessibility_scan()` now checks `ggiraph` widgets and prints results visibly.
 * **Lighter dependencies:** Lowered minimum R version to `4.1.0`, removed `dplyr` and `magrittr` from Imports, and moved `knitr` to Suggests.
 
-### Bug fixes
+## Bug fixes
 
 * **Parsing & matching:** Exact regex matching for `placeholder_prefix` (e.g., `"ph."`), whole-word placeholder matching, safer bracket unescaping for citations, and proper handling of file paths with spaces or apostrophes.
 * **Code & layout generation:** Fixed multi-value/quoted chunk options, multi-statement inline code, duplicate chunk labels, and inline placeholders inside headings or table cells.
 * **Tool discovery & stability:** Improved auto-detection of Pandoc and Quarto bundled with RStudio/Positron, fixed `auto_slide_break()` boundary detection, and prevented `split_markdown()` from splitting on `#` comments inside code chunks.
 
----
+# knittogether 0.1.5.2
 
-## knittogether 0.1.5.2
-
-### Breaking changes
+## Breaking changes
 
 * **Exact prefixes:** `placeholder_prefix` is now used verbatim (default `"placeholder_"` rather than `"placeholder_content"` with an appended underscore). Pass `placeholder_prefix = "placeholder_content_"` for previous behavior.
 
-### Bug fixes & documentation
+## Bug fixes & documentation
 
 * Fixed package load error when Quarto is not installed.
 * Rewrote README and vignettes around a single canonical terminology guide and fixed broken vignette examples.
 
----
+# knittogether 0.1.5.1
 
-## knittogether 0.1.5.1
-
-### Bug fixes
+## Bug fixes
 
 * Removed `stats::ave()` in `split_markdown()` to clear `R CMD check` notes without changing output folder names.
 
----
+# knittogether 0.1.5
 
-## knittogether 0.1.5
-
-### Breaking changes
+## Breaking changes
 
 * **Verb-noun function names:** Renamed `convert()`, `clean()`, `split()`, and `replace()` to `convert_markdown()`, `clean_markdown()`, `split_markdown()`, and `replace_placeholders()`.
 * **Draft markers:** Changed default markers to `DRAFT_CONTENT_START` and `DRAFT_CONTENT_END` so Word does not convert `--` into en-dashes.
 * **R version:** Bumped minimum R requirement to `4.4.0`.
 
-### New features
+## New features
 
 * Added `latest_word_file()` and `timestamped_path()` helpers, plus `overwrite` and `output_file` controls across pipeline steps.
 * Added automatic fallback to Pandoc `>= 3.8.3` bundled with RStudio, Positron, or Quarto.
 * Allowed `run_workflow()` to accept a directory as `input_file` and error on misspelled arguments.
 * Updated `replace_placeholders(draft_mode = FALSE)` to strip prior draft markers for clean final renders.
 
-### Bug fixes
+## Bug fixes
 
 * Fixed whole-word placeholder replacement, unique chunk labels for repeated placeholders, and `is_pdf()` detection.
 * Scoped heading offsets and slide breaks strictly to real Markdown headings outside code fences and YAML.
