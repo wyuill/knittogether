@@ -10,7 +10,7 @@
 - **London Borough of Camden Public Health Intelligence (Health &
   Wellbeing)**. Copyright holder.
 
-- **Noam Ross**. Copyright holder.  
+- **Noam Ross**. Contributor.  
   Author of the redoc Lua filter adapted in
   inst/lua-filters/criticmarkup.lua
 

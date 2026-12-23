@@ -99,7 +99,7 @@ writeLines(c(
   "A block whose end fence was deleted"
 ), md)
 check_drafts(md)
-#> ! Found 1 problem in /tmp/RtmpctHD55/file198d1b08d223.md.
+#> ! Found 1 problem in /tmp/Rtmp7YLO6J/file18ef688aea0b.md.
 #>   line             issue                snippet
 #> 1    3 start-without-end placeholder_start_plot
 ```

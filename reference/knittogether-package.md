@@ -38,4 +38,4 @@ Other contributors:
   Wellbeing) <publichealth.intel@camden.gov.uk> \[copyright holder\]
 
 - Noam Ross (Author of the redoc Lua filter adapted in
-  inst/lua-filters/criticmarkup.lua) \[copyright holder\]
+  inst/lua-filters/criticmarkup.lua) \[contributor\]
