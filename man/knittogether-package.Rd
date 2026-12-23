@@ -31,7 +31,7 @@ Other contributors:
 \itemize{
   \item Ben Kimpton \email{ben.kimpton@camden.gov.uk} [contributor]
   \item London Borough of Camden Public Health Intelligence (Health & Wellbeing) \email{publichealth.intel@camden.gov.uk} [copyright holder]
-  \item Noam Ross (Author of the redoc Lua filter adapted in inst/lua-filters/criticmarkup.lua) [copyright holder]
+  \item Noam Ross (Author of the redoc Lua filter adapted in inst/lua-filters/criticmarkup.lua) [contributor]
 }
 
 }
