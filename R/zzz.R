@@ -1,27 +1,27 @@
 #' @noRd
-#' @description This function checks Pandoc availability and version requirements when the package is attached.
+#' @description At start-up, tells the user if no Pandoc new enough to convert PowerPoint was found.
 .onAttach <- function(libname, pkgname) {
 	pandoc_min_version <- .pandoc_min_version()
 
 	resolved <- .resolve_pandoc("default")
 
 	if (resolved$ver < pandoc_min_version) {
-		pandoc_latest <- tryCatch(pandoc::pandoc_version("latest"), error = function(e) numeric_version("0"))
+		pandoc_latest <- tryCatch(suppressWarnings(pandoc::pandoc_version("latest")), error = function(e) {
+			numeric_version("0")
+		})
 		if (pandoc_latest < pandoc_min_version) {
 			cli::cli_inform(
-				paste(
-					"There is no version of pandoc that meets requirements. Some functions may not work as expected.\nYou can",
-					"update your version of pandoc by installing the {.pkg pandoc} package and running",
-					"{.run pandoc::pandoc_install()}.\nYou may need to tell R about this new version by running",
-					"{.run pandoc::pandoc_activate()}."
+				c(
+					"i" = "Converting PowerPoint files needs Pandoc {.val {as.character(pandoc_min_version)}} or later, which wasn't found. Word files are not affected.",
+					">" = "To convert PowerPoint, install a newer Pandoc with {.run pandoc::pandoc_install()} and tell R to use it with {.run pandoc::pandoc_activate()}."
 				),
 				class = "packageStartupMessage"
 			)
 		} else {
 			cli::cli_inform(
-				paste(
-					"The default version of pandoc does not meet requirements but a version that does is installed.\nYou may need",
-					"to make this version known to R by installing the {.pkg pandoc} package and running {.run pandoc::pandoc_activate()}."
+				c(
+					"i" = "Converting PowerPoint files needs Pandoc {.val {as.character(pandoc_min_version)}} or later. The default Pandoc is older, but a newer one is installed. Word files are not affected.",
+					">" = "To use the newer one, run {.run pandoc::pandoc_activate()}."
 				),
 				class = "packageStartupMessage"
 			)

@@ -16,3 +16,4 @@
 ^\.Rhistory$
 ^\.Rprofile$
 ^scripts$
+^\.claude$

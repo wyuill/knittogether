@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-knittogether reads Word documents through Pandoc, and Pandoc only understands a document's structure. It can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see `vignette("powerpoint")`.
+knittogether reads Word documents through Pandoc. Pandoc can tell a heading from a paragraph, but not that someone made a line bold and 16 point. The more a Word document relies on styles rather than hand formatting, the better it converts. This article covers setting up Word documents and templates so that formatting survives the trip from Word to Markdown and back. For slides, see `vignette("powerpoint")`.
 
 ## Use Word's built-in styles
 
@@ -52,7 +52,7 @@ format:
 
 To make one:
 
-1. Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it uses are already there.
+1. Start from a blank Word file, ideally one made by Quarto or Pandoc, so all the styles it supports are already there.
 2. Change the styles you care about. Don't add any body text.
 3. Save it as `reference.docx` in your project or a shared template folder.
 
@@ -69,18 +69,36 @@ This is a callout warning.
 :::
 ```
 
-It isn't pretty to read in Word, so use it sparingly.
+It isn't pretty to read in Word, so use it sparingly, and make callouts from R where you can.
 
-## Hiding placeholders and markers
+## Styling placeholders and fences
 
-Placeholders and draft markers are easier to live with if Word can hide them. Give them a character style with the Hidden font setting, and they disappear until someone clicks ¶ on the Home tab (or presses Ctrl + Shift + 8).
+knittogether highlights the draft fences it writes, so they stand out in Word. Use `fence_style` in `replace_placeholders()` to change this to `"bold"` or `"italic"`, or `"none"` for plain text. Placeholders themselves are plain text, so they show like any other words. Writers can style placeholders and fences however they like to make them easier to spot, for example in bold, highlighted, in a character style of their own, or between ⟦ ⟧ brackets. `clean_markdown()` removes the style, formatting and brackets from placeholders and fences when the document comes back, so none of it ends up around your R output.
 
-To create the style: Home → Styles → New Style, set the style type to Character, then Format → Font and tick Hidden.
-
-The package includes a Word document that already has these styles:
+The package includes a Word document whose placeholders are styled this way:
 
 ```{r}
-system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
+system.file("extdata", "placeholder_styling_example.docx", package = "knittogether")
 ```
 
-Think about whether hiding helps the people editing the document. Text you can't see is easy to delete by accident, and a deleted marker means that output can't be refreshed. For HTML output, `hide_markers_css()` hides the markers in the same way.
+A character style with Word's Hidden font setting would hide a fence until someone clicks ¶ on the Home tab. Think twice before doing that: text you can't see is easy to delete by accident, and a block that loses a fence can't be refreshed until it's put back.
+
+## Protecting fences from deletion
+
+knittogether doesn't stop anyone deleting a fence but does try to spot if something has gone wrong: `clean_markdown(clear_draft = TRUE)` stops on a broken draft block, and `validation_report()` lists placeholders that are missing, moved or copied. How much to protect the fences in the first place depends on who you're working with, and each step up costs the writer some convenience. None of these options is built in, but each works with the package as it is.
+
+| Level | What | Works in | Cost |
+|---|---|---|---|
+| 0 | Visible fences, and ask writers not to touch them | Word, PowerPoint | Clutter on the page; relies on people remembering |
+| 1 | Word's Restrict Editing: protect the document and mark the prose as areas anyone can edit, leaving the outputs locked | Word | Fiddly for writers, and the editable areas get lost when a section is rewritten |
+| 2 | A content control round each output, locked against deletion | Word | Needs the rendered `.docx` edited after rendering; Word only |
+
+PowerPoint has no way to lock text, so there the report is the only safeguard.
+
+**Level 1** is set up in Word: Review → Restrict Editing, tick "Allow only this type of editing", choose "No changes (Read only)", then select the paragraphs writers may edit and tick "Everyone" under Exceptions. Start Enforcing Protection. Selecting all the prose and none of the outputs is the slow part, so this suits a document that goes back and forth many times with few structural changes.
+
+**Level 2** wraps each output in a content control (Developer → Rich Text Content Control in Word) with "Content control cannot be deleted" ticked. The fences stay inside the control, and Pandoc keeps the text of a content control when it converts the document back, so knittogether reads the block as usual.
+
+Doing this by hand for every output is slow. Instead, edit the rendered `.docx` after Quarto has written it, for example with the xml2 package: find each paragraph holding a draft block and wrap it in a `w:sdt` element with `<w:lock w:val="sdtLocked"/>`. Test it on your own documents first. Writers can still edit the output inside the control, and the report flags that as output changed in Word.
+
+If your writers rarely touch the outputs, level 0 with the report is usually enough. Use level 1 or 2 when the document passes through many hands, or when a lost output would be costly to spot.

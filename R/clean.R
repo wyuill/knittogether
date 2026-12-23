@@ -1,38 +1,61 @@
 #' Tidy converted Markdown for Quarto
 #'
 #' @description
-#' Fixes things that Word and PowerPoint leave behind after [convert_markdown()], so the Markdown works in Quarto.
-#' Each fix is optional:
+#' Fixes what Word and PowerPoint leave behind after [convert_markdown()], so the Markdown works in Quarto. They run
+#' in this order:
 #'
-#' * removes stray escaping from citations,
-#' * moves headings down a level, for all headings or for PowerPoint slides under a section,
-#' * turns draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again,
-#' * removes Word styling and formatting from placeholders.
+#' 1. Accept or reject tracked changes kept by `convert_markdown(track_changes = "all")`.
+#' 2. Remove Word styling and formatting from placeholders and draft fences, so
+#'    `[placeholder_total]{custom-style="MyStyle"}`, highlighted `[placeholder_total]{.mark}` or `**placeholder_total**`
+#'    becomes `placeholder_total`. This always runs: styling left on a placeholder would end up around its R output,
+#'    and [replace_placeholders()] writes the fences' own style afresh each time it fills. Only placeholders and fences
+#'    are changed.
+#' 3. Turn draft blocks written by [replace_placeholders()] back into their placeholders, ready to fill again.
+#' 4. Remove the escaping Pandoc adds to citations.
+#' 5. Move headings down a level: all of them, or only PowerPoint slides under a section.
+#'
+#' The first four fixes work on the whole file, including code chunks and inline code, so a placeholder, `\@` or
+#' CriticMarkup written in code is changed too. The heading fixes skip code and YAML, so `# comments` and `#|`
+#' options are never moved.
 #'
 #' @inheritParams replace_placeholders
 #' @param markdown_file
 #'    Path to the Markdown file to clean.
 #' @param clean_citations
-#'    Logical. If `TRUE`, remove the backslashes Pandoc adds to citations, so `\[@key\]` becomes `[@key]`. Defaults
-#'    to `FALSE`.
+#'    Logical. If `TRUE`, remove the backslashes Pandoc adds to citations, so `\[@key\]` becomes `[@key]` and
+#'    `\@key` becomes `@key`. Escaped brackets that don't contain a citation are left alone. Defaults to `TRUE`. Left escaped,
+#'    a citation is read as plain text inside brackets, so a numbered style renders it as `[[1]]`.
+#' @param criticmarkup
+#'    What to do with [CriticMarkup](https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html), the tracked
+#'    changes and comments written by `convert_markdown(track_changes = "all")`:
+#'    * `"keep"` (the default) leaves it in place for review.
+#'    * `"accept"` applies every change: `{++added++}` is kept, `{--deleted--}` is removed and `{~~old~>new~~}`
+#'      becomes `new`.
+#'    * `"reject"` undoes every change: `{++added++}` is removed, `{--deleted--}` is kept and `{~~old~>new~~}`
+#'      becomes `old`.
+#'
+#'    With `"accept"` or `"reject"`, comments (`{>>...<<}`) are removed and highlighted text (`{==...==}`) is kept.
 #' @param pptx_section_offset
-#'    Logical. If `TRUE`, move each heading that has body text under it down one level (to a maximum of 6). For
-#'    slides, this keeps Section Header slides at the top level and puts the slides beneath them. Defaults to
-#'    `FALSE`.
+#'    Logical. If `TRUE`, move each heading that has text under it down one level, up to level 6. In a converted
+#'    PowerPoint file, that leaves Section Header slides at the top level and puts the slides under them. Defaults
+#'    to `FALSE`.
 #' @param heading_offset
-#'    Logical. If `TRUE`, move every heading down one level (to a maximum of 6), so a Word "Heading 1" doesn't
-#'    become the page title in HTML. Applied after `pptx_section_offset`. Defaults to `FALSE`.
+#'    Logical. If `TRUE`, move every heading down one level, up to level 6, so a Word "Heading 1" doesn't become the
+#'    page title in HTML. Applied after `pptx_section_offset`. Defaults to `FALSE`.
 #' @param clear_draft
-#'    Logical. If `TRUE`, replace each draft block with the placeholder it was filled from, ready for
-#'    [replace_placeholders()] to fill again. `placeholder_prefix` must match the one used to fill the draft:
-#'    otherwise no placeholder is found and the draft content is removed with nothing to refill. Defaults to
-#'    `FALSE`.
-#' @param clear_placeholder_styling
-#'    Logical. If `TRUE` (the default), remove the Word style and any bold, italic, superscript or subscript from
-#'    placeholders, so `[placeholder_total]{custom-style="PlaceholderMarker"}` becomes `placeholder_total`. Only
-#'    placeholders are changed.
-#' @param output_file
-#'    Path to write the result to, leaving `markdown_file` unchanged. Defaults to `NULL`, which overwrites
+#'    Logical. If `TRUE`, replace each draft block, `placeholder_start_x ... placeholder_end_x`, with its placeholder
+#'    `placeholder_x`, ready for [replace_placeholders()] to fill again. `placeholder_prefix` must be the one the
+#'    draft was filled with. Draft blocks written by earlier versions of knittogether, `DRAFT_CONTENT_START ...
+#'    DRAFT_CONTENT_END` with a marker inside, are cleared too. Defaults to `FALSE`.
+#' @param on_problem
+#'    What to do when `clear_draft = TRUE` finds a broken draft block. A block is broken if it has a start fence with
+#'    no end, an end fence with no start, a second start inside it, or an end fence for another placeholder.
+#'    [check_drafts()] finds the same problems.
+#'    * `"error"` (the default) stops and writes nothing, naming each broken block.
+#'    * `"warn"` warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
+#'      along with everything after it.
+#' @param markdown_output
+#'    Where to write the result, leaving `markdown_file` unchanged. Defaults to `NULL`, which writes over
 #'    `markdown_file`.
 #'
 #' @examples
@@ -51,177 +74,153 @@
 #'   placeholder_prefix = "placeholder_",
 #'   clear_draft = TRUE
 #' )
+#'
+#' # After reviewing the writer's tracked changes
+#' clean_markdown("draft.md", criticmarkup = "accept")
 #' }
 #'
 #' @return The cleaned lines, invisibly.
 #' @family workflow
 #' @export
 clean_markdown <- function(
-	markdown_file = "markdown_output.md",
-	clean_citations = FALSE,
+	markdown_file,
+	clean_citations = TRUE,
+	criticmarkup = c("keep", "accept", "reject"),
 	pptx_section_offset = FALSE,
 	heading_offset = FALSE,
 	clear_draft = FALSE,
-	draft_mode_prefix = "DRAFT_CONTENT_START",
-	draft_mode_suffix = "DRAFT_CONTENT_END",
-	clear_placeholder_styling = TRUE,
+	on_problem = c("error", "warn"),
 	placeholder_prefix = "placeholder_",
-	output_file = NULL,
-	overwrite = TRUE
+	markdown_output = NULL
 ) {
-	if (!file.exists(markdown_file)) {
-		stop("File not found: ", markdown_file, call. = FALSE)
-	}
+	criticmarkup <- match.arg(criticmarkup)
+	on_problem <- match.arg(on_problem)
 
+	.check_file(markdown_file)
 	text <- readLines(markdown_file, warn = FALSE)
 
-	# Draft mode
+	# Tracked changes first, so the other steps see the text that will be kept. They work on the whole text, as a
+	# change can span line breaks.
+	if (!identical(criticmarkup, "keep")) {
+		accept <- identical(criticmarkup, "accept")
+		txt <- paste(text, collapse = "\n")
+		# Comments: {==text==}{>>comment<<} keeps the text, and a lone {>>comment<<} is removed
+		txt <- gsub("(?s)\\{>>.*?<<\\}", "", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{==(.*?)==\\}", "\\1", txt, perl = TRUE)
+		# Substitutions {~~old~>new~~}, insertions {++new++} and deletions {--old--}
+		txt <- gsub("(?s)\\{~~(.*?)~>(.*?)~~\\}", if (accept) "\\2" else "\\1", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{\\+\\+(.*?)\\+\\+\\}", if (accept) "\\1" else "", txt, perl = TRUE)
+		txt <- gsub("(?s)\\{--(.*?)--\\}", if (accept) "" else "\\1", txt, perl = TRUE)
+		text <- .split_lines(txt)
+	}
+
+	# Styling is removed before draft blocks are cleared, so formatting on a fence doesn't stay behind. Styling left
+	# around a placeholder would end up around its R output when it's filled, so a chunk could come out in superscript
+	# or inside a Word style span. Only brackets holding nothing but a placeholder or fence are changed. Other styled
+	# text is left alone, and so is white space, which can matter in lists, code, tables and line breaks.
+	text <- .strip_placeholder_styling(text, placeholder_prefix)
+
 	if (isTRUE(clear_draft)) {
-		text <- .clear_draft_stream(
-			text,
-			draft_mode_prefix,
-			draft_mode_suffix,
-			placeholder_prefix = placeholder_prefix
-		)
-	}
-
-	# Placeholder styling
-	if (isTRUE(clear_placeholder_styling)) {
-		# Only touch spans whose whole content is a placeholder token: `[token]{custom-style="..."}` and bare
-		# `[token]` become `token`. Other styled spans, and whitespace elsewhere (list indents, code, tables, hard
-		# line breaks), are left alone.
-		token <- paste0(gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", placeholder_prefix), "[A-Za-z0-9_]+")
-		# Word formatting (superscript ^, subscript ~, bold **, italic *) applied to a placeholder wraps it in the
-		# output, e.g. ^placeholder_content_x^ or **[placeholder_content_x]{...}**. Remove formatting that sits tight
-		# against the token so it isn't applied to the code output.
-		formatting <- "[\\^~*]+"
-		# The example template brackets placeholders with U+27E6 / U+27E7 (see inst/extdata), and the formatting can
-		# sit outside or inside those brackets, so both are allowed here.
-		open_b <- "\u27E6?"
-		close_b <- "\u27E7?"
-		wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")", open_b, "(", token, ")", close_b, "\\1(?![\\^~*])")
-		wrapped_span <- paste0("(?<![\\^~*])(", formatting, ")(\\[\\s*", token, "\\s*\\](?:\\{[^}]*\\})?)\\1(?![\\^~*])")
-		text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
-		text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
-		# Bracket characters the template puts around a placeholder are authoring aids, not content
-		text <- gsub(paste0("\u27E6\\s*(", token, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
-		text <- gsub(paste0("(", token, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
-
-		styled_pattern <- paste0("\\[\\s*(", token, ")\\s*\\]\\{\\s*custom-style\\s*=\\s*\"[^\"]+\"\\s*\\}")
-		bare_pattern <- paste0("\\[\\s*(", token, ")\\s*\\](?![({\\[])")
-		text <- gsub(styled_pattern, "\\1", text, perl = TRUE)
-		text <- gsub(bare_pattern, "\\1", text, perl = TRUE)
-	}
-
-	# Citations
-	if (isTRUE(clean_citations)) {
-		text <- gsub("\\\\\\[@", "[@", text)
-		text <- gsub("\\\\@", "@", text)
-		text <- gsub("\\\\]", "]", text)
-	}
-
-	# PowerPoint section headers
-	if (isTRUE(pptx_section_offset)) {
-		is_heading <- .is_heading_line(text)
-
-		for (k in seq_along(text)) {
-			if (!is_heading[k]) {
-				next
+		# Look for broken blocks first. Clearing one could lose R output or the writer's text without a trace, so by
+		# default nothing is written until they're fixed.
+		problems <- .draft_problems(text, placeholder_prefix)
+		if (length(problems)) {
+			msg <- c("Found {length(problems)} broken draft block{?s} in {.file {markdown_file}}:", problems)
+			if (identical(on_problem, "error")) {
+				cli::cli_abort(
+					c(
+						msg,
+						"i" = "Nothing was written. Fix the blocks in the Word document or the Markdown, then clean again.",
+						">" = "{.fn validation_report} shows each placeholder in context. Use {.code on_problem = \"warn\"} to clear what can be cleared anyway."
+					),
+					class = "knittogether_error"
+				)
 			}
-
-			non_empty <- which(trimws(text) != "")
-			j <- non_empty[non_empty > k][1]
-
-			has_body <- !(is.na(j) || is_heading[j])
-
-			if (has_body) {
-				m <- regexpr("^(#+)\\s", text[k], perl = TRUE)
-				n_hash <- attr(m, "match.length") - 1L
-				new_level <- min(n_hash + 1L, 6L)
-				new_marks <- paste0(rep("#", new_level), collapse = "")
-				text[k] <- sub("^#+", new_marks, text[k])
-			}
+			cli::cli_warn(c(msg, "i" = "Cleared what could be cleared; the rest was left as it was."))
 		}
+		text <- .clear_draft_stream(text, placeholder_prefix)
 	}
 
-	# Heading offset
+	if (isTRUE(clean_citations)) {
+		text <- gsub("\\\\@", "@", text)
+		# Only escaped brackets around a citation, such as \[@key\] or \[see @key, p. 3\]
+		text <- gsub("\\\\\\[([^]\\[\n]*@[^]\\[\n]*?)\\\\\\]", "[\\1]", text, perl = TRUE)
+	}
+
+	if (isTRUE(pptx_section_offset)) {
+		# In a converted PowerPoint file, a Section Header slide is a heading followed straight away by the next slide's
+		# heading. An ordinary slide's heading has content under it. Moving only the ordinary slides down a level puts
+		# them inside their sections.
+		is_heading <- .is_heading_line(text)
+		headings <- which(is_heading)
+		non_empty <- which(nzchar(trimws(text)))
+		next_line <- non_empty[findInterval(headings, non_empty) + 1L]
+		text <- .deepen_headings(text, headings[!is.na(next_line) & !is_heading[next_line]])
+	}
+
 	if (isTRUE(heading_offset)) {
 		# Only real headings (a space after the hashes, outside code and YAML), so `#| echo: false` and R comments
-		# are never changed. Level-6 headings stay at 6.
-		bump <- .is_heading_line(text) & !grepl("^#{6}", text)
-		text[bump] <- paste0("#", text[bump])
+		# are never changed
+		text <- .deepen_headings(text, which(.is_heading_line(text)))
 	}
 
-	destination <- if (is.null(output_file)) markdown_file else output_file
-	check_overwrite(destination, overwrite)
+	destination <- markdown_output %||% markdown_file
+	.warn_overwrite(markdown_output, markdown_file)
 	writeLines(text, destination)
 	invisible(text)
 }
 
-#' Extract the first placeholder token (internal)
+#' Move headings down a level, leaving level 6 as it is, since Markdown has no level 7 (internal)
 #'
-#' @param x A character string to scan.
-#' @param placeholder_prefix Placeholder prefix to match.
-#' @return The first match of `<placeholder_prefix>[A-Za-z0-9_]+` or `NA_character_` if none.
+#' @param lines Line numbers of the headings to move.
 #' @keywords internal
 #' @noRd
-.extract_placeholder <- function(x, placeholder_prefix = "placeholder_") {
-	prefix <- gsub("([.|()\\^{}+$*?\\[\\]\\\\])", "\\\\\\1", placeholder_prefix)
-	m <- regexpr(paste0(prefix, "[A-Za-z0-9_]+"), x, perl = TRUE)
-	if (m[1] == -1) {
-		return(NA_character_)
-	}
-	regmatches(x, m)
+.deepen_headings <- function(text, lines) {
+	lines <- lines[!grepl("^#{6}", text[lines])]
+	text[lines] <- paste0("#", text[lines])
+	text
 }
 
-#' Clear draft blocks across the entire text stream (internal)
+#' Remove Word styling and formatting from placeholders and draft fences (internal)
 #'
-#' Treats the input as a single stream (joined by `\n`) and repeatedly replaces `prefix ... suffix` spans with the
-#' extracted placeholder. Works across line breaks and preserves surrounding text, including punctuation after the suffix.
+#' Used by [clean_markdown()], and by `.normalise_placeholders()` so every stage is read the same way.
 #'
-#' @param lines Character vector of lines.
-#' @param draft_mode_prefix Start marker (plain string).
-#' @param draft_mode_suffix End marker (plain string).
-#' @param placeholder_prefix Placeholder prefix to preserve when clearing draft blocks.
-#' @return Character vector of cleaned lines.
+#' @param text Character vector of lines, or the whole text as one string.
+#' @param placeholder_prefix As in [replace_placeholders()].
+#' @return `text`, changed.
 #' @keywords internal
 #' @noRd
-.clear_draft_stream <- function(lines, draft_mode_prefix, draft_mode_suffix, placeholder_prefix = "placeholder_") {
-	txt <- paste(lines, collapse = "\n")
+.strip_placeholder_styling <- function(text, placeholder_prefix) {
+	placeholder_pattern <- .placeholder_pattern(placeholder_prefix)
+	# Superscript (^), subscript (~), bold (**) or italic (*) put on a placeholder in Word comes out around it, as in
+	# ^placeholder_x^ or **[placeholder_x]{...}**
+	formatting <- "[\\^~*]+"
+	# The example template puts ⟦ ⟧ brackets around placeholders (see inst/extdata), and the formatting can be
+	# inside or outside them
+	wrapped_bare <- paste0("(?<![\\^~*])(", formatting, ")\u27E6?(", placeholder_pattern, ")\u27E7?\\1(?![\\^~*])")
+	wrapped_span <- paste0(
+		"(?<![\\^~*])(",
+		formatting,
+		")(\\[\\s*",
+		placeholder_pattern,
+		"\\s*\\](?:\\{[^}\n]*\\})?)\\1(?![\\^~*])"
+	)
+	text <- gsub(wrapped_bare, "\\2", text, perl = TRUE)
+	text <- gsub(wrapped_span, "\\2", text, perl = TRUE)
+	# The ⟦ ⟧ brackets only help the writer spot placeholders, so they go too
+	text <- gsub(paste0("\u27E6\\s*(", placeholder_pattern, ")\\s*\u27E7?"), "\\1", text, perl = TRUE)
+	text <- gsub(paste0("(", placeholder_pattern, ")\\s*\u27E7"), "\\1", text, perl = TRUE)
+	text <- gsub(.styled_placeholder_pattern(placeholder_prefix), "\\1", text, perl = TRUE)
+	text
+}
 
-	repeat {
-		s_pos <- regexpr(draft_mode_prefix, txt, fixed = TRUE)
-		if (s_pos[1] == -1) {
-			break
-		}
-
-		# split around the first prefix
-		start <- s_pos[1]
-		plen <- attr(s_pos, "match.length")
-		before <- substr(txt, 1L, start - 1L)
-		after_start <- substr(txt, start + plen, nchar(txt))
-
-		# find the first suffix AFTER the prefix
-		e_pos <- regexpr(draft_mode_suffix, after_start, fixed = TRUE)
-		if (e_pos[1] == -1) {
-			# Malformed (no closing suffix): do not alter further; stop.
-			break
-		}
-
-		# content between prefix and suffix (may contain newlines)
-		between <- substr(after_start, 1L, e_pos[1] - 1L)
-		placeholder <- .extract_placeholder(between, placeholder_prefix = placeholder_prefix)
-		if (is.na(placeholder)) {
-			placeholder <- ""
-		}
-
-		# trailing content after suffix
-		tail <- substr(after_start, e_pos[1] + attr(e_pos, "match.length"), nchar(after_start))
-
-		# rebuild stream and continue
-		txt <- paste0(before, placeholder, tail)
-	}
-
-	# split back to lines
-	strsplit(txt, "\n", fixed = TRUE)[[1]]
+#' Regular expression for a placeholder or fence in brackets, with a Word style or highlighting (internal)
+#'
+#' `[placeholder_x]{custom-style="..."}`, `[placeholder_x]{.mark}` (Word highlighting) and `[placeholder_x]` all
+#' match, with the placeholder as the first group. Brackets followed by `(` or `[` are a link, and attributes with an
+#' `#id` are a bookmark that links may point to, so those don't match.
+#' @keywords internal
+#' @noRd
+.styled_placeholder_pattern <- function(placeholder_prefix) {
+	paste0("\\[\\s*(", .placeholder_pattern(placeholder_prefix), ")\\s*\\](?:\\{(?![^}\n]*#)[^}\n]*\\}|(?![({\\[]))")
 }

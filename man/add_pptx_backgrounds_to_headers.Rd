@@ -4,16 +4,16 @@
 \alias{add_pptx_backgrounds_to_headers}
 \title{Add a background image to headings in Markdown}
 \usage{
-add_pptx_backgrounds_to_headers(text, levels = 1, bg, bg_dir, overwrite = TRUE)
+add_pptx_backgrounds_to_headers(text, bg, bg_dir, levels = 1, overwrite = TRUE)
 }
 \arguments{
 \item{text}{A single string of Markdown.}
 
-\item{levels}{The heading levels to change. Defaults to 1.}
-
 \item{bg}{The image's file name without the extension, for example \code{"blue"} for \code{blue.png}.}
 
 \item{bg_dir}{The folder that holds the background images.}
+
+\item{levels}{The heading levels to change. Defaults to 1.}
 
 \item{overwrite}{Logical. If \code{TRUE} (the default), replace a background a heading already has.}
 }
@@ -26,7 +26,7 @@ converted Markdown. Headings inside code blocks are left alone.
 }
 \examples{
 \dontrun{
-add_pptx_backgrounds_to_headers(text, levels = 1, bg = "blue", bg_dir = "backgrounds")
+add_pptx_backgrounds_to_headers(text, bg = "blue", bg_dir = "backgrounds", levels = 1)
 }
 }
 \seealso{

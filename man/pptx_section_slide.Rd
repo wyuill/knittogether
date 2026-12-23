@@ -4,33 +4,34 @@
 \alias{pptx_section_slide}
 \title{Write a heading with a background image}
 \usage{
-pptx_section_slide(level = 1, title, bg = NULL, include_html = TRUE, bg_dir)
+pptx_section_slide(title, bg_dir, level = 1, bg = NULL, include_html = TRUE)
 }
 \arguments{
-\item{level}{Heading level: 1 for \verb{#}, 2 for \verb{##} and so on. Defaults to 1.}
-
 \item{title}{The heading text.}
+
+\item{bg_dir}{The folder that holds the background images.}
+
+\item{level}{Heading level: 1 for \verb{#}, 2 for \verb{##} and so on. Defaults to 1.}
 
 \item{bg}{Optional. The image's file name without the extension, for example \code{"blue"} for \code{blue.png}.}
 
 \item{include_html}{Logical. If \code{FALSE}, write nothing when the output isn't PowerPoint. Defaults to \code{TRUE}.}
-
-\item{bg_dir}{The folder that holds the background images.}
 }
 \value{
-The heading, ready to print in a chunk with \code{output: asis}, or \code{NULL}.
+The heading, marked to be written into the document as it is, so a chunk can return it without
+\code{output: asis}. \code{NULL} if there's nothing to write.
 }
 \description{
 In PowerPoint output, returns a heading with a background image, for section or title slides. In other formats it
 returns a plain heading, or nothing if \code{include_html = FALSE}.
 
-The image is looked up in \code{bg_dir} by file name without its extension. It can be named after the heading level
-(\code{level1.png} or \verb{1.png}) or after \code{bg}. Exactly one file must match. Make the image the same size as your
-slides.
+The image is looked up in \code{bg_dir} by file name without its extension: the file named \code{bg} if you give it,
+otherwise one named after the heading level (\code{level1.png} or \verb{1.png}). Exactly one file must match. Make the
+image the same size as your slides.
 }
 \examples{
 \dontrun{
-pptx_section_slide(level = 1, title = "Results", bg = "blue", bg_dir = "backgrounds")
+pptx_section_slide("Results", bg_dir = "backgrounds", bg = "blue")
 }
 }
 \seealso{

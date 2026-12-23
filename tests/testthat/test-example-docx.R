@@ -1,28 +1,25 @@
-# The example template styles its placeholders as superscript (PlaceholderMarkerVisible) and subscript
-# (PlaceholderMarker), and brackets them with U+27E6 / U+27E7. (PHDAT-1198 follow-up)
-test_that("cleaning the example docx removes the superscript/subscript wrapping and the brackets", {
-	skip_if_not(pandoc::pandoc_available(), "Pandoc not available")
-	docx <- system.file("extdata", "PlaceholderMarker_example.docx", package = "knittogether")
+# The example document styles its placeholders the ways a writer might: bold, highlighted, a character style, ⟦ ⟧
+# brackets and superscript. It also has a filled draft block with bold fences.
+test_that("cleaning the example docx leaves bare placeholders and clears its draft block", {
+	skip_if_no_pandoc()
+	docx <- system.file("extdata", "placeholder_styling_example.docx", package = "knittogether")
 	skip_if(!nzchar(docx), "example docx not installed")
 
 	tmp <- withr::local_tempdir()
 	md <- file.path(tmp, "example.md")
 	convert_markdown(docx, markdown_file = md, media_base_dir = NULL)
-	clean_markdown(md, clear_placeholder_styling = TRUE, placeholder_prefix = "placeholder_")
-	out <- readLines(md, warn = FALSE)
+	out <- clean_markdown(md, clear_draft = TRUE, placeholder_prefix = "placeholder_")
 
-	visible <- "placeholder_visible"
-	hidden <- "placeholder_invisible"
-	expect_true(any(out == visible))
-	expect_true(any(out == hidden))
-
-	wrap_before <- "[\\^~]"
-	expect_false(any(grepl(paste0(wrap_before, visible), out)))
-	expect_false(any(grepl(paste0(visible, wrap_before), out)))
-	expect_false(any(grepl(paste0(wrap_before, hidden), out)))
-	expect_false(any(grepl(paste0(hidden, wrap_before), out)))
-
-	placeholder_lines <- out[grepl("placeholder_", out, fixed = TRUE)]
-	expect_false(any(grepl("⟦", placeholder_lines, fixed = TRUE)))
-	expect_false(any(grepl("⟧", placeholder_lines, fixed = TRUE)))
+	expected <- c(
+		"- Bold: placeholder_bold",
+		"- Highlighted: placeholder_highlight",
+		"- A character style of your own: placeholder_styled",
+		"- Between brackets: placeholder_bracketed",
+		"- Superscript: placeholder_super",
+		"placeholder_mtcarsplot"
+	)
+	expect_true(all(expected %in% out))
+	text <- paste(out, collapse = " ")
+	expect_match(text, "There are placeholder_total cars", fixed = TRUE)
+	expect_no_match(text, "\u27E6|\u27E7|\\*\\*placeholder|\\^placeholder|\\{\\.mark\\}|placeholder_(start|end)_")
 })

@@ -5,67 +5,86 @@
 \title{Tidy converted Markdown for Quarto}
 \usage{
 clean_markdown(
-  markdown_file = "markdown_output.md",
-  clean_citations = FALSE,
+  markdown_file,
+  clean_citations = TRUE,
+  criticmarkup = c("keep", "accept", "reject"),
   pptx_section_offset = FALSE,
   heading_offset = FALSE,
   clear_draft = FALSE,
-  draft_mode_prefix = "DRAFT_CONTENT_START",
-  draft_mode_suffix = "DRAFT_CONTENT_END",
-  clear_placeholder_styling = TRUE,
+  on_problem = c("error", "warn"),
   placeholder_prefix = "placeholder_",
-  output_file = NULL,
-  overwrite = TRUE
+  markdown_output = NULL
 )
 }
 \arguments{
 \item{markdown_file}{Path to the Markdown file to clean.}
 
-\item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]}. Defaults
+\item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]} and
+\verb{\\@key} becomes \verb{@key}. Escaped brackets that don't contain a citation are left alone. Defaults to \code{TRUE}. Left escaped,
+a citation is read as plain text inside brackets, so a numbered style renders it as \verb{[[1]]}.}
+
+\item{criticmarkup}{What to do with \href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}, the tracked
+changes and comments written by \code{convert_markdown(track_changes = "all")}:
+\itemize{
+\item \code{"keep"} (the default) leaves it in place for review.
+\item \code{"accept"} applies every change: \verb{\{++added++\}} is kept, \verb{\{--deleted--\}} is removed and \verb{\{~~old~>new~~\}}
+becomes \code{new}.
+\item \code{"reject"} undoes every change: \verb{\{++added++\}} is removed, \verb{\{--deleted--\}} is kept and \verb{\{~~old~>new~~\}}
+becomes \code{old}.
+}
+
+With \code{"accept"} or \code{"reject"}, comments (\verb{\{>>...<<\}}) are removed and highlighted text (\verb{\{==...==\}}) is kept.}
+
+\item{pptx_section_offset}{Logical. If \code{TRUE}, move each heading that has text under it down one level, up to level 6. In a converted
+PowerPoint file, that leaves Section Header slides at the top level and puts the slides under them. Defaults
 to \code{FALSE}.}
 
-\item{pptx_section_offset}{Logical. If \code{TRUE}, move each heading that has body text under it down one level (to a maximum of 6). For
-slides, this keeps Section Header slides at the top level and puts the slides beneath them. Defaults to
-\code{FALSE}.}
+\item{heading_offset}{Logical. If \code{TRUE}, move every heading down one level, up to level 6, so a Word "Heading 1" doesn't become the
+page title in HTML. Applied after \code{pptx_section_offset}. Defaults to \code{FALSE}.}
 
-\item{heading_offset}{Logical. If \code{TRUE}, move every heading down one level (to a maximum of 6), so a Word "Heading 1" doesn't
-become the page title in HTML. Applied after \code{pptx_section_offset}. Defaults to \code{FALSE}.}
+\item{clear_draft}{Logical. If \code{TRUE}, replace each draft block, \verb{placeholder_start_x ... placeholder_end_x}, with its placeholder
+\code{placeholder_x}, ready for \code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must be the one the
+draft was filled with. Draft blocks written by earlier versions of knittogether, \verb{DRAFT_CONTENT_START ... DRAFT_CONTENT_END} with a marker inside, are cleared too. Defaults to \code{FALSE}.}
 
-\item{clear_draft}{Logical. If \code{TRUE}, replace each draft block with the placeholder it was filled from, ready for
-\code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must match the one used to fill the draft:
-otherwise no placeholder is found and the draft content is removed with nothing to refill. Defaults to
-\code{FALSE}.}
+\item{on_problem}{What to do when \code{clear_draft = TRUE} finds a broken draft block. A block is broken if it has a start fence with
+no end, an end fence with no start, a second start inside it, or an end fence for another placeholder.
+\code{\link[=check_drafts]{check_drafts()}} finds the same problems.
+\itemize{
+\item \code{"error"} (the default) stops and writes nothing, naming each broken block.
+\item \code{"warn"} warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
+along with everything after it.
+}}
 
-\item{draft_mode_prefix, draft_mode_suffix}{The lines that start and end a draft block. Defaults to \code{"DRAFT_CONTENT_START"} and \code{"DRAFT_CONTENT_END"}.
-Avoid \verb{--}, which Word turns into a dash.}
+\item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
 
-\item{clear_placeholder_styling}{Logical. If \code{TRUE} (the default), remove the Word style and any bold, italic, superscript or subscript from
-placeholders, so \verb{[placeholder_total]\{custom-style="PlaceholderMarker"\}} becomes \code{placeholder_total}. Only
-placeholders are changed.}
-
-\item{placeholder_prefix}{The text every placeholder starts with, used exactly as given. The placeholder is the prefix followed by the
-ID, so the default \code{"placeholder_"} with the ID \code{plot} gives \code{placeholder_plot}. Choose any prefix that won't
-appear by accident in normal writing, such as \code{"knit_"} or \code{"xyz_"}. Use the same prefix in \code{\link[=clean_markdown]{clean_markdown()}}
-and \code{\link[=replace_placeholders]{replace_placeholders()}}. Defaults to \code{"placeholder_"}.}
-
-\item{output_file}{Path to write the result to, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which overwrites
+\item{markdown_output}{Where to write the result, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which writes over
 \code{markdown_file}.}
-
-\item{overwrite}{Logical. If \code{FALSE}, stop rather than write over an existing file. Defaults to \code{TRUE}. Use \code{\link[=timestamped_path]{timestamped_path()}}
-to keep earlier versions.}
 }
 \value{
 The cleaned lines, invisibly.
 }
 \description{
-Fixes things that Word and PowerPoint leave behind after \code{\link[=convert_markdown]{convert_markdown()}}, so the Markdown works in Quarto.
-Each fix is optional:
-\itemize{
-\item removes stray escaping from citations,
-\item moves headings down a level, for all headings or for PowerPoint slides under a section,
-\item turns draft blocks written by \code{\link[=replace_placeholders]{replace_placeholders()}} back into their placeholders, ready to fill again,
-\item removes Word styling and formatting from placeholders.
+Fixes what Word and PowerPoint leave behind after \code{\link[=convert_markdown]{convert_markdown()}}, so the Markdown works in Quarto. They run
+in this order:
+\enumerate{
+\item Accept or reject tracked changes kept by \code{convert_markdown(track_changes = "all")}.
+\item Remove Word styling and formatting from placeholders and draft fences, so
+\verb{[placeholder_total]\{custom-style="MyStyle"\}}, highlighted \verb{[placeholder_total]\{.mark\}} or \verb{**placeholder_total**}
+becomes \code{placeholder_total}. This always runs: styling left on a placeholder would end up around its R output,
+and \code{\link[=replace_placeholders]{replace_placeholders()}} writes the fences' own style afresh each time it fills. Only placeholders and fences
+are changed.
+\item Turn draft blocks written by \code{\link[=replace_placeholders]{replace_placeholders()}} back into their placeholders, ready to fill again.
+\item Remove the escaping Pandoc adds to citations.
+\item Move headings down a level: all of them, or only PowerPoint slides under a section.
 }
+
+The first four fixes work on the whole file, including code chunks and inline code, so a placeholder, \verb{\\@} or
+CriticMarkup written in code is changed too. The heading fixes skip code and YAML, so \verb{# comments} and \verb{#|}
+options are never moved.
 }
 \examples{
 \dontrun{
@@ -83,6 +102,9 @@ clean_markdown(
   placeholder_prefix = "placeholder_",
   clear_draft = TRUE
 )
+
+# After reviewing the writer's tracked changes
+clean_markdown("draft.md", criticmarkup = "accept")
 }
 
 }

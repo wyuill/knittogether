@@ -4,26 +4,218 @@
 \alias{run_workflow}
 \title{Convert, clean and fill a document in one call}
 \usage{
-run_workflow(..., base_name = NULL)
+run_workflow(
+  ...,
+  input_file,
+  markdown_file = "markdown_output.md",
+  media_base_dir = ".",
+  pandoc_args = NULL,
+  pandoc_version = "default",
+  track_changes = c("accept", "reject", "all"),
+  verbose = FALSE,
+  clean_citations = TRUE,
+  criticmarkup = c("keep", "accept", "reject"),
+  pptx_section_offset = FALSE,
+  heading_offset = FALSE,
+  clear_draft = TRUE,
+  on_problem = c("error", "warn"),
+  placeholder_prefix = "placeholder_",
+  code_content = list(),
+  draft_mode = TRUE,
+  fence_style = c("highlight", "bold", "italic", "none"),
+  validation_path = NULL,
+  log_file = "report.csv",
+  html_file = "report.html",
+  markdown_output_ext = "md",
+  markdown_output = NULL,
+  base_name = NULL,
+  rounds_dir = "_rounds",
+  round_name = NULL,
+  render = NULL,
+  report = getOption("knittogether.report", "html")
+)
 }
 \arguments{
-\item{...}{Named arguments for \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}}.}
+\item{...}{Not used. Every argument of the three steps is named below, and a misspelt or unnamed argument given here is an
+error, so a typo is caught.}
+
+\item{input_file}{Path to the \code{.docx} or \code{.pptx} file.}
+
+\item{markdown_file}{Path for the Markdown file. Defaults to \code{"markdown_output.md"}.}
+
+\item{media_base_dir}{Folder to save images in. Pandoc creates a \verb{media/} folder inside it, but only if the document has images.
+Defaults to \code{"."}, the working directory. Use \code{NULL} to skip saving images.}
+
+\item{pandoc_args}{Extra Pandoc arguments, as a string or character vector. For example, \code{"--wrap=none"} keeps each paragraph on
+one line, and \code{"-t gfm"} suits tables with long text. They're passed to Pandoc as written, so quote any path in
+them yourself. Some Markdown flavours escape citations, which \code{clean_markdown(clean_citations = TRUE)} undoes.
+Defaults to \code{NULL}.}
+
+\item{pandoc_version}{Which Pandoc to use, passed to \code{pandoc::pandoc_run()}. Defaults to \code{"default"}. If that Pandoc is missing or
+older than 3.8.3 (needed for PowerPoint), the one bundled with RStudio, Positron or Quarto is used instead. It's
+found where those are usually installed, so this works from a plain R session or \code{Rscript} too.}
+
+\item{track_changes}{What to do with tracked changes and comments in a Word document:
+\itemize{
+\item \code{"accept"} (the default) applies every tracked change, as Word's "Accept All" would. Comments are dropped.
+\item \code{"reject"} undoes every tracked change. Comments are dropped.
+\item \code{"all"} keeps the changes and comments for you to review, written as
+\href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}: \verb{\{++added++\}}, \verb{\{--deleted--\}},
+and \verb{\{==commented text==\}\{>>Author: comment<<\}}. Resolve them before rendering with
+\code{clean_markdown(criticmarkup = "accept")} or \code{"reject"}, or by editing the Markdown.
+}
+
+This approach, and the Lua filter that writes the CriticMarkup, are adapted from the
+\href{https://github.com/tribalxg/redoc}{redoc} package by Noam Ross.}
+
+\item{verbose}{Logical. If \code{TRUE}, print the Pandoc command and where images were saved. Defaults to \code{FALSE}.}
+
+\item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]} and
+\verb{\\@key} becomes \verb{@key}. Escaped brackets that don't contain a citation are left alone. Defaults to \code{TRUE}. Left escaped,
+a citation is read as plain text inside brackets, so a numbered style renders it as \verb{[[1]]}.}
+
+\item{criticmarkup}{What to do with \href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}, the tracked
+changes and comments written by \code{convert_markdown(track_changes = "all")}:
+\itemize{
+\item \code{"keep"} (the default) leaves it in place for review.
+\item \code{"accept"} applies every change: \verb{\{++added++\}} is kept, \verb{\{--deleted--\}} is removed and \verb{\{~~old~>new~~\}}
+becomes \code{new}.
+\item \code{"reject"} undoes every change: \verb{\{++added++\}} is removed, \verb{\{--deleted--\}} is kept and \verb{\{~~old~>new~~\}}
+becomes \code{old}.
+}
+
+With \code{"accept"} or \code{"reject"}, comments (\verb{\{>>...<<\}}) are removed and highlighted text (\verb{\{==...==\}}) is kept.}
+
+\item{pptx_section_offset}{Logical. If \code{TRUE}, move each heading that has text under it down one level, up to level 6. In a converted
+PowerPoint file, that leaves Section Header slides at the top level and puts the slides under them. Defaults
+to \code{FALSE}.}
+
+\item{heading_offset}{Logical. If \code{TRUE}, move every heading down one level, up to level 6, so a Word "Heading 1" doesn't become the
+page title in HTML. Applied after \code{pptx_section_offset}. Defaults to \code{FALSE}.}
+
+\item{clear_draft}{Logical. If \code{TRUE}, replace each draft block, \verb{placeholder_start_x ... placeholder_end_x}, with its placeholder
+\code{placeholder_x}, ready for \code{\link[=replace_placeholders]{replace_placeholders()}} to fill again. \code{placeholder_prefix} must be the one the
+draft was filled with. Draft blocks written by earlier versions of knittogether, \verb{DRAFT_CONTENT_START ... DRAFT_CONTENT_END} with a marker inside, are cleared too. Defaults to \code{FALSE}.}
+
+\item{on_problem}{What to do when \code{clear_draft = TRUE} finds a broken draft block. A block is broken if it has a start fence with
+no end, an end fence with no start, a second start inside it, or an end fence for another placeholder.
+\code{\link[=check_drafts]{check_drafts()}} finds the same problems.
+\itemize{
+\item \code{"error"} (the default) stops and writes nothing, naming each broken block.
+\item \code{"warn"} warns, then clears the blocks that can be cleared. A broken block is left as it is: one with no end
+along with everything after it.
+}}
+
+\item{placeholder_prefix}{The text every placeholder starts with, matched exactly. A placeholder is this prefix followed by its ID, so
+the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_plot}, and its draft fences are
+\code{placeholder_start_plot} and \code{placeholder_end_plot}. Pick a prefix that won't turn up by accident in normal
+writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
+\code{"placeholder_"}.}
+
+\item{code_content}{The content for each placeholder, as made by \code{\link[=placeholder_map]{placeholder_map()}}.}
+
+\item{draft_mode}{Logical. If \code{TRUE} (the default), put each piece of content between draft fences. Keep this on while the
+document is still going back and forth with Word. If \code{FALSE}, only the content is written, so you can make the
+final version straight from a draft. Nothing is then left to show where the content came from, so it can't be
+refreshed after another round in Word.
+
+Either way, draft blocks left in the file by an earlier run are turned back into their placeholders and filled
+again. Running twice refreshes the content rather than putting one block inside another. A block whose
+placeholder isn't in \code{code_content} is left as a bare placeholder.}
+
+\item{fence_style}{How the draft fences are styled, so the writer can see where R output starts and ends. Word styles can't be
+made from Markdown, and neither can colour, so this is one of:
+\itemize{
+\item \code{"highlight"} (the default) highlights the fences in Word, and marks them in HTML.
+\item \code{"bold"} or \code{"italic"} sets them in bold or italic.
+\item \code{"none"} leaves them as plain text.
+}
+
+The styling is removed again by \code{\link[=clean_markdown]{clean_markdown()}} and when a draft block is cleared, so it never builds up.
+It does nothing when \code{draft_mode = FALSE}.}
+
+\item{validation_path}{Folder for a \code{\link[=validation_report]{validation_report()}} that compares the Markdown before and after filling. It lists which
+placeholders were filled, which have no content defined, which content has no placeholder, and whose code has
+changed since the last report. Defaults to \code{NULL}, which writes no report. \code{\link[=run_workflow]{run_workflow()}} makes a fuller
+report in its round folder, covering every step from the writer's file to the rendered document.}
+
+\item{log_file, html_file}{File names for the CSV and HTML versions of the report, written inside \code{validation_path}. Set either to \code{NULL}
+to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}, the names \code{\link[=validation_report]{validation_report()}} uses.}
+
+\item{markdown_output_ext}{Extension for the output file when \code{markdown_output} isn't given. Defaults to \code{"md"}. Use \code{"qmd"} if Quarto
+complains about executable code in a \code{.md} file.}
+
+\item{markdown_output}{Where to write the result, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which writes over
+\code{markdown_file}.}
 
 \item{base_name}{Optional. When \code{input_file} is a folder, only consider files whose names start with this text.}
+
+\item{rounds_dir}{Folder to keep round folders in. A relative path is taken from the folder of \code{markdown_file}. Defaults to
+\code{"_rounds"}. Use \code{NULL} to keep no copies.}
+
+\item{round_name}{Name for this round's folder. Defaults to \code{NULL}, which names it after \code{markdown_file} and the time, for
+example \code{report_20261217_103000}. A folder with this name that already has files is refreshed, as for a
+round run again, with a warning if it held a different returned file. The report compares each round with the
+round that started before it, named or timed.}
+
+\item{render}{Optional path to the Quarto document that includes the filled Markdown. If given, it's rendered with
+\code{\link[quarto:quarto_render]{quarto::quarto_render()}} after filling, and the output is copied into the round folder as \verb{05_rendered}. If
+Quarto isn't on PATH, the one that comes with RStudio or Positron is used.
+Rendering can be slow, so it's off by default (\code{NULL}). You can also render yourself and copy the output into
+the round folder.}
+
+\item{report}{What \code{\link[=validation_report]{validation_report()}} to make in the round folder at the end of the run: \code{"html"} (a CSV and an HTML
+table), \code{"csv"} (the CSV only) or \code{"none"}. Defaults to the option \code{knittogether.report}, or \code{"html"} if it
+isn't set. Needs a round folder, so nothing is made with \code{rounds_dir = NULL}.}
 }
 \value{
-The filled Markdown, invisibly, as a character string.
+The filled Markdown, invisibly, as a character vector with one element per line.
 }
 \description{
 Runs \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}} in turn. Each step reads the file the
-step before it wrote, so if you give \code{clean_markdown()} an \code{output_file}, that's the file that gets filled.
+step before it wrote, so if you give \code{clean_markdown()} a \code{markdown_output}, that's the file that gets filled.
 
-Pass any argument the three functions take, by name, and it goes to whichever function has it (an argument such
+Give any argument the three functions take, by name, and it goes to whichever function has it (an argument such
 as \code{placeholder_prefix} goes to both functions that use it). Anything you leave out uses that function's
 default. An argument none of them recognises, or one without a name, is an error, so a typo is caught.
 
+The one exception is \code{clear_draft}, which defaults to \code{TRUE} here (it's \code{FALSE} in \code{\link[=clean_markdown]{clean_markdown()}}). A
+document coming back from a writer usually holds the draft blocks of the last round. Clearing them first checks
+each one, and stops on a broken block (see \code{on_problem}) rather than filling around it.
+\code{\link[=replace_placeholders]{replace_placeholders()}} would refresh intact blocks anyway, but without that check. Clearing a document that
+has no draft blocks changes nothing, so the first round is unaffected.
+
 If \code{input_file} is a folder, the newest Word or PowerPoint file in it is used (see \code{\link[=latest_word_file]{latest_word_file()}}).
 }
+\section{Round folders}{
+
+A round is one trip of the document to the writer and back: the file they return, and everything made from it.
+\code{run_workflow()} keeps a copy of every stage of each round in a folder of its own, so you can see later what the
+writer sent back and what each step made of it.
+
+Running \code{run_workflow()} again on the same returned file, for example after fixing your code, is the same round.
+It refreshes that round's folder rather than starting a new one: each stage is made again, and the earlier
+copies are removed first, so nothing out of date is checked. \code{report.csv} is kept and the run is added to it.
+A returned file counts as the same if its content is identical, whatever it's called.
+
+By default the folder is \verb{_rounds/<name>_<date>_<time>/} next to \code{markdown_file}, named after the time the
+round started, and holds:
+\itemize{
+\item \verb{01_returned.docx} (or \code{.pptx}): the writer's file,
+\item \verb{02_converted.md}: the Markdown \code{\link[=convert_markdown]{convert_markdown()}} wrote,
+\item \verb{media/}: the images it saved,
+\item \verb{03_cleaned.md}: the Markdown after \code{\link[=clean_markdown]{clean_markdown()}},
+\item \verb{04_filled.md} (or \code{.qmd}): the Markdown after \code{\link[=replace_placeholders]{replace_placeholders()}},
+\item \verb{05_rendered.docx} (or another format): the rendered document, if \code{render} is given,
+\item \code{report.csv} and \code{report.html}: the \code{\link[=validation_report]{validation_report()}} for the round (see \code{report}).
+}
+
+The files \code{run_workflow()} writes outside the round folder are the same as without it, so a Quarto document
+that includes \code{markdown_file} works as before. Quarto ignores folders whose names start with \verb{_}, so the copies
+aren't rendered as pages of a Quarto project. The copies include the writer's drafts and your R output, so if
+your project uses git you may want to add \verb{_rounds/} to \code{.gitignore}.
+}
+
 \examples{
 \dontrun{
 run_workflow(

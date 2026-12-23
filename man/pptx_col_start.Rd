@@ -17,14 +17,17 @@ pptx_col_end()
 \code{pptx_col_break()} the second. Defaults to 50.}
 }
 \value{
-The Markdown that starts, divides or ends the columns, or \code{NULL} in HTML output.
+In PowerPoint output, the Markdown that starts, divides or ends the columns, marked to be written into the
+document as it is, so a chunk can return it without \code{output: asis}. Otherwise \code{NULL}.
 }
 \description{
 Put \code{pptx_col_start()} before the first column's content, \code{pptx_col_break()} between the columns and
 \code{pptx_col_end()} after the second column. Each returns the Markdown for that point, so use them in inline code.
-In HTML output they return nothing, and the content runs down the page as normal.
+They only do anything in PowerPoint output. In every other format, including Word and HTML, they return
+nothing, and the content runs down the page as normal.
 }
 \examples{
+# Outside a PowerPoint render these return NULL
 pptx_col_start(width = 40)
 pptx_col_break(width = 60)
 pptx_col_end()

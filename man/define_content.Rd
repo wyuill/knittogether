@@ -5,50 +5,52 @@
 \title{Describe the content for one placeholder}
 \usage{
 define_content(
-  description = NULL,
   placeholder_id,
   output_mode = c("inline", "chunk", "asis"),
   content,
-  content_type = NULL,
-  chunk_options = list()
+  chunk_options = list(),
+  description = NULL
 )
 }
 \arguments{
-\item{description}{Optional. A short description of the content, shown in the validation log to help you check the right output
-is in the right place.}
-
 \item{placeholder_id}{The part of the placeholder after the prefix. With the default prefix \code{"placeholder_"}, the ID \code{"plot"} fills
-\code{placeholder_plot}.}
+\code{placeholder_plot}. Letters, numbers and underscores only, and not \code{start}, \code{end}, or starting with \code{start_} or \code{end_}, which
+are kept for draft fences such as \code{placeholder_start_plot}.}
 
 \item{output_mode}{How the content goes in:
 \itemize{
-\item \code{"inline"} writes inline R code, \code{`r <content>`}, for a value inside a sentence.
-\item \code{"chunk"} writes a code chunk on its own line, for plots, tables or anything longer. The chunk is R unless
-you set \code{chunk_options$engine}.
-\item \code{"asis"} writes text exactly as given. If \code{content} is a string it's inserted as it is; otherwise the code
-itself is inserted as text, not its result.
+\item \code{"inline"} is for a value inside a sentence, heading or table cell. It writes inline R code,
+\code{`r <content>`}. Inline code has to fit on one line, so a \code{{ }} block is written as \code{{ a; b }}. If your
+code can't be written on one line, or contains a backtick, you'll get an error. Work out the value first
+and pass that as \code{content} instead.
+\item \code{"chunk"} is for plots, tables or anything longer. It writes a code chunk. The chunk is R unless you set
+\code{chunk_options$engine}. A chunk only runs if its placeholder is on a line of its own, not inside a
+sentence, heading or table cell. \code{\link[=replace_placeholders]{replace_placeholders()}} warns you if it isn't.
+\item \code{"asis"} writes text exactly as you give it. If \code{content} is a string, that string goes in. If it's code,
+the code itself goes in as text. It isn't run.
 }}
 
-\item{content}{The code to insert, for example \code{{ plot(mtcars$wt, mtcars$mpg) }} or \code{nrow(mtcars)}. It can also be passed in
-from a function or with \verb{!!}, for example inside \code{lapply()}.}
-
-\item{content_type}{Optional. A label such as \code{"plot"}, \code{"table"} or \code{"qmd"}, shown in the validation log.}
+\item{content}{The code to insert, for example \code{{ plot(mtcars$wt, mtcars$mpg) }} or \code{nrow(mtcars)}. You can also pass it in
+from a function, or with \verb{!!}, for example inside \code{lapply()}.}
 
 \item{chunk_options}{A named list of chunk options, used when \code{output_mode = "chunk"}. Any knitr option works, such as
-\code{echo = FALSE} or \code{fig.width = 7}. Three more control how the chunk is written:
+\code{echo = FALSE} or \code{fig.width = 7}. Three more options control how the chunk is written:
 \itemize{
 \item \code{engine}: the chunk language. Defaults to \code{"r"}.
 \item \code{as_child}: if \code{TRUE}, write the chunk to its own file, \verb{child_<id>.qmd}, and include that file instead.
 \item \code{child_dir}: the folder for child files, relative to the Markdown file.
 }}
+
+\item{description}{Optional. A short description of the content. It's shown in the \code{\link[=validation_report]{validation_report()}}, which helps you check
+that the right output ended up in the right place.}
 }
 \value{
 A \code{content_spec} object, to pass to \code{\link[=placeholder_map]{placeholder_map()}}.
 }
 \description{
-Says what should replace a placeholder and how it goes in. The code in \code{content} isn't run now: it's written into
-the Markdown by \code{\link[=replace_placeholders]{replace_placeholders()}} and runs when Quarto renders the document. Collect the results with
-\code{\link[=placeholder_map]{placeholder_map()}}.
+Says what should go in place of a placeholder, and how. The code in \code{content} isn't run yet.
+\code{\link[=replace_placeholders]{replace_placeholders()}} writes it into the Markdown, and it runs when Quarto renders the document. Collect
+everything you define with \code{\link[=placeholder_map]{placeholder_map()}}.
 }
 \examples{
 plot <- define_content(

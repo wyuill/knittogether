@@ -20,14 +20,14 @@ is_html()
 }
 \description{
 Use these in a Quarto or R Markdown document to do something only for one output format, for example to add
-slide breaks only in PowerPoint. Outside a render, they all return \code{FALSE}.
+slide breaks only in PowerPoint. Outside a render, they all return \code{FALSE}. \code{is_pdf()} is \code{TRUE} for PDF made with
+LaTeX or with Typst.
 }
 \examples{
 if (is_pptx()) "Only in the slides"
 }
 \seealso{
 Other output format:
-\code{\link[=hide_markers_css]{hide_markers_css()}},
 \code{\link[=output_type]{output_type()}}
 }
 \concept{output format}

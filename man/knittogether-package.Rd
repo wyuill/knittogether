@@ -6,14 +6,16 @@
 \alias{knittogether-package}
 \title{knittogether: Reproducible Collaboration Between Quarto and Office}
 \description{
-\if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
+\if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
 
-An R package designed to enable reproducible collaboration between data professionals and non-data colleagues, producing high-quality Quarto-based outputs without the usual friction.
+Lets people who write in Microsoft Word or PowerPoint and people who analyse data in R work on the same report without copying and pasting. Writers type placeholders where R output should go. Word and PowerPoint files are converted to Markdown with Pandoc, each placeholder is filled with inline R code or a code chunk, and the result is rendered with Quarto to Word, PowerPoint, HTML or PDF. Filled drafts can go back to the writer and be brought in again as often as needed: the R output is turned back into its placeholders and refreshed, while the writer's text, citations, footnotes, tracked changes and slide breaks are kept.
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://wyuill.github.io/knittogether/}
+  \item \url{https://github.com/wyuill/knittogether}
+  \item Report bugs at \url{https://github.com/wyuill/knittogether/issues}
 }
 
 }
@@ -29,6 +31,7 @@ Other contributors:
 \itemize{
   \item Ben Kimpton \email{ben.kimpton@camden.gov.uk} [contributor]
   \item London Borough of Camden Public Health Intelligence (Health & Wellbeing) \email{publichealth.intel@camden.gov.uk} [copyright holder]
+  \item Noam Ross (Author of the redoc Lua filter adapted in inst/lua-filters/criticmarkup.lua) [copyright holder]
 }
 
 }

@@ -19,3 +19,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+`inst/lua-filters/criticmarkup.lua` is adapted from the [redoc](https://github.com/tribalxg/redoc) package by
+Noam Ross, also under the MIT License, Copyright (c) 2025 redoc authors. The full notice is kept in that file.

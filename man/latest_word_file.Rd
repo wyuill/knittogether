@@ -9,8 +9,8 @@ latest_word_file(dir = ".", base_name = NULL, ext = c("docx", "pptx"))
 \arguments{
 \item{dir}{Folder to search. Defaults to the working directory.}
 
-\item{base_name}{Optional. Only files whose name starts with this text are considered, for example
-\code{"report"} matches \code{report.docx} and \code{report_1031.docx}.}
+\item{base_name}{Optional. Only look at files whose names start with this text. For example, \code{"report"} matches
+\code{report.docx} and \code{report_1031.docx}.}
 
 \item{ext}{File extensions to consider. Defaults to \code{c("docx", "pptx")}.}
 }
