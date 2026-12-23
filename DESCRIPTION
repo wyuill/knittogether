@@ -7,7 +7,7 @@ Authors@R: c(
     person("Ben", "Kimpton", , "ben.kimpton@camden.gov.uk", role = "ctb"),
     person(given = "London Borough of Camden Public Health Intelligence (Health & Wellbeing)",
            email = "publichealth.intel@camden.gov.uk", role = "cph"),
-    person("Noam", "Ross", role = "cph",
+    person("Noam", "Ross", role = "ctb",
            comment = "Author of the redoc Lua filter adapted in inst/lua-filters/criticmarkup.lua")
   )
 Description: Lets people who write in Microsoft Word or PowerPoint and people
