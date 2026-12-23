@@ -231,15 +231,6 @@ test_that("on_problem = \"warn\" leaves a block with a second start inside it, s
 	expect_identical(readLines(md), original)
 })
 
-test_that("clear_draft keeps a placeholder's styling when clear_placeholder_styling = FALSE", {
-	md <- withr::local_tempfile(fileext = ".md")
-	writeLines(c("A [placeholder_x]{custom-style=\"Mine\"} here.", "**placeholder_start_y** 3 **placeholder_end_y**"), md)
-	expect_identical(
-		clean_markdown(md, clear_draft = TRUE, clear_placeholder_styling = FALSE),
-		c("A [placeholder_x]{custom-style=\"Mine\"} here.", "**placeholder_y**")
-	)
-})
-
 test_that("a prefix with braces is shown as written in the message", {
 	md <- withr::local_tempfile(fileext = ".md")
 	writeLines(c("{k}start_a", "1"), md)
@@ -248,7 +239,7 @@ test_that("a prefix with braces is shown as written in the message", {
 
 # Placeholder styling ----
 
-test_that("clear_placeholder_styling removes Word styling and formatting from placeholders", {
+test_that("clean_markdown() removes Word styling and formatting from placeholders", {
 	tf <- withr::local_tempfile(fileext = ".md")
 	cases <- c(
 		"Some text [placeholder_a]{custom-style=\"PlaceholderMarker\"} more" = "Some text placeholder_a more",
@@ -275,7 +266,7 @@ test_that("clear_placeholder_styling removes Word styling and formatting from pl
 	)
 })
 
-test_that("clear_placeholder_styling leaves everything else alone", {
+test_that("removing placeholder styling leaves everything else alone", {
 	tf <- withr::local_tempfile(fileext = ".md")
 	untouched <- c(
 		# White space, in lists, hard breaks, code and grid tables
@@ -302,12 +293,6 @@ test_that("clear_placeholder_styling leaves everything else alone", {
 	writeLines(untouched, tf)
 	expect_identical(clean_markdown(tf), untouched)
 
-	# Nothing is removed when it's turned off
-	writeLines(c("^placeholder_plot^", "[placeholder_a]{custom-style=\"PlaceholderMarker\"}"), tf)
-	expect_identical(
-		clean_markdown(tf, clear_placeholder_styling = FALSE),
-		c("^placeholder_plot^", "[placeholder_a]{custom-style=\"PlaceholderMarker\"}")
-	)
 })
 
 # Citations ----
@@ -363,8 +348,7 @@ test_that("all cleaning steps work together", {
 		clean_citations = TRUE,
 		heading_offset = TRUE,
 		pptx_section_offset = TRUE,
-		clear_draft = TRUE,
-		clear_placeholder_styling = TRUE
+		clear_draft = TRUE
 	)
 	expect_identical(
 		out,

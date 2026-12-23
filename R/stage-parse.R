@@ -292,15 +292,16 @@
 #' Used by [clean_markdown()], [diff_drafts()] and [replace_placeholders()], so they all read draft blocks the same
 #' way, and the same way as `.parse_stage()`.
 #'
+#' Styling on placeholders and fences is removed first (see `.normalise_placeholders()`), so a block styled by the
+#' writer, or by `fence_style`, becomes a bare placeholder.
+#'
 #' @param lines Character vector of lines.
 #' @inheritParams .parse_stage
-#' @param styling Whether to remove styling from placeholders and fences first (see `.normalise_placeholders()`).
-#'   Without it, a styled block becomes its placeholder in the same style.
 #' @return Character vector of lines.
 #' @keywords internal
 #' @noRd
-.clear_draft_stream <- function(lines, placeholder_prefix = "placeholder_", styling = TRUE) {
-	txt <- .normalise_placeholders(paste(lines, collapse = "\n"), placeholder_prefix, styling)
+.clear_draft_stream <- function(lines, placeholder_prefix = "placeholder_") {
+	txt <- .normalise_placeholders(paste(lines, collapse = "\n"), placeholder_prefix)
 	blocks <- .pair_fences(txt, placeholder_prefix)$blocks
 	clear <- blocks[blocks$complete & !blocks$nested & blocks$end_id == blocks$id, , drop = FALSE]
 	if (!nrow(clear)) {

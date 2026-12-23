@@ -9,11 +9,12 @@ replace_placeholders(
   placeholder_prefix = "placeholder_",
   code_content = list(),
   draft_mode = TRUE,
+  fence_style = c("highlight", "bold", "italic", "none"),
   validation_path = NULL,
   log_file = "report.csv",
   html_file = "report.html",
-  output_file_ext = "md",
-  output_file = NULL
+  markdown_output_ext = "md",
+  markdown_output = NULL
 )
 }
 \arguments{
@@ -36,6 +37,17 @@ Either way, draft blocks left in the file by an earlier run are turned back into
 again. Running twice refreshes the content rather than putting one block inside another. A block whose
 placeholder isn't in \code{code_content} is left as a bare placeholder.}
 
+\item{fence_style}{How the draft fences are styled, so the writer can see where R output starts and ends. Word styles can't be
+made from Markdown, and neither can colour, so this is one of:
+\itemize{
+\item \code{"highlight"} (the default) highlights the fences in Word, and marks them in HTML.
+\item \code{"bold"} or \code{"italic"} sets them in bold or italic.
+\item \code{"none"} leaves them as plain text.
+}
+
+The styling is removed again by \code{\link[=clean_markdown]{clean_markdown()}} and when a draft block is cleared, so it never builds up.
+It does nothing when \code{draft_mode = FALSE}.}
+
 \item{validation_path}{Folder for a \code{\link[=validation_report]{validation_report()}} that compares the Markdown before and after filling. It lists which
 placeholders were filled, which have no content defined, which content has no placeholder, and whose code has
 changed since the last report. Defaults to \code{NULL}, which writes no report. \code{\link[=run_workflow]{run_workflow()}} makes a fuller
@@ -44,12 +56,12 @@ report in its round folder, covering every step from the writer's file to the re
 \item{log_file, html_file}{File names for the CSV and HTML versions of the report, written inside \code{validation_path}. Set either to \code{NULL}
 to skip it. Defaults to \code{"report.csv"} and \code{"report.html"}, the names \code{\link[=validation_report]{validation_report()}} uses.}
 
-\item{output_file_ext}{Extension for the output file when \code{output_file} isn't given. Defaults to \code{"md"}. Use \code{"qmd"} if Quarto
+\item{markdown_output_ext}{Extension for the output file when \code{markdown_output} isn't given. Defaults to \code{"md"}. Use \code{"qmd"} if Quarto
 complains about executable code in a \code{.md} file.}
 
-\item{output_file}{Where to write the result, leaving the input file unchanged. Defaults to \code{NULL}, which writes beside
-\code{markdown_file} with the same name and the extension \code{output_file_ext}. With the default \code{"md"}, that writes
-over \code{markdown_file}. If \code{output_file} already exists, it's written over with a warning. Use
+\item{markdown_output}{Where to write the result, leaving the input file unchanged. Defaults to \code{NULL}, which writes beside
+\code{markdown_file} with the same name and the extension \code{markdown_output_ext}. With the default \code{"md"}, that writes
+over \code{markdown_file}. If \code{markdown_output} already exists, it's written over with a warning. Use
 \code{\link[=timestamped_path]{timestamped_path()}} to keep earlier versions.}
 }
 \value{

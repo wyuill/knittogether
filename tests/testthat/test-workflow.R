@@ -62,14 +62,14 @@ test_that("run_workflow() passes each argument to every step that takes it, and 
 		pandoc_args = "--wrap=none",
 		heading_offset = TRUE,
 		placeholder_prefix = "knit_",
-		output_file = path("c.md"),
+		markdown_output = path("c.md"),
 		code_content = list(total = 1),
 		draft_mode = FALSE,
 		rounds_dir = NULL
 	)
 	shared <- list(
 		placeholder_prefix = "knit_",
-		output_file = path("c.md")
+		markdown_output = path("c.md")
 	)
 	expect_identical(
 		sorted(calls$convert),
@@ -89,15 +89,15 @@ test_that("run_workflow() passes each argument to every step that takes it, and 
 		sorted(c(list(markdown_file = path("c.md"), code_content = list(total = 1), draft_mode = FALSE), shared))
 	)
 
-	# output_file_ext isn't mistaken for output_file
+	# markdown_output_ext isn't mistaken for markdown_output
 	calls <- list()
 	run_workflow(
 		input_file = path("d.docx"),
 		markdown_file = path("w.md"),
-		output_file_ext = "qmd",
+		markdown_output_ext = "qmd",
 		rounds_dir = NULL
 	)
-	expect_identical(sorted(calls$replace), sorted(list(markdown_file = path("w.md"), output_file_ext = "qmd")))
+	expect_identical(sorted(calls$replace), sorted(list(markdown_file = path("w.md"), markdown_output_ext = "qmd")))
 })
 
 # Running the chain ----
@@ -149,7 +149,7 @@ test_that("run_workflow() base_name limits which folder file is used", {
 	expect_identical(normalizePath(seen), normalizePath(chosen))
 })
 
-test_that("run_workflow() fills the file clean_markdown wrote when output_file is set", {
+test_that("run_workflow() fills the file clean_markdown wrote when markdown_output is set", {
 	dir <- withr::local_tempdir()
 	mock_convert()
 	raw <- file.path(dir, "work.md")
@@ -158,7 +158,7 @@ test_that("run_workflow() fills the file clean_markdown wrote when output_file i
 	out <- suppressMessages(run_workflow(
 		input_file = file.path(dir, "draft.docx"),
 		markdown_file = raw,
-		output_file = cleaned,
+		markdown_output = cleaned,
 		code_content = list(total = "42"),
 		draft_mode = FALSE
 	))
@@ -169,7 +169,7 @@ test_that("run_workflow() fills the file clean_markdown wrote when output_file i
 	expect_identical(readLines(raw), "Total: [placeholder_total]{custom-style=\"PlaceholderMarker\"}")
 })
 
-test_that("run_workflow() overwrites the markdown in place when no output_file is given", {
+test_that("run_workflow() overwrites the markdown in place when no markdown_output is given", {
 	dir <- withr::local_tempdir()
 	mock_convert()
 	raw <- file.path(dir, "work.md")
@@ -209,7 +209,7 @@ test_that("run_workflow() clears the last round's draft blocks unless clear_draf
 	expect_identical(run(clear_draft = FALSE), "Total: 42")
 })
 
-test_that("run_workflow() rerun with an output_file doesn't warn about writing over it", {
+test_that("run_workflow() rerun with an markdown_output doesn't warn about writing over it", {
 	skip_if_no_pandoc()
 	tmp <- withr::local_tempdir()
 	withr::local_dir(tmp)
@@ -220,7 +220,7 @@ test_that("run_workflow() rerun with an output_file doesn't warn about writing o
 		suppressMessages(run_workflow(
 			input_file = "draft.docx",
 			markdown_file = "out.md",
-			output_file = "filled.md",
+			markdown_output = "filled.md",
 			code_content = map
 		))
 	}
@@ -295,11 +295,11 @@ test_that("run_workflow() keeps a copy of each stage in a round folder next to t
 	expect_identical(res$out, "Total: 42")
 })
 
-test_that("run_workflow(output_file_ext = \"qmd\") keeps the filled .qmd and reports on it", {
-	# output_file_ext alone once reached the code as output_file, through $ matching part of a name, so the filled file
+test_that("run_workflow(markdown_output_ext = \"qmd\") keeps the filled .qmd and reports on it", {
+	# markdown_output_ext alone once reached the code as markdown_output, through $ matching part of a name, so the filled file
 	# was looked for at "qmd" and never copied into the round
 	dir <- withr::local_tempdir()
-	res <- run_mocked(dir, output_file_ext = "qmd")
+	res <- run_mocked(dir, markdown_output_ext = "qmd")
 	expect_identical(readLines(file.path(dir, "work.qmd")), "Total: 42")
 	expect_identical(readLines(file.path(res$round, "04_filled.qmd")), "Total: 42")
 	# run_mocked() fills with no draft blocks, so the report found the filled file and says there's nothing in it to check.
@@ -528,4 +528,22 @@ test_that(".previous_round() skips folders holding the same returned file", {
 	writeLines("came back", file.path(dir, "work_20261217_110000", "01_returned.docx"))
 	writeLines("came back", file.path(dir, "work_20261217_120000", "01_returned.docx"))
 	expect_identical(basename(.previous_round(file.path(dir, "work_20261217_120000"))), "work_20261217_100000")
+})
+
+test_that("run_workflow() has every argument of the three steps, with the same defaults", {
+	steps <- list(convert_markdown, clean_markdown, replace_placeholders)
+	step_formals <- unlist(lapply(steps, formals), recursive = FALSE)
+	step_formals <- step_formals[!duplicated(names(step_formals))]
+	own <- formals(run_workflow)
+
+	missing <- setdiff(names(step_formals), names(own))
+	expect_identical(missing, character(), info = "Add these to run_workflow()'s signature and docs")
+
+	# Defaults are only shown, not used (an argument is passed on only when given), but they should be right. The
+	# exceptions are markdown_file, which only convert_markdown() defaults, and clear_draft, which run_workflow() turns on.
+	same <- setdiff(names(step_formals), c("markdown_file", "input_file", "code_content", "clear_draft"))
+	for (name in same) {
+		expect_identical(own[[name]], step_formals[[name]], info = paste("default of", name))
+	}
+	expect_true(isTRUE(own$clear_draft))
 })

@@ -128,10 +128,10 @@ check(
 )
 
 cleaned <- timestamped_path(file.path(work, "work.md"))
-clean_markdown(md, clear_placeholder_styling = TRUE, placeholder_prefix = prefix, output_file = cleaned)
+clean_markdown(md, placeholder_prefix = prefix, markdown_output = cleaned)
 cleaned_text <- readLines(cleaned, warn = FALSE)
-check("clean_markdown(output_file=) writes the cleaned file", file.exists(cleaned))
-check("clean_markdown(output_file=) leaves the input unchanged", identical(readLines(md, warn = FALSE), raw))
+check("clean_markdown(markdown_output=) writes the cleaned file", file.exists(cleaned))
+check("clean_markdown(markdown_output=) leaves the input unchanged", identical(readLines(md, warn = FALSE), raw))
 check(
 	"cleaned styled placeholders are bare tokens (styling and brackets removed)",
 	any(grepl(paste0("^- Bold: ", prefix, "bold$"), cleaned_text)) &&
@@ -147,10 +147,10 @@ replace_placeholders(
 	placeholder_prefix = prefix,
 	code_content = map,
 	draft_mode = TRUE,
-	output_file = filled
+	markdown_output = filled
 )
 filled_text <- readLines(filled, warn = FALSE)
-check("replace_placeholders(output_file=) writes the filled file", file.exists(filled))
+check("replace_placeholders(markdown_output=) writes the filled file", file.exists(filled))
 check(
 	"one draft block per placeholder",
 	nrow(.parse_stage(filled_text, prefix)) == n_placeholders && all(!is.na(.parse_stage(filled_text, prefix)$block))
@@ -179,7 +179,7 @@ check(
 	"the newest file (the writer's edit) is the one converted",
 	basename(latest_word_file(drafts, base_name = "report")) == "report_v3_edited.docx"
 )
-clean_markdown(reimport_md, clear_draft = TRUE, clear_placeholder_styling = TRUE, placeholder_prefix = prefix)
+clean_markdown(reimport_md, clear_draft = TRUE, placeholder_prefix = prefix)
 after_clear <- readLines(reimport_md, warn = FALSE)
 check("clear_draft removes the draft content", !any(grepl(paste0(prefix, "(start|end)_"), after_clear)))
 check(
@@ -222,7 +222,7 @@ replace_placeholders(
 	placeholder_prefix = prefix,
 	code_content = refresh_map,
 	draft_mode = FALSE,
-	output_file = final
+	markdown_output = final
 )
 final_text <- readLines(final, warn = FALSE)
 check("the final file has the refreshed value", any(grepl("refreshed value", final_text, fixed = TRUE)))

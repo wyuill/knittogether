@@ -14,7 +14,7 @@ test_that("draft content survives a Word round trip and is refreshed, not duplic
 	# 2. The coder converts it, cleans it and fills in R output (draft mode on, as the default)
 	md <- file.path(tmp, "work.md")
 	convert_markdown(draft_docx, markdown_file = md, media_base_dir = NULL)
-	clean_markdown(md, clear_placeholder_styling = TRUE)
+	clean_markdown(md)
 	replace_placeholders(md, code_content = list(total = "42"), draft_mode = TRUE)
 	filled <- paste(readLines(md, warn = FALSE), collapse = "\n")
 	start_fence <- "placeholder_start_total"
@@ -26,7 +26,7 @@ test_that("draft content survives a Word round trip and is refreshed, not duplic
 	md_to_office(md, edited_docx)
 	md2 <- file.path(tmp, "back.md")
 	convert_markdown(edited_docx, markdown_file = md2, media_base_dir = NULL)
-	clean_markdown(md2, clear_draft = TRUE, clear_placeholder_styling = TRUE)
+	clean_markdown(md2, clear_draft = TRUE)
 	cleared <- readLines(md2, warn = FALSE)
 	expect_false(any(grepl("placeholder_(start|end)_", cleared)))
 	expect_false(any(grepl("42", cleared, fixed = TRUE)))
@@ -82,6 +82,7 @@ run_round <- function(input, name, ...) {
 		markdown_file = "report.md",
 		media_base_dir = ".",
 		clear_draft = TRUE,
+		fence_style = "none",
 		code_content = report_content,
 		round_name = name,
 		...
@@ -262,7 +263,8 @@ test_that("three rounds with real R output, rendered by Quarto, are filled and c
 		suppressMessages(run_workflow(
 			input_file = input,
 			markdown_file = "report.md",
-			output_file_ext = "qmd",
+			markdown_output_ext = "qmd",
+			fence_style = "none",
 			code_content = content(digits),
 			round_name = name,
 			render = "doc.qmd"

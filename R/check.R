@@ -66,8 +66,11 @@ check_drafts <- function(
 	# Chunk placeholders that share their line with other text. Only checked when code_content says which placeholders
 	# are chunks: an inline placeholder in a sentence is fine.
 	chunk_ids <- names(Filter(function(s) inherits(s, "content_spec") && identical(s$output_mode, "chunk"), code_content))
+	# Styling such as **placeholder_plot** is removed before filling, so it doesn't stop a placeholder being alone on
+	# its line. Removing it keeps every line where it was, so the line numbers still match the file.
+	unstyled <- .strip_placeholder_styling(lines, placeholder_prefix)
 	for (id in chunk_ids) {
-		misplaced <- .chunk_placement_problems(lines, paste0(placeholder_prefix, id))
+		misplaced <- .chunk_placement_problems(unstyled, paste0(placeholder_prefix, id))
 		issues <- rbind(issues, data.frame(line = misplaced$line, issue = rep("chunk-not-alone", nrow(misplaced))))
 	}
 

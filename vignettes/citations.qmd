@@ -9,7 +9,7 @@ format: html
 
 Your colleagues may want to add citations in Word, and they'll want to see them in a normal style such as APA or Vancouver, not as Pandoc citation keys. This article shows how to bring Zotero citations from Word into Markdown, and how to send a document back to Word with the citations still live, so they can carry on editing them in Zotero.
 
-You need [Zotero](https://www.zotero.org/download/) and its [Better BibTeX](https://retorque.re/zotero-better-bibtex/installation/) add-on.
+You need [Zotero](https://www.zotero.org/download/) and its [Better BibTeX](https://retorque.re/zotero-better-bibtex/installation/) add-on. You will also need the Better BibTeX [Citation Style Language (CSL)](https://retorque.re/zotero-better-bibtex/citing/migrating/index.html) enabled in Zotero.
 
 ## From Word to Markdown
 
@@ -18,7 +18,7 @@ Before converting the document, swap its citations for citation keys and export 
 1. Open the document in Word. Save a copy first if you want to keep the linked citations; although knittogether can give you working citations back later (see below), having a backup prevents painful relinking of citations if something goes wrong.
 2. On the Zotero tab, click Document Preferences, choose the citation style "Better BibTeX Citekeys" and click OK.
 3. Still on the Zotero tab, click Unlink Citations and accept the warning. Each citation is now plain text such as `[@roseRosesStrategyPreventive2008]`, which Pandoc understands.
-4. In Zotero, right-click the collection that holds the references, choose Export Collection, pick Better BibTeX as the format and save the `.bib` file in your project.
+4. In Zotero, right-click the collection that holds the references, choose Export, pick Better BibTeX as the format and save the `.bib` file in the same folder as the quarto document.
 
 It's easiest if each project has its own Zotero collection, so the bibliography holds only the references you use.
 

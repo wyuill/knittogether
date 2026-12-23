@@ -184,11 +184,11 @@ test_that("a copied block is reported as an extra copy", {
 	expect_match(report$notes[2], "an extra copy of this placeholder", fixed = TRUE)
 })
 
-test_that("a new placeholder typed by the writer is noted", {
+test_that("a new placeholder typed by the writer is noted, not flagged", {
 	code2 <- .code_table(placeholder_map(scalars = list(total = 42, extra = 1)))
 	report <- build(returned = stage(c(doc(block("total", "42")), "", "New placeholder_extra here.")), code_table = code2)
 	extra <- report[report$id == "extra", ]
-	expect_identical(extra$returned_status, "warn")
+	expect_identical(extra$returned_status, "ok")
 	expect_match(extra$notes, "new placeholder", fixed = TRUE)
 })
 

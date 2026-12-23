@@ -7,7 +7,7 @@
 #'
 #' @param placeholder_id
 #'    The part of the placeholder after the prefix. With the default prefix `"placeholder_"`, the ID `"plot"` fills
-#'    `placeholder_plot`. Letters, numbers and underscores only, and not starting with `start_` or `end_`, which
+#'    `placeholder_plot`. Letters, numbers and underscores only, and not `start`, `end`, or starting with `start_` or `end_`, which
 #'    are kept for draft fences such as `placeholder_start_plot`.
 #' @param output_mode
 #'    How the content goes in:
@@ -193,7 +193,8 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' Stop if an ID is kept for draft fences (internal)
 #'
 #' A draft block's fences are the prefix, `start_` or `end_`, and the ID, as in `placeholder_start_plot`. An ID
-#' starting `start_` or `end_` would make its placeholder look like a fence for another one.
+#' starting `start_` or `end_` would make its placeholder look like a fence for another one. `start` and `end` on their
+#' own are refused too, as `placeholder_start` reads like a fence with its ID missing.
 #' @keywords internal
 #' @noRd
 .check_not_reserved <- function(ids, call = rlang::caller_env()) {
@@ -202,7 +203,7 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 		cli::cli_abort(
 			c(
 				"Placeholder ID{?s} {.val {reserved}} can't be used.",
-				"i" = "IDs starting {.code start_} or {.code end_} are kept for draft fences, such as {.code placeholder_start_plot}."
+				"i" = "The IDs {.code start} and {.code end}, and IDs starting {.code start_} or {.code end_}, are kept for draft fences, such as {.code placeholder_start_plot}."
 			),
 			class = "knittogether_error",
 			call = call
@@ -323,12 +324,29 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @param output_mode `"inline"`, `"chunk"` or `"asis"`.
 #' @param fences `c(start, end)`, such as `c("placeholder_start_plot", "placeholder_end_plot")`, or `NULL` for none.
 #' @param alone Whether the placeholder was alone on its line. Decides how an asis draft block is laid out.
+#' @param fence_style How the fences are styled, as in [replace_placeholders()].
 #' @keywords internal
 #' @noRd
-.wrap_replacement <- function(body, output_mode, fences = NULL, alone = TRUE) {
+.wrap_replacement <- function(
+	body,
+	output_mode,
+	fences = NULL,
+	alone = TRUE,
+	fence_style = c("highlight", "bold", "italic", "none")
+) {
 	if (is.null(fences)) {
 		return(body)
 	}
+	fence_style <- match.arg(fence_style)
+	# Pandoc turns a span with the class mark into Word highlighting. Bold and italic are plain Markdown. Styling is
+	# removed again by clean_markdown() and when a draft block is cleared, so it never reaches the placeholder.
+	fences <- switch(
+		fence_style,
+		highlight = paste0("[", fences, "]{.mark}"),
+		bold = paste0("**", fences, "**"),
+		italic = paste0("*", fences, "*"),
+		none = fences
+	)
 	# Inline values go on one line, so a placeholder in a heading or table cell doesn't break it. So does asis text whose
 	# placeholder shares its line with other text. A chunk needs its fences on lines of their own, and so does asis text
 	# whose placeholder is alone on its line, such as an include shortcode. Markdown treats a line break in a paragraph
@@ -462,6 +480,15 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #'    Either way, draft blocks left in the file by an earlier run are turned back into their placeholders and filled
 #'    again. Running twice refreshes the content rather than putting one block inside another. A block whose
 #'    placeholder isn't in `code_content` is left as a bare placeholder.
+#' @param fence_style
+#'    How the draft fences are styled, so the writer can see where R output starts and ends. Word styles can't be
+#'    made from Markdown, and neither can colour, so this is one of:
+#'    * `"highlight"` (the default) highlights the fences in Word, and marks them in HTML.
+#'    * `"bold"` or `"italic"` sets them in bold or italic.
+#'    * `"none"` leaves them as plain text.
+#'
+#'    The styling is removed again by [clean_markdown()] and when a draft block is cleared, so it never builds up.
+#'    It does nothing when `draft_mode = FALSE`.
 #' @param validation_path
 #'    Folder for a [validation_report()] that compares the Markdown before and after filling. It lists which
 #'    placeholders were filled, which have no content defined, which content has no placeholder, and whose code has
@@ -470,13 +497,13 @@ placeholder_map <- function(specs = list(), scalars = list()) {
 #' @param log_file,html_file
 #'    File names for the CSV and HTML versions of the report, written inside `validation_path`. Set either to `NULL`
 #'    to skip it. Defaults to `"report.csv"` and `"report.html"`, the names [validation_report()] uses.
-#' @param output_file_ext
-#'    Extension for the output file when `output_file` isn't given. Defaults to `"md"`. Use `"qmd"` if Quarto
+#' @param markdown_output_ext
+#'    Extension for the output file when `markdown_output` isn't given. Defaults to `"md"`. Use `"qmd"` if Quarto
 #'    complains about executable code in a `.md` file.
-#' @param output_file
+#' @param markdown_output
 #'    Where to write the result, leaving the input file unchanged. Defaults to `NULL`, which writes beside
-#'    `markdown_file` with the same name and the extension `output_file_ext`. With the default `"md"`, that writes
-#'    over `markdown_file`. If `output_file` already exists, it's written over with a warning. Use
+#'    `markdown_file` with the same name and the extension `markdown_output_ext`. With the default `"md"`, that writes
+#'    over `markdown_file`. If `markdown_output` already exists, it's written over with a warning. Use
 #'    [timestamped_path()] to keep earlier versions.
 #'
 #' @examples
@@ -515,12 +542,14 @@ replace_placeholders <- function(
 	placeholder_prefix = "placeholder_",
 	code_content = list(),
 	draft_mode = TRUE,
+	fence_style = c("highlight", "bold", "italic", "none"),
 	validation_path = NULL,
 	log_file = "report.csv",
 	html_file = "report.html",
-	output_file_ext = "md",
-	output_file = NULL
+	markdown_output_ext = "md",
+	markdown_output = NULL
 ) {
+	fence_style <- match.arg(fence_style)
 	.check_file(markdown_file)
 	.check_code_content(code_content)
 
@@ -543,8 +572,8 @@ replace_placeholders <- function(
 	lines <- .clear_draft_stream(lines, placeholder_prefix)
 	text <- paste(lines, collapse = "\n")
 
-	output_path <- .filled_path(markdown_file, output_file, output_file_ext)
-	.warn_overwrite(output_file, markdown_file)
+	output_path <- .filled_path(markdown_file, markdown_output, markdown_output_ext)
+	.warn_overwrite(markdown_output, markdown_file)
 
 	# The text before filling, for the validation report
 	unfilled <- text
@@ -585,7 +614,7 @@ replace_placeholders <- function(
 			.wrap_replacement,
 			filled$bodies,
 			alone = .alone_on_line(text, matches[[1]]),
-			MoreArgs = list(output_mode = filled$mode, fences = fences),
+			MoreArgs = list(output_mode = filled$mode, fences = fences, fence_style = fence_style),
 			USE.NAMES = FALSE
 		)
 

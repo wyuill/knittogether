@@ -33,6 +33,7 @@ Imports:
     utils
 Suggests:
     diffobj,
+    htmltools,
     htmlwidgets,
     knitr,
     quarto,

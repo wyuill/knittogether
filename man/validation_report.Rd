@@ -114,7 +114,7 @@ is still right, but the row may point at the wrong use.
 \item \code{context_before} and \code{context_after}: the text either side of it in the previous round, or in the earliest
 stage there is.
 \item \code{context_now}: the text around it in the writer's file. Only filled in when it's different.
-\item \code{notes}: why a stage isn't \code{ok}.
+\item \code{notes}: why a stage isn't \code{ok}, or anything else worth knowing, such as that the writer added the placeholder.
 }
 }
 

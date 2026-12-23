@@ -103,3 +103,13 @@ test_that("check_drafts(code_content =) reports chunk placeholders that share a 
 	expect_equal(out$issue, "chunk-not-alone")
 	expect_equal(nrow(suppressMessages(check_drafts(md))), 0)
 })
+
+test_that("check_drafts(code_content =) ignores Word styling on a chunk placeholder", {
+	md <- write_md(c("**placeholder_plot**", "", "[placeholder_plot]{.mark}", "", "See *placeholder_plot* here."))
+	spec <- define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(1))
+
+	out <- suppressMessages(check_drafts(md, code_content = placeholder_map(specs = list(spec))))
+	expect_equal(out$line, 5)
+	# The snippet is the line as it is in the file
+	expect_equal(out$snippet, "See *placeholder_plot* here.")
+})
