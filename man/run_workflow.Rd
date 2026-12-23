@@ -41,7 +41,7 @@ The filled Markdown, invisibly, as a character vector with one element per line.
 }
 \description{
 Runs \code{\link[=convert_markdown]{convert_markdown()}}, \code{\link[=clean_markdown]{clean_markdown()}} and \code{\link[=replace_placeholders]{replace_placeholders()}} in turn. Each step reads the file the
-step before it wrote, so if you give \code{clean_markdown()} an \code{output_file}, that's the file that gets filled.
+step before it wrote, so if you give \code{clean_markdown()} a \code{markdown_output}, that's the file that gets filled.
 
 Pass any argument the three functions take, by name, and it goes to whichever function has it (an argument such
 as \code{placeholder_prefix} goes to both functions that use it). Anything you leave out uses that function's

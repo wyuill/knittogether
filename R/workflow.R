@@ -2,7 +2,7 @@
 #'
 #' @description
 #' Runs [convert_markdown()], [clean_markdown()] and [replace_placeholders()] in turn. Each step reads the file the
-#' step before it wrote, so if you give `clean_markdown()` an `output_file`, that's the file that gets filled.
+#' step before it wrote, so if you give `clean_markdown()` a `markdown_output`, that's the file that gets filled.
 #'
 #' Pass any argument the three functions take, by name, and it goes to whichever function has it (an argument such
 #' as `placeholder_prefix` goes to both functions that use it). Anything you leave out uses that function's
@@ -106,8 +106,8 @@ run_workflow <- function(
 		)
 	}
 
-	# These lists are read with [[ ]], never $: $ matches a partial name, so replace_args$output_file would return
-	# output_file_ext when only that was given
+	# These lists are read with [[ ]], never $: $ matches a partial name, so replace_args$markdown_output would return
+	# markdown_output_ext when only that was given
 	convert_args <- .args_for(convert_markdown, dots)
 	clean_args <- .args_for(clean_markdown, dots)
 	replace_args <- .args_for(replace_placeholders, dots)
@@ -127,8 +127,8 @@ run_workflow <- function(
 
 	# The file each step writes, which is the file the next step reads
 	markdown <- .arg_or_default(convert_args, "markdown_file", convert_markdown)
-	cleaned <- clean_args[["output_file"]] %||% markdown
-	filled <- .filled_path(cleaned, replace_args[["output_file"]], replace_args[["output_file_ext"]] %||% "md")
+	cleaned <- clean_args[["markdown_output"]] %||% markdown
+	filled <- .filled_path(cleaned, replace_args[["markdown_output"]], replace_args[["markdown_output_ext"]] %||% "md")
 
 	# A copy of each stage goes into a folder for this round, so the stages can be compared later. With
 	# rounds_dir = NULL, round is NULL and the .save_*() calls below do nothing.
@@ -147,7 +147,7 @@ run_workflow <- function(
 	.save_stage(markdown, round, "converted")
 	.save_media(.arg_or_default(convert_args, "media_base_dir", convert_markdown), round)
 
-	# Step 2: clean reads that markdown; its output (if output_file is set) becomes the input to step 3
+	# Step 2: clean reads that markdown; its output (if markdown_output is set) becomes the input to step 3
 	clean_args$markdown_file <- markdown
 	.quiet_overwrite(do.call(clean_markdown, clean_args))
 	.save_stage(cleaned, round, "cleaned")
@@ -179,7 +179,7 @@ run_workflow <- function(
 	invisible(output)
 }
 
-#' Run a step without its warning about writing over `output_file` (internal)
+#' Run a step without its warning about writing over `markdown_output` (internal)
 #'
 #' Each round writes the same files again, so the warning would come every time `run_workflow()` is rerun.
 #' @keywords internal

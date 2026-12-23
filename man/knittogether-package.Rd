@@ -6,7 +6,7 @@
 \alias{knittogether-package}
 \title{knittogether: Reproducible Collaboration Between Quarto and Office}
 \description{
-\if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
+\if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
 
 Lets people who write in Microsoft Word or PowerPoint and people who analyse data in R work on the same report without copying and pasting. Writers type placeholders where R output should go. Word and PowerPoint files are converted to Markdown with Pandoc, each placeholder is filled with inline R code or a code chunk, and the result is rendered with Quarto to Word, PowerPoint, HTML or PDF. Filled drafts can go back to the writer and be brought in again as often as needed: the R output is turned back into its placeholders and refreshed, while the writer's text, citations, footnotes, tracked changes and slide breaks are kept.
 }

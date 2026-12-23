@@ -6,7 +6,7 @@
 \usage{
 clean_markdown(
   markdown_file,
-  clean_citations = FALSE,
+  clean_citations = TRUE,
   criticmarkup = c("keep", "accept", "reject"),
   pptx_section_offset = FALSE,
   heading_offset = FALSE,
@@ -14,14 +14,15 @@ clean_markdown(
   on_problem = c("error", "warn"),
   clear_placeholder_styling = TRUE,
   placeholder_prefix = "placeholder_",
-  output_file = NULL
+  markdown_output = NULL
 )
 }
 \arguments{
 \item{markdown_file}{Path to the Markdown file to clean.}
 
 \item{clean_citations}{Logical. If \code{TRUE}, remove the backslashes Pandoc adds to citations, so \verb{\[@key\]} becomes \verb{[@key]} and
-\verb{\\@key} becomes \verb{@key}. Escaped brackets that don't contain a citation are left alone. Defaults to \code{FALSE}.}
+\verb{\\@key} becomes \verb{@key}. Escaped brackets that don't contain a citation are left alone. Defaults to \code{TRUE}. Left escaped,
+a citation is read as plain text inside brackets, so a numbered style renders it as \verb{[[1]]}.}
 
 \item{criticmarkup}{What to do with \href{https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html}{CriticMarkup}, the tracked
 changes and comments written by \code{convert_markdown(track_changes = "all")}:
@@ -66,7 +67,7 @@ the default \code{"placeholder_"} and the ID \code{plot} give \code{placeholder_
 writing, such as \code{"knit_"} or \code{"xyz_"}, and use the same one in every function that asks for it. Defaults to
 \code{"placeholder_"}.}
 
-\item{output_file}{Where to write the result, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which writes over
+\item{markdown_output}{Where to write the result, leaving \code{markdown_file} unchanged. Defaults to \code{NULL}, which writes over
 \code{markdown_file}.}
 }
 \value{

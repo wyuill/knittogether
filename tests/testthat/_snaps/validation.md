@@ -5,7 +5,7 @@
     Output
         placeholder code_status returned_status cleaned_status filled_status
       1 total       ok          ok              ok             ok           
-      2 mystery     problem     warn            problem        not_run      
+      2 mystery     problem     ok              problem        not_run      
       3 unused      ok          problem         not_run        not_run      
         rendered_status value location
       1 warn            43    Results 

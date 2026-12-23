@@ -5,13 +5,13 @@ test_that(".wrap_replacement() puts fences around content, or leaves it bare", {
 	fences <- c("placeholder_start_x", "placeholder_end_x")
 	expect_identical(.wrap_replacement("value", "inline"), "value")
 	expect_identical(.wrap_replacement("value", "chunk"), "value")
-	expect_identical(.wrap_replacement("value", "inline", fences), "placeholder_start_x value placeholder_end_x")
-	expect_identical(.wrap_replacement("value", "chunk", fences), "placeholder_start_x\nvalue\nplaceholder_end_x")
+	expect_identical(.wrap_replacement("value", "inline", fences, fence_style = "none"), "placeholder_start_x value placeholder_end_x")
+	expect_identical(.wrap_replacement("value", "chunk", fences, fence_style = "none"), "placeholder_start_x\nvalue\nplaceholder_end_x")
 	# Asis text gets lines of its own when its placeholder was alone on its line, and stays on one line when it shares
 	# the line with other text, as in a heading or table cell
-	expect_identical(.wrap_replacement("value", "asis", fences), "placeholder_start_x\nvalue\nplaceholder_end_x")
+	expect_identical(.wrap_replacement("value", "asis", fences, fence_style = "none"), "placeholder_start_x\nvalue\nplaceholder_end_x")
 	expect_identical(
-		.wrap_replacement("value", "asis", fences, alone = FALSE),
+		.wrap_replacement("value", "asis", fences, alone = FALSE, fence_style = "none"),
 		"placeholder_start_x value placeholder_end_x"
 	)
 })
@@ -27,7 +27,7 @@ test_that("a placeholder typed as an empty pair of fences is filled like a bare 
 	writeLines(c("Total: placeholder_start_x placeholder_end_x.", "", "placeholder_start_plot", "placeholder_end_plot"), tmp)
 	map <- placeholder_map(specs = list(define_content("plot", "chunk", plot(1))), scalars = list(x = 1))
 	expect_identical(
-		replace_placeholders(tmp, code_content = map),
+		replace_placeholders(tmp, code_content = map, fence_style = "none"),
 		c("Total: placeholder_start_x 1 placeholder_end_x.", "", "placeholder_start_plot", "```{r plot}", "plot(1)", "```", "placeholder_end_plot")
 	)
 	writeLines("Total: placeholder_start_x placeholder_end_x.", tmp)
@@ -121,7 +121,7 @@ test_that("in draft mode, each kind of content is laid out so the line it sits o
 		),
 		scalars = list(total = 42)
 	)
-	out <- replace_placeholders(tmp, code_content = map)
+	out <- replace_placeholders(tmp, code_content = map, fence_style = "none")
 	expect_identical(
 		out,
 		c(
@@ -153,7 +153,7 @@ test_that("a placeholder only matches as a whole word, whatever the order of cod
 	input <- c("placeholder_a placeholder_a_b placeholder_a_b_c", "my_placeholder_a and placeholder_a.")
 	fill <- function(content, draft = FALSE) {
 		writeLines(input, tmp)
-		replace_placeholders(tmp, code_content = content, draft_mode = draft)
+		replace_placeholders(tmp, code_content = content, draft_mode = draft, fence_style = "none")
 	}
 
 	expected <- c("1 2 3", "my_placeholder_a and 1.")
@@ -208,7 +208,7 @@ test_that("as_child writes the chunk to a child file and includes it", {
 		replace_placeholders(
 			md,
 			code_content = placeholder_map(specs = list(spec)),
-			output_file = out,
+			markdown_output = out,
 			draft_mode = FALSE
 		)
 	}
@@ -404,7 +404,7 @@ test_that("a chunk placeholder that shares its line warns, naming the line and w
 		replace_placeholders(
 			tmp,
 			code_content = placeholder_map(specs = list(spec)),
-			output_file = tempfile(fileext = ".md")
+			markdown_output = tempfile(fileext = ".md")
 		),
 		knittogether_chunk_placement = function(w) w
 	)
@@ -430,8 +430,8 @@ test_that("running replace_placeholders() twice in draft mode refreshes the cont
 	writeLines(c("Total placeholder_total here.", "", "placeholder_plot", "", "End"), tmp)
 	spec <- function(n) define_content(placeholder_id = "plot", output_mode = "chunk", content = plot(!!n))
 
-	first <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(1)), scalars = list(total = 5)))
-	second <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(2)), scalars = list(total = 6)))
+	first <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(1)), scalars = list(total = 5)), fence_style = "none")
+	second <- replace_placeholders(tmp, code_content = placeholder_map(specs = list(spec(2)), scalars = list(total = 6)), fence_style = "none")
 
 	expect_identical(
 		second,
@@ -470,7 +470,7 @@ test_that("a broken draft block warns, naming its line, and is left alone while 
 	broken <- c("placeholder_start_x", "old")
 	writeLines(c("Total: placeholder_x", "", broken), md)
 	expect_warning(
-		out <- replace_placeholders(md, code_content = list(x = 1)),
+		out <- replace_placeholders(md, code_content = list(x = 1), fence_style = "none"),
 		"line 3.*has no placeholder_end_x",
 		class = "knittogether_broken_block"
 	)
@@ -479,4 +479,34 @@ test_that("a broken draft block warns, naming its line, and is left alone while 
 	# An intact file gives no warning
 	writeLines("Total: placeholder_x", md)
 	expect_no_warning(replace_placeholders(md, code_content = list(x = 1)))
+})
+
+test_that("fence_style styles the fences, and clean_markdown() removes the styling again", {
+	fences <- c("placeholder_start_x", "placeholder_end_x")
+	expect_identical(
+		.wrap_replacement("v", "inline", fences),
+		"[placeholder_start_x]{.mark} v [placeholder_end_x]{.mark}"
+	)
+	expect_identical(
+		.wrap_replacement("v", "inline", fences, fence_style = "bold"),
+		"**placeholder_start_x** v **placeholder_end_x**"
+	)
+	expect_identical(
+		.wrap_replacement("v", "chunk", fences, fence_style = "italic"),
+		"*placeholder_start_x*\nv\n*placeholder_end_x*"
+	)
+
+	for (style in c("highlight", "bold", "italic", "none")) {
+		tmp <- withr::local_tempfile(fileext = ".md")
+		writeLines(c("Total: placeholder_x.", "", "placeholder_plot"), tmp)
+		map <- placeholder_map(specs = list(define_content("plot", "chunk", plot(1))), scalars = list(x = 1))
+		replace_placeholders(tmp, code_content = map, fence_style = style)
+		# A second fill refreshes the block rather than nesting it, and cleaning gets the placeholders back
+		replace_placeholders(tmp, code_content = map, fence_style = style)
+		expect_identical(
+			clean_markdown(tmp, clear_draft = TRUE),
+			c("Total: placeholder_x.", "", "placeholder_plot"),
+			label = style
+		)
+	}
 })

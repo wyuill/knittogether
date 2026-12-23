@@ -19,7 +19,8 @@
 #'    Path to the Markdown file to clean.
 #' @param clean_citations
 #'    Logical. If `TRUE`, remove the backslashes Pandoc adds to citations, so `\[@key\]` becomes `[@key]` and
-#'    `\@key` becomes `@key`. Escaped brackets that don't contain a citation are left alone. Defaults to `FALSE`.
+#'    `\@key` becomes `@key`. Escaped brackets that don't contain a citation are left alone. Defaults to `TRUE`. Left escaped,
+#'    a citation is read as plain text inside brackets, so a numbered style renders it as `[[1]]`.
 #' @param criticmarkup
 #'    What to do with [CriticMarkup](https://fletcher.github.io/MultiMarkdown-6/syntax/critic.html), the tracked
 #'    changes and comments written by `convert_markdown(track_changes = "all")`:
@@ -54,7 +55,7 @@
 #'    placeholders and draft fences, so `[placeholder_total]{custom-style="MyStyle"}` or highlighted
 #'    `[placeholder_total]{.mark}` becomes `placeholder_total`. Only placeholders and fences are changed. With `FALSE`, a styled draft block is cleared to
 #'    its placeholder in the same style.
-#' @param output_file
+#' @param markdown_output
 #'    Where to write the result, leaving `markdown_file` unchanged. Defaults to `NULL`, which writes over
 #'    `markdown_file`.
 #'
@@ -84,7 +85,7 @@
 #' @export
 clean_markdown <- function(
 	markdown_file,
-	clean_citations = FALSE,
+	clean_citations = TRUE,
 	criticmarkup = c("keep", "accept", "reject"),
 	pptx_section_offset = FALSE,
 	heading_offset = FALSE,
@@ -92,7 +93,7 @@ clean_markdown <- function(
 	on_problem = c("error", "warn"),
 	clear_placeholder_styling = TRUE,
 	placeholder_prefix = "placeholder_",
-	output_file = NULL
+	markdown_output = NULL
 ) {
 	criticmarkup <- match.arg(criticmarkup)
 	on_problem <- match.arg(on_problem)
@@ -167,8 +168,8 @@ clean_markdown <- function(
 		text <- .deepen_headings(text, which(.is_heading_line(text)))
 	}
 
-	destination <- output_file %||% markdown_file
-	.warn_overwrite(output_file, markdown_file)
+	destination <- markdown_output %||% markdown_file
+	.warn_overwrite(markdown_output, markdown_file)
 	writeLines(text, destination)
 	invisible(text)
 }

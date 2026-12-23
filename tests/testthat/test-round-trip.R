@@ -82,6 +82,7 @@ run_round <- function(input, name, ...) {
 		markdown_file = "report.md",
 		media_base_dir = ".",
 		clear_draft = TRUE,
+		fence_style = "none",
 		code_content = report_content,
 		round_name = name,
 		...
@@ -262,7 +263,8 @@ test_that("three rounds with real R output, rendered by Quarto, are filled and c
 		suppressMessages(run_workflow(
 			input_file = input,
 			markdown_file = "report.md",
-			output_file_ext = "qmd",
+			markdown_output_ext = "qmd",
+			fence_style = "none",
 			code_content = content(digits),
 			round_name = name,
 			render = "doc.qmd"

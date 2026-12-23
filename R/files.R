@@ -77,12 +77,12 @@ timestamped_path <- function(path, time = Sys.time(), format = "%Y%m%d_%H%M%S") 
 	candidate
 }
 
-#' Warn before writing over an existing file the user named as `output_file` (internal)
+#' Warn before writing over an existing file the user named as `markdown_output` (internal)
 #'
-#' Writing in place, the default, is expected every round and isn't warned about. An `output_file` that already
+#' Writing in place, the default, is expected every round and isn't warned about. An `markdown_output` that already
 #' exists is more likely a name reused by mistake, so it's written over with a warning rather than stopping.
 #'
-#' @param path The `output_file` given, or `NULL`.
+#' @param path The `markdown_output` given, or `NULL`.
 #' @param input The file being read, which may be written over in place without a warning.
 #' @keywords internal
 #' @noRd
@@ -91,7 +91,7 @@ timestamped_path <- function(path, time = Sys.time(), format = "%Y%m%d_%H%M%S") 
 		cli::cli_warn(
 			c(
 				"!" = "{.file {path}} already exists, so it was written over.",
-				"i" = "Use {.fn timestamped_path} for {.arg output_file} to keep earlier versions."
+				"i" = "Use {.fn timestamped_path} for {.arg markdown_output} to keep earlier versions."
 			),
 			class = "knittogether_overwrite",
 			call = rlang::caller_env()
@@ -138,10 +138,10 @@ timestamped_path <- function(path, time = Sys.time(), format = "%Y%m%d_%H%M%S") 
 #' round folder.
 #'
 #' @param markdown_file The file being filled.
-#' @param output_file The `output_file` argument, or `NULL`.
-#' @param output_file_ext The extension to use when `output_file` is `NULL`, with or without its dot.
+#' @param markdown_output The `markdown_output` argument, or `NULL`.
+#' @param markdown_output_ext The extension to use when `markdown_output` is `NULL`, with or without its dot.
 #' @keywords internal
 #' @noRd
-.filled_path <- function(markdown_file, output_file, output_file_ext) {
-	output_file %||% paste0(sub("\\.[^.]+$", "", markdown_file), ".", tolower(sub("^\\.", "", output_file_ext)))
+.filled_path <- function(markdown_file, markdown_output, markdown_output_ext) {
+	markdown_output %||% paste0(sub("\\.[^.]+$", "", markdown_file), ".", tolower(sub("^\\.", "", markdown_output_ext)))
 }

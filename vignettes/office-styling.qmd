@@ -73,7 +73,7 @@ It isn't pretty to read in Word, so use it sparingly, and make callouts from R w
 
 ## Styling placeholders and fences
 
-knittogether writes placeholders and draft fences as plain text, so they show in Word like any other words. Writers can style them however they like to make them easier to spot, for example in bold, highlighted, in a character style of their own, or between ⟦ ⟧ brackets. `clean_markdown()` removes the style, formatting and brackets from placeholders and fences when the document comes back, so none of it ends up around your R output.
+knittogether highlights the draft fences it writes, so they stand out in Word. Use `fence_style` in `replace_placeholders()` to change this to `"bold"` or `"italic"`, or `"none"` for plain text. Placeholders themselves are plain text, so they show like any other words. Writers can style placeholders and fences however they like to make them easier to spot, for example in bold, highlighted, in a character style of their own, or between ⟦ ⟧ brackets. `clean_markdown()` removes the style, formatting and brackets from placeholders and fences when the document comes back, so none of it ends up around your R output.
 
 The package includes a Word document whose placeholders are styled this way:
 

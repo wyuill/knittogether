@@ -60,7 +60,7 @@
 #' * `context_before` and `context_after`: the text either side of it in the previous round, or in the earliest
 #'   stage there is.
 #' * `context_now`: the text around it in the writer's file. Only filled in when it's different.
-#' * `notes`: why a stage isn't `ok`.
+#' * `notes`: why a stage isn't `ok`, or anything else worth knowing, such as that the writer added the placeholder.
 #'
 #' @inheritParams replace_placeholders
 #' @param code_content
@@ -192,7 +192,7 @@ validation_report <- function(
 
 #' A stage's file in a round folder, or `NULL` (internal)
 #'
-#' Names in `.round_files` without an extension may be .md or .qmd, depending on `output_file_ext`. The
+#' Names in `.round_files` without an extension may be .md or .qmd, depending on `markdown_output_ext`. The
 #' rendered document is kept as Word or PowerPoint, so it's converted to `05_rendered.md`, with its images in
 #' `05_rendered_media/`, the first time it's checked and again whenever it's newer than that Markdown (a round
 #' folder reused with `round_name` and rendered again). A conversion that fails is a warning, and the stage is left
@@ -619,11 +619,8 @@ validation_report <- function(
 	}
 	if (occ$has("previous")) {
 		warns <- c(warns, .changes_since_previous(occ, context$previous_kind))
-	} else if (context$stage_run("previous")) {
-		warns <- c(
-			warns,
-			if (occ$id %in% context$ids_in_previous) "an extra copy of this placeholder" else "new placeholder"
-		)
+	} else if (context$stage_run("previous") && occ$id %in% context$ids_in_previous) {
+		warns <- c(warns, "an extra copy of this placeholder")
 	}
 
 	if (nzchar(block_problem)) {
@@ -631,6 +628,10 @@ validation_report <- function(
 	}
 	if (length(warns)) {
 		return(.status("warn", paste(warns, collapse = "; ")))
+	}
+	# A placeholder the writer has just typed is what the workflow expects, so it's noted rather than flagged
+	if (!occ$has("previous") && context$stage_run("previous")) {
+		return(.status("ok", "new placeholder"))
 	}
 	.status("ok")
 }
@@ -811,6 +812,86 @@ validation_report <- function(
 	invisible(path)
 }
 
+#' The explanation above the HTML report: a summary, what the colours mean, and what each column is (internal)
+#'
+#' @param report The report data frame.
+#' @param symbol,colour Named by status, as used for the table cells, so the key matches the table.
+#' @return An htmltools tag list.
+#' @noRd
+.report_header <- function(report, symbol, colour) {
+	tags <- htmltools::tags
+	count <- function(status) sum(report$overall == status)
+	summary_text <- sprintf(
+		"%d placeholder use%s checked: %d need fixing, %d to look at, %d fine.",
+		nrow(report),
+		if (nrow(report) == 1L) "" else "s",
+		count("problem"),
+		count("warn"),
+		count("ok")
+	)
+	key <- function(status, meaning) {
+		tags$li(
+			tags$span(
+				style = paste0("display:inline-block;width:2em;text-align:center;background:", colour[[status]]),
+				symbol[[status]]
+			),
+			" ",
+			tags$b(status),
+			": ",
+			meaning
+		)
+	}
+	term <- function(name, meaning) tags$li(tags$b(name), ": ", meaning)
+
+	htmltools::tagList(
+		tags$style("body { font-family: sans-serif; } .kt-report { max-width: 70em; margin: 1em 0; } .kt-report li { margin: .2em 0; }"),
+		tags$div(
+			class = "kt-report",
+			tags$h2("Placeholder report"),
+			tags$p(
+				"Each row is one placeholder in the document. The coloured columns show whether it came through each ",
+				"stage of the round, from the code that fills it to the rendered document."
+			),
+			tags$p(tags$b(summary_text)),
+			tags$details(
+				open = NA,
+				tags$summary(tags$b("What the colours mean")),
+				tags$ul(
+					key("ok", "nothing to do. A note may still say something, such as that the writer added this placeholder."),
+					key("warn", "worth a look, for example it moved, was copied, or its output changed in Word. The Notes column says why."),
+					key("problem", "needs fixing, for example it's missing, its draft block is broken, or it has no content defined."),
+					key("not_run", "that stage wasn't run, so there was nothing to check. The rendered stage is only checked if you gave render to run_workflow() and the output is Word or PowerPoint.")
+				)
+			),
+			tags$details(
+				open = NA,
+				tags$summary(tags$b("The stages, left to right")),
+				tags$ul(
+					term("Code", "the placeholder has content defined in your R code. Flagged if that code changed since the last report."),
+					term("Returned", "the writer's file still has the placeholder in an intact draft block, where it was last round."),
+					term("Cleaned", "the draft block was turned back into a bare placeholder, ready to fill."),
+					term("Filled", "the placeholder was replaced with its R content."),
+					term("Rendered", "the rendered document has output for it, with no R error.")
+				)
+			),
+			tags$details(
+				open = NA,
+				tags$summary(tags$b("The other columns")),
+				tags$ul(
+					term("Placeholder", "the placeholder as the writer typed it. A number after it, such as #2, is the second use of the same placeholder."),
+					term("Description", "what you said the content is, in define_content()."),
+					term("Rendered (value)", "the output in the rendered document, if there is one."),
+					term("Location", "the heading the placeholder sits under."),
+					term("Context", "the text either side of it last round. The black box marks the placeholder's position."),
+					term("Context now", "the text around it in the writer's file. Only shown when it differs from Context, so you can see what they changed."),
+					term("Notes", "why a stage isn't ok, or anything else worth knowing."),
+					term("Code", "the R code that fills the placeholder.")
+				)
+			)
+		)
+	)
+}
+
 #' Write the report as an HTML table (internal)
 #'
 #' Uses reactable and saves the widget with htmlwidgets, which takes about a second. Rendering a Quarto page for it
@@ -889,12 +970,17 @@ validation_report <- function(
 	widget <- reactable::reactable(
 		shown,
 		columns = columns,
+		columnGroups = list(reactable::colGroup(
+			name = "What happened at each stage",
+			columns = paste0(names(stage_names), "_status")
+		)),
 		filterable = TRUE,
 		searchable = TRUE,
 		defaultPageSize = 50,
 		wrap = TRUE,
 		compact = TRUE
 	)
+	widget <- htmlwidgets::prependContent(widget, .report_header(report, symbol, colour))
 
 	file <- normalizePath(path, mustWork = FALSE)
 	save <- function(selfcontained) {

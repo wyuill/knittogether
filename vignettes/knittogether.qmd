@@ -22,7 +22,7 @@ This article follows one report from the first Word draft to the finished output
 
 **Placeholder.** Plain text in the Word document that marks where R output should go, such as `placeholder_plot`. It has two parts: a prefix that every placeholder shares (`placeholder_`) and an ID that says which piece of content goes there (`plot`). The prefix is up to you. Set it with `placeholder_prefix`, and it's used exactly as you give it, so `"xyz_"` gives `xyz_plot`. Pick one that won't turn up by accident in normal writing, and use the same one throughout. The same placeholder can appear more than once if you need the same output in several places.
 
-**Draft block.** While the report is still a draft, each piece of R output sits between two fences that name its placeholder: `placeholder_start_plot` before it and `placeholder_end_plot` after it. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around the fences. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output.
+**Draft block.** While the report is still a draft, each piece of R output sits between two fences that name its placeholder: `placeholder_start_plot` before it and `placeholder_end_plot` after it. A value inside a sentence, heading or table cell gets a block on one line, so it doesn't break what it sits in. A chunk gets a block over several lines. The writer edits around the fences. When you bring the document back in, knittogether swaps each block for its placeholder so it can be filled again with fresh output. The fences are highlighted in Word so they are easy to see; `replace_placeholders(fence_style = )` changes that (see `vignette("office-styling")`).
 
 A writer can also type a placeholder as an empty pair of fences, `placeholder_start_plot placeholder_end_plot`, and it's filled just like `placeholder_plot`. Because of this, IDs can't start with `start_` or `end_`.
 
@@ -271,18 +271,18 @@ Only do this at the end. With `draft_mode = FALSE` there's nothing left to show 
 
 ## Keeping earlier versions
 
-By default each step overwrites its file. To keep a history instead, give `clean_markdown()` or `replace_placeholders()` an `output_file`, and use `timestamped_path()` to add the date and time to the name:
+By default each step overwrites its file. To keep a history instead, give `clean_markdown()` or `replace_placeholders()` a `markdown_output`, and use `timestamped_path()` to add the date and time to the name:
 
 ```{r}
 replace_placeholders(
   markdown_file = "draft.md",
   placeholder_prefix = "placeholder_",
   code_content = content,
-  output_file = timestamped_path("drafts/draft.md")
+  markdown_output = timestamped_path("drafts/draft.md")
 )
 ```
 
-If you name an `output_file` that already exists, it's written over with a warning.
+If you name a `markdown_output` that already exists, it's written over with a warning.
 
 ## Running every step at once
 
